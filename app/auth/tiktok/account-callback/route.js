@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { exchangeBusinessPortalAccountCode, exchangeTikTokAccountCode } from '@/lib/tiktok/business-oauth';
-import { storeTikTokAccountToken } from '@/lib/tokens';
+import { storeTikTokAccountToken, putAppLoginCode } from '@/lib/tokens';
+import crypto from 'crypto';
 import { verifyState, getStateType } from '@/lib/oauth-state';
 import { knownPageUrl, sameOriginUrl } from '@/lib/site-url';
 import { safeReturnPath } from '@/lib/return-path';
@@ -84,6 +85,18 @@ export async function GET(request) {
       } catch (e) {
         console.error('[account-callback] business/get failed:', e.message);
       }
+    }
+
+    // A login started in the Hallie iPhone app: park the login under a one-time
+    // code and send the browser back to the app (fixed scheme + host, only the
+    // hex code varies). The login is NOT put in this browser's cookies.
+    const appChallenge = isSystem ? request.cookies.get('hallie_app_login')?.value : null;
+    if (appChallenge && /^[a-f0-9]{64}$/.test(appChallenge)) {
+      const appCode = crypto.randomBytes(16).toString('hex');
+      await putAppLoginCode(appCode, { challenge: appChallenge, token: stored });
+      const back = NextResponse.redirect(`hallie://tiktok?code=${appCode}`);
+      back.cookies.set('hallie_app_login', '', { maxAge: 0, path: '/' });
+      return back;
     }
 
     // A login started from the Hallie chat goes back to the page it started on.

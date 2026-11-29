@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { isAdminSessionValid } from '@/lib/auth';
 import { signPendingAction, verifyPendingAction } from '@/lib/hallie-chat-actions';
 import { ADMIN_TOOLS, ADMIN_IDENTITY, logAdminAction, adminPrefetchPlan } from '@/lib/hallie-admin-tools';
-import { TOOLS, executeConfirmedAction, executeConfirmedBatch, toolResultForModel } from '@/lib/hallie-chat-tools';
+import { TOOLS, executeConfirmedAction, executeConfirmedBatch, toolResultForModel, visitorPrefetchPlan } from '@/lib/hallie-chat-tools';
 
 // Tools for the Hallie iPhone app, whose model runs on the phone. The phone
 // model decides what to do; this route does it, with exactly the same tools
@@ -23,10 +23,27 @@ const MAX_RESULT_CHARS = 6000;
 const TOP_TOOLS = 6;
 // The Writer is not in the app: the phone model writes as Tyler itself.
 const EXCLUDED = new Set(['write_draft']);
+// These are chat-session tools, not things to run from the app.
+const VISITOR_EXCLUDED = new Set(['connect_account', 'disconnect_account', 'delete_saved_chat', 'web_search']);
 
-const TOOLSET = Object.fromEntries(
+const ADMIN_SET = Object.fromEntries(
   Object.entries({ web_search: TOOLS.web_search, ...ADMIN_TOOLS }).filter(([n]) => !EXCLUDED.has(n)),
 );
+// The TikTok tools that need a TikTok login: the visitor tools, with that login.
+const TIKTOK_SET = Object.fromEntries(Object.entries(TOOLS).filter(([n]) => !VISITOR_EXCLUDED.has(n)));
+
+// The TikTok login the app sends (the same cookie the website keeps).
+async function tiktokIdentity() {
+  const raw = (await cookies()).get('acct_token')?.value;
+  if (!raw) return null;
+  try {
+    const token = JSON.parse(raw);
+    if (token.expires_at && Date.now() > token.expires_at) return null;
+    return String(token.open_id ?? token.business_id ?? '') || null;
+  } catch {
+    return null;
+  }
+}
 
 const ACTION_WORDS = /\b(turn|set|switch|enable|disable|toggle|shut|put|take|ban|unban|delete|remove|lift|clear|run|create|hide|pin|reply|like|post|publish|add|block|authorize|update|bind)\b/i;
 const STOP = new Set(['the', 'a', 'an', 'to', 'of', 'and', 'or', 'for', 'on', 'in', 'is', 'it', 'me', 'my', 'please', 'can', 'you', 'what', 'show', 'get', 'list', 'with', 'that', 'this']);
@@ -36,10 +53,10 @@ function words(text) {
 }
 
 // Few tools, best match first: a phone model cannot choose well from dozens.
-function bestTools(message) {
+function bestTools(message, toolset) {
   const want = new Set(words(message));
   if (!want.size) return [];
-  return Object.entries(TOOLSET)
+  return Object.entries(toolset)
     .map(([name, t]) => {
       let score = 0;
       for (const w of words(name.replace(/_/g, ' '))) if (want.has(w)) score += 3;
@@ -66,9 +83,26 @@ function argsText(parameters) {
 
 const json = (body, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
+// acct_token=<value>; ... from a refreshed-login Set-Cookie, for the app to keep.
+function acctTokenFrom(setCookies) {
+  for (const c of setCookies ?? []) {
+    const m = /^acct_token=([^;]*)/.exec(c);
+    if (m && m[1]) return m[1];
+  }
+  return null;
+}
+
 export async function POST(req) {
   if (req.headers.get(APP_HEADER) !== '1') return json({ error: 'Not allowed' }, 403);
-  if (!(await isAdminSessionValid(await cookies()))) return json({ error: 'Unauthorized', adminLogin: true }, 401);
+  // Admin tools need the admin login; the TikTok tools need the TikTok login.
+  // Either one (or both) unlocks its own tools; with neither, nothing is.
+  const jar = await cookies();
+  const admin = await isAdminSessionValid(jar);
+  const tiktokId = await tiktokIdentity();
+  if (!admin && !tiktokId) return json({ error: 'Unauthorized', adminLogin: true }, 401);
+  const toolset = { ...(admin ? ADMIN_SET : {}), ...(tiktokId ? TIKTOK_SET : {}) };
+  // Which login signs a change to this tool: admin tools -> admin, TikTok tools -> that TikTok account.
+  const identityFor = (name) => (admin && Object.hasOwn(ADMIN_SET, name) ? ADMIN_IDENTITY : tiktokId);
 
   let body;
   try { body = await req.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
@@ -77,21 +111,25 @@ export async function POST(req) {
   if (action === 'plan') {
     const message = String(body.message ?? '').slice(0, 2000);
     const prefetched = [];
-    for (const step of adminPrefetchPlan(message) ?? []) {
-      const tool = Object.hasOwn(TOOLSET, step.name) ? TOOLSET[step.name] : null;
-      if (!tool?.run || tool.changesAccount) break;
+    const steps = [...(admin ? (adminPrefetchPlan(message) ?? []) : []), ...(tiktokId ? (visitorPrefetchPlan(message) ?? []) : [])];
+    const seen = new Set();
+    for (const step of steps) {
+      if (seen.has(step.name)) continue;
+      seen.add(step.name);
+      const tool = Object.hasOwn(toolset, step.name) ? toolset[step.name] : null;
+      if (!tool?.run || tool.changesAccount) continue;
       const args = typeof step.args === 'function' ? step.args({}) : (step.args ?? {});
-      if (args == null) break;
+      if (args == null) continue;
       const result = await tool.run(args).catch((e) => ({ error: e.message }));
       prefetched.push({ tool: step.name, result: toolResultForModel(result).slice(0, MAX_RESULT_CHARS) });
-      if (result.error || result.admin_login) break;
+      if (prefetched.length >= 2) break;
     }
-    return json({ prefetched, tools: prefetched.length ? [] : bestTools(message), actionLike: ACTION_WORDS.test(message) });
+    return json({ prefetched, tools: prefetched.length ? [] : bestTools(message, toolset), actionLike: ACTION_WORDS.test(message), admin, tiktok: Boolean(tiktokId) });
   }
 
   if (action === 'run') {
     const name = String(body.tool ?? '');
-    const tool = Object.hasOwn(TOOLSET, name) ? TOOLSET[name] : null;
+    const tool = Object.hasOwn(toolset, name) ? toolset[name] : null;
     if (!tool) return json({ error: `Unknown tool ${name}` }, 400);
     const args = body.args && typeof body.args === 'object' && !Array.isArray(body.args) ? body.args : {};
     if (JSON.stringify(args).length > 4000) return json({ error: 'Arguments too large' }, 400);
@@ -99,22 +137,32 @@ export async function POST(req) {
     if (tool.changesAccount) {
       const prepared = await tool.prepare(args).catch((e) => ({ error: e.message }));
       if (prepared.error) return json({ error: prepared.error });
-      const id = signPendingAction({ tool: name, args: prepared.args, identity: ADMIN_IDENTITY });
+      if (prepared.connection) return json({ error: 'Your TikTok login is missing or expired. Connect TikTok again in the app.', tiktokLogin: true });
+      const id = signPendingAction({ tool: name, args: prepared.args, identity: identityFor(name) });
       return json({ pending: { id, tool: name, summary: prepared.summary } });
     }
     const result = await tool.run(args).catch((e) => ({ error: e.message }));
-    return json({ result: toolResultForModel(result).slice(0, MAX_RESULT_CHARS), adminLogin: Boolean(result.admin_login) });
+    return json({
+      result: toolResultForModel(result).slice(0, MAX_RESULT_CHARS),
+      adminLogin: Boolean(result.admin_login),
+      tiktokLogin: Boolean(result.connection || result.connect_button),
+    });
   }
 
   if (action === 'confirm') {
-    const verified = verifyPendingAction(body.confirm, ADMIN_IDENTITY);
+    let verified = admin ? verifyPendingAction(body.confirm, ADMIN_IDENTITY) : { error: 'invalid' };
+    let set = ADMIN_SET;
+    if (verified.error === 'invalid' && tiktokId) {
+      verified = verifyPendingAction(body.confirm, tiktokId);
+      set = TIKTOK_SET;
+    }
     if (verified.error === 'expired') return json({ reply: 'That confirmation expired. Ask me again and I will set it up fresh.' }, 400);
     if (verified.error) return json({ reply: "I couldn't confirm that action." }, 400);
     const done = verified.tool === '__batch'
-      ? await executeConfirmedBatch(verified.args?.actions, TOOLSET)
-      : await executeConfirmedAction(verified.tool, verified.args, TOOLSET);
-    await logAdminAction(verified.tool, verified.args, done.ok === false ? { error: true } : {});
-    return json({ reply: done.reply, adminLogin: Boolean(done.adminLogin) });
+      ? await executeConfirmedBatch(verified.args?.actions, set)
+      : await executeConfirmedAction(verified.tool, verified.args, set);
+    if (set === ADMIN_SET) await logAdminAction(verified.tool, verified.args, done.ok === false ? { error: true } : {});
+    return json({ reply: done.reply, adminLogin: Boolean(done.adminLogin), tiktokLogin: Boolean(done.connect), acctToken: acctTokenFrom(done.setCookies) });
   }
 
   return json({ error: 'Unknown action' }, 400);
