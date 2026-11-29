@@ -20,7 +20,7 @@ export default function HallieAppPage() {
       <div style={s.card}>
         <h2 style={s.h2}>What is in the app</h2>
         <p style={s.p}>• Chat with Hallie, with her full persona, on-device.</p>
-        <p style={s.p}>• Hallie Writer: drafts emails and DMs as Hallie or as you, with the same prompts as the site. Drafts only, you send everything yourself.</p>
+        <p style={s.p}>• Ask Hallie in chat to write as you: she drafts emails and DMs in your voice. Drafts only, you send everything yourself.</p>
         <p style={s.p}>• Admin sign-in. The session is stored in the device Keychain and the app can sign out.</p>
       </div>
 

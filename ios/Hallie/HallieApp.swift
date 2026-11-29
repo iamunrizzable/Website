@@ -13,7 +13,6 @@ struct HallieApp: App {
                 else {
                     TabView {
                         ChatView(brain: brain).tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-                        WriterView(brain: brain).tabItem { Label("Writer", systemImage: "square.and.pencil") }
                         VStack(spacing: 16) {
                             Text("Signed in as admin").foregroundStyle(.secondary)
                             Button("Sign out", role: .destructive) { admin.signOut() }
