@@ -7,6 +7,7 @@ import { getPersistentMarker, setPersistentMarker } from '@/lib/fingerprint/pers
 import { collectWebglFingerprint } from '@/lib/fingerprint/webgl';
 import { collectBotSignals } from '@/lib/fingerprint/botSignals';
 import { collectPrivacySignals } from '@/lib/fingerprint/privacySignals';
+import { collectDeviceFingerprint } from '@/lib/fingerprint/deviceFingerprint';
 import OpenInBrowserNotice from './OpenInBrowserNotice';
 import { readConsent, writeConsent } from './consent';
 
@@ -135,8 +136,8 @@ export default function DeviceGate({ children }) {
       }
     }, IDENTIFY_TIMEOUT_MS);
 
-    Promise.all([getPersistentMarker(), Promise.resolve(collectWebglFingerprint()), collectBotSignals(), collectPrivacySignals()])
-      .then(([persistentMarker, webgl, botSignals, privacySignals]) => {
+    Promise.all([getPersistentMarker(), Promise.resolve(collectWebglFingerprint()), collectBotSignals(), collectPrivacySignals(), collectDeviceFingerprint()])
+      .then(([persistentMarker, webgl, botSignals, privacySignals, fpHash]) => {
         if (cancelled || resolvedRef.current) return;
         clearTimeout(watchdog);
         setDeviceMarker(persistentMarker);
@@ -152,7 +153,7 @@ export default function DeviceGate({ children }) {
         fetch('/api/fingerprint/check', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ persistentMarker, webgl, botSignals, privacySignals }),
+          body: JSON.stringify({ persistentMarker, webgl, botSignals, privacySignals, fpHash }),
         })
           .then((res) => (res.ok ? res.json() : { verdict: 'unverified', reason: 'check-api-error' }))
           .then((result) => {

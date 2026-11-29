@@ -75,7 +75,9 @@ function logVerdict(verdict, reason, { persistentMarker, isError, errorDetail } 
 }
 
 export async function POST(request) {
-  const { persistentMarker, webgl, botSignals, privacySignals } = await request.json().catch(() => ({}));
+  const { persistentMarker, webgl, botSignals, privacySignals, fpHash: rawFpHash } = await request.json().catch(() => ({}));
+  // Only a 32-char hex hash is accepted; anything else is ignored.
+  const fpHash = typeof rawFpHash === 'string' && /^[a-f0-9]{32}$/.test(rawFpHash) ? rawFpHash : null;
 
   if (!persistentMarker || typeof persistentMarker !== 'string') {
     logVerdict('unverified', 'no-marker', { persistentMarker });
@@ -101,7 +103,7 @@ export async function POST(request) {
     };
 
     const result = await checkDeviceAgainstBlocklist({
-      persistentMarker, webgl, ip, country, userAgent, location, botSignals, privacySignals,
+      persistentMarker, webgl, ip, country, userAgent, location, botSignals, privacySignals, fpHash,
     });
 
     if (result.verdict === 'blocked') {

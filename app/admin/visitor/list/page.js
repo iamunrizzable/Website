@@ -254,6 +254,16 @@ export default function VisitorListPage() {
           First seen {formatWhen(v.firstSeenAt)} · Last seen {formatWhen(v.lastSeenAt)} · {v.visitCount ?? 1} visit{(v.visitCount ?? 1) === 1 ? '' : 's'}
         </div>
 
+        {v.possibleSameAs?.length > 0 && (
+          <>
+            <div style={s.detailLabel}>Possible same device</div>
+            <div style={s.detailValue}>
+              {v.matchesBanned && <strong>Matches a banned device. Review it. </strong>}
+              Same device fingerprint and network as: {v.possibleSameAs.join(', ')} (a hint only, not proof)
+            </div>
+          </>
+        )}
+
         <div style={s.detailLabel}>Client</div>
         <div style={s.detailValue}>{browser} · {os} · {device}</div>
         {v.lastIp && (
