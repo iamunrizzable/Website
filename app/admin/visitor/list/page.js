@@ -259,7 +259,7 @@ export default function VisitorListPage() {
             <div style={s.detailLabel}>Possible same device</div>
             <div style={s.detailValue}>
               {v.matchesBanned && <strong>Matches a banned device. Review it. </strong>}
-              Same device fingerprint and network as: {v.possibleSameAs.join(', ')} (a hint only, not proof)
+              Looks like: {v.possibleSameAs.map((id) => `${id} (${(v.sameDeviceReasons?.[id] ?? []).join(', ') || 'similar'})`).join('; ')}. A hint only, not proof.
             </div>
           </>
         )}
