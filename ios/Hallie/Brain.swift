@@ -1,6 +1,6 @@
 import Foundation
 
-/// The on-device model, shared by Chat and Writer: one download, one load.
+/// The on-device model: one download, one load.
 @MainActor
 final class Brain: ObservableObject {
     @Published var ready = false
