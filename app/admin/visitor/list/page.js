@@ -108,6 +108,17 @@ export default function VisitorListPage() {
     }
   }, []);
 
+  const fetchIpBans = useCallback(async (key) => {
+    try {
+      const res = await fetch('/api/admin/blocked-ips', { headers: { 'x-admin-key': key } });
+      if (!res.ok) return;
+      const data = await res.json();
+      setIpBans(data.ips ?? []);
+    } catch {
+      // Non-fatal: the list just stays empty.
+    }
+  }, []);
+
   useEffect(() => {
     // Old builds stored the admin secret here; sessions are cookie-only now.
     localStorage.removeItem('admin_key');
@@ -142,16 +153,6 @@ export default function VisitorListPage() {
     }).catch(() => {});
   };
 
-  const fetchIpBans = useCallback(async (key) => {
-    try {
-      const res = await fetch('/api/admin/blocked-ips', { headers: { 'x-admin-key': key } });
-      if (!res.ok) return;
-      const data = await res.json();
-      setIpBans(data.ips ?? []);
-    } catch {
-      // Non-fatal: the list just stays empty.
-    }
-  }, []);
 
   const liftIpBan = async (entry) => {
     setMsg('');
