@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isValidAdminKey } from '@/lib/auth';
 import {
-  getBlockedDevices, addBlockedDevice, removeBlockedDevice, isRedisConfigured, getVisitorHistory,
+  getBlockedDevices, addBlockedDevice, removeBlockedDevice, isRedisConfigured, getVisitorHistory, addBlockedIp,
 } from '@/lib/tokens';
 
 // Loose validation for the manual-entry path (an admin pasting a raw device
@@ -46,7 +46,17 @@ export async function POST(request) {
     return NextResponse.json({ error: 'Invalid device marker' }, { status: 400 });
   }
   const banId = await addBlockedDevice({ persistentMarker, reasonCode: 'manual', note: 'Manually entered' });
-  return NextResponse.json({ ok: true, banId });
+
+  // Optional: also ban this device's last IP address (the whole household),
+  // so clearing storage doesn't get around the ban. Expires; see lib/tokens.js.
+  let ipBan = null;
+  if (body.banIp === true) {
+    const history = await getVisitorHistory(persistentMarker);
+    if (history?.lastIp) {
+      ipBan = await addBlockedIp(history.lastIp, { sourceMarker: persistentMarker, days: body.days, note: 'Household ban with a device ban' });
+    }
+  }
+  return NextResponse.json({ ok: true, banId, ipBanned: Boolean(ipBan), ipBanExpiresAt: ipBan?.expiresAt ?? null });
 }
 
 export async function DELETE(request) {

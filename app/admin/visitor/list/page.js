@@ -61,6 +61,7 @@ export default function VisitorListPage() {
   const [expandedId, setExpandedId] = useState(null);
   const [showJson, setShowJson] = useState({});
   const [bannedMap, setBannedMap] = useState(new Map());
+  const [ipBans, setIpBans] = useState([]);
   const [banning, setBanning] = useState(null);
   const [unbanning, setUnbanning] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -118,10 +119,10 @@ export default function VisitorListPage() {
     } else {
       fetch('/api/admin/me')
         .then(r => r.json())
-        .then(({ key }) => { if (key) { setAdminKey(key); fetchVisitors(key); fetchBannedIds(key); } })
+        .then(({ key }) => { if (key) { setAdminKey(key); fetchVisitors(key); fetchBannedIds(key); fetchIpBans(key); } })
         .catch(() => {});
     }
-  }, [fetchVisitors, fetchBannedIds]);
+  }, [fetchVisitors, fetchBannedIds, fetchIpBans]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -141,20 +142,51 @@ export default function VisitorListPage() {
     }).catch(() => {});
   };
 
+  const fetchIpBans = useCallback(async (key) => {
+    try {
+      const res = await fetch('/api/admin/blocked-ips', { headers: { 'x-admin-key': key } });
+      if (!res.ok) return;
+      const data = await res.json();
+      setIpBans(data.ips ?? []);
+    } catch {
+      // Non-fatal: the list just stays empty.
+    }
+  }, []);
+
+  const liftIpBan = async (entry) => {
+    setMsg('');
+    try {
+      const res = await fetch(`/api/admin/blocked-ips?key=${encodeURIComponent(entry.key)}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-key': adminKey },
+      });
+      if (!res.ok) { setMsg('Failed to lift the IP ban'); return; }
+      await fetchIpBans(adminKey);
+    } catch (e) {
+      setMsg('Failed to lift the IP ban: ' + e.message);
+    }
+  };
+
   // Bans by device marker — no copying an ID into another page's
   // manual-entry field required.
   const banDevice = async (v) => {
+    // The whole household shares one IP address, so banning it too stops a
+    // banned person from clearing their storage and coming back.
+    const banIp = window.confirm(
+      `Also block this device's IP address${v.lastIp ? ` (${v.lastIp})` : ''} for 30 days?\n\nEveryone on the same internet connection (the whole household) will be blocked too. OK = ban the device and the IP. Cancel = ban the device only.`
+    );
     setBanning(v.id);
     setMsg('');
     try {
       const res = await fetch('/api/admin/blocked-devices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
-        body: JSON.stringify({ persistentMarker: v.persistentMarker ?? v.id }),
+        body: JSON.stringify({ persistentMarker: v.persistentMarker ?? v.id, banIp }),
       });
       const data = await res.json();
       if (!res.ok) { setMsg(data.error ?? 'Failed to ban device'); setBanning(null); return; }
       await fetchBannedIds(adminKey);
+      await fetchIpBans(adminKey);
     } catch (e) {
       setMsg('Failed to ban device: ' + e.message);
     }
@@ -390,6 +422,18 @@ export default function VisitorListPage() {
               start and only reflects recent traffic to whichever serverless instance handled
               it. Reconnect the Redis database to this project in Vercel (Storage → your
               Redis database → Connect to Project), then redeploy.
+            </div>
+          )}
+
+          {ipBans.length > 0 && (
+            <div style={s.card}>
+              <div style={{ color: '#d4a5ff', fontWeight: 600, marginBottom: 8 }}>Blocked IP addresses (whole households)</div>
+              {ipBans.map((entry) => (
+                <div key={entry.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 8, fontSize: 13, color: '#c4b5fd' }}>
+                  <span>{entry.key} · expires {new Date(entry.expiresAt).toLocaleDateString()}</span>
+                  <button style={s.btnGhost} onClick={() => liftIpBan(entry)}>Lift ban</button>
+                </div>
+              ))}
             </div>
           )}
 
