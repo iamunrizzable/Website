@@ -17,15 +17,23 @@ enum ToolOutcome {
 }
 enum ToolAPIError: Error { case adminLogin, failed(String) }
 
+private let tiktokExpired = "Your TikTok connection is missing or expired. Connect TikTok again in the Account tab."
+
 enum ToolAPI {
     private static func post(_ body: [String: Any]) async throws -> [String: Any] {
-        guard let token = Keychain.read("admin_session") else { throw ToolAPIError.adminLogin }
+        // Admin tools need the admin login, TikTok tools need the TikTok login: send whichever the app has.
+        let admin = Keychain.read("admin_session")
+        let tiktok = Keychain.read(TikTokSession.account)
+        guard admin != nil || tiktok != nil else { throw ToolAPIError.adminLogin }
+        var cookies: [String] = []
+        if let admin { cookies.append("admin_session=\(admin)") }
+        if let tiktok { cookies.append("\(TikTokSession.account)=\(tiktok)") }
         var req = URLRequest(url: AdminSession.base.appendingPathComponent("api/app/tool"))
         req.httpMethod = "POST"
         req.timeoutInterval = 45
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("1", forHTTPHeaderField: "x-hallie-app")
-        req.setValue("admin_session=\(token)", forHTTPHeaderField: "Cookie")
+        req.setValue(cookies.joined(separator: "; "), forHTTPHeaderField: "Cookie")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -67,12 +75,16 @@ enum ToolAPI {
         }
         if let err = json["error"] as? String { return .error(err) }
         if json["adminLogin"] as? Bool == true { throw ToolAPIError.adminLogin }
+        if json["tiktokLogin"] as? Bool == true { return .error(tiktokExpired) }
         return .result((json["result"] as? String) ?? "")
     }
 
     static func confirm(_ id: String) async throws -> String {
         let json = try await post(["action": "confirm", "confirm": id])
         if json["adminLogin"] as? Bool == true { throw ToolAPIError.adminLogin }
+        // TikTok refreshed the login while doing this: keep the new one.
+        if let refreshed = json["acctToken"] as? String, !refreshed.isEmpty { Keychain.save(TikTokSession.account, refreshed) }
+        if json["tiktokLogin"] as? Bool == true { return tiktokExpired }
         return (json["reply"] as? String) ?? "Done."
     }
 }

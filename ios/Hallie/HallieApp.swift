@@ -4,6 +4,7 @@ import SwiftUI
 struct HallieApp: App {
     @StateObject private var admin = AdminSession()
     @StateObject private var brain = Brain()
+    @StateObject private var tiktok = TikTokSession()
 
     var body: some Scene {
         WindowGroup {
@@ -15,8 +16,17 @@ struct HallieApp: App {
                         ChatView(brain: brain, admin: admin).tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
                         VStack(spacing: 16) {
                             Text("Signed in as admin").foregroundStyle(.secondary)
+                            if tiktok.connected {
+                                Text("TikTok connected").foregroundStyle(.secondary)
+                                Button("Disconnect TikTok", role: .destructive) { tiktok.disconnect() }
+                            } else {
+                                Button("Connect TikTok") { tiktok.connect() }.disabled(tiktok.busy)
+                                if !tiktok.error.isEmpty {
+                                    Text(tiktok.error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                                }
+                            }
                             Button("Sign out", role: .destructive) { admin.signOut() }
-                        }.tabItem { Label("Account", systemImage: "person.crop.circle") }
+                        }.padding().tabItem { Label("Account", systemImage: "person.crop.circle") }
                     }
                     .task { await brain.start() }
                 }
