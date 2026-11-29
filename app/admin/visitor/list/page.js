@@ -172,7 +172,9 @@ export default function VisitorListPage() {
   const banDevice = async (v) => {
     // The whole household shares one IP address, so banning it too stops a
     // banned person from clearing their storage and coming back.
-    const banIp = window.confirm(
+    // IP bans are off for now (Tyler's call): no prompt, device ban only. Set to true to offer it again.
+    const OFFER_IP_BAN = false;
+    const banIp = OFFER_IP_BAN && window.confirm(
       `Also block this device's IP address${v.lastIp ? ` (${v.lastIp})` : ''} for 30 days?\n\nEveryone on the same internet connection (the whole household) will be blocked too. OK = ban the device and the IP. Cancel = ban the device only.`
     );
     setBanning(v.id);
