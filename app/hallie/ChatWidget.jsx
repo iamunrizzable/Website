@@ -74,6 +74,7 @@ export default function ChatWidget({ fullPage = false }) {
   const [modelChoices, setModelChoices] = useState(MODEL_CHOICES.filter((m) => m.key !== 'mini'));
   useEffect(() => { setModelChoices(availableModelChoices()); }, []);
   const [sessionsOpen, setSessionsOpen] = useState(false);
+  const hasTjb = connections.some((c) => c.provider === 'account');
   // The floating widget stays mounted (but hidden) on the chat page; only the
   // visible one may save, or its empty list would overwrite the real chat.
   const hidden = !fullPage && pathname === CHAT_PAGE_PATH;
@@ -549,7 +550,7 @@ export default function ChatWidget({ fullPage = false }) {
                 className="chat-saved"
                 onClick={() => { setSessionsOpen((open) => !open); }}
               >
-                Sessions
+                Connected accounts
               </button>
               <button type="button" className="chat-saved-delete" onClick={deleteSavedChat} disabled={syncBusy}>
                 {syncBusy ? 'Deleting…' : 'Delete chat'}
@@ -580,10 +581,18 @@ export default function ChatWidget({ fullPage = false }) {
                   <button type="button" onClick={newChat} disabled={syncBusy}>New chat</button>
                 </div>
               ) : (
-                <p>Sign in below to keep sessions on every device.</p>
+                <p>Sign in below to keep your chats on every device.</p>
               )}
-            <p>Sign in with any of these. You can connect more than one.</p>
+            <p>{hasTjb ? 'Connect more accounts to your TJB account.' : 'Start with a TJB account. Other accounts connect to it.'}</p>
             <div className="chat-logins">
+              <button
+                type="button"
+                className={hasTjb ? 'on' : ''}
+                onClick={() => { if (!hasTjb) { reopenAfterLogin(); window.location.assign('/hallie/account'); } }}
+                disabled={syncBusy}
+              >
+                {hasTjb ? 'TJB account · connected' : 'Create or sign in to a TJB account'}
+              </button>
               {LOGIN_PROVIDERS.map((provider) => {
                 const connected = connections.find((c) => c.provider === provider.id);
                 return (
@@ -592,7 +601,7 @@ export default function ChatWidget({ fullPage = false }) {
                     key={provider.id}
                     className={connected ? 'on' : ''}
                     onClick={() => (connected ? unlink(provider.id) : startConnection(provider.id))}
-                    disabled={syncBusy}
+                    disabled={syncBusy || (!connected && !hasTjb)}
                   >
                     {provider.name}{connected ? ' · connected' : ''}
                   </button>
