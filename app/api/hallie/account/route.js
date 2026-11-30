@@ -6,15 +6,21 @@ import {
 } from '@/lib/hallie-identity';
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
+  security, nextStage, sendLoginEmailCode, checkLoginEmailCode, beginTotpSetup, confirmTotpSetup,
+  checkAccountTotp, findAccountId, passwordMatches, applyReset,
 } from '@/lib/hallie-accounts';
 import {
   listPasskeys, publicPasskey, beginRegistration, finishRegistration, removePasskey,
   beginAuthentication, finishAuthentication,
 } from '@/lib/webauthn';
+import { signStage, openStage } from '@/lib/stage';
 
-// Hallie accounts. Every action is POST. Nothing here returns a password,
-// hash, or email in full. Attempts are rate limited by IP and by the name
-// being tried.
+// Hallie accounts. Every action is POST. The sign-in chain is
+//   password → passkey → email code → authenticator code
+// and a session cookie is issued only when the whole chain is done. An
+// account with no passkey or authenticator yet (new, or after a reset)
+// enrolls them after password + email code. Nothing here returns a password,
+// hash, secret or full email. Everything is rate limited.
 
 function clientIp(request) {
   return (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
@@ -28,13 +34,8 @@ async function tooMany(key, max, seconds) {
   return n > max;
 }
 
-async function startSession(request, response, accountId, username, marker) {
-  const cookieStore = await cookies();
-  const current = cookieStore.get(SESSION_COOKIE)?.value ?? null;
-  if (marker) await linkDevice(accountId, marker).catch(() => {});
-  const sessionId = await connectProvider({ currentId: current, provider: 'account', subject: accountId, label: username });
-  applySessionCookie(response, sessionId);
-}
+const bad = (error, status = 400) => NextResponse.json({ error }, { status });
+const FAIL = 'That did not check out.';
 
 async function signedInAccountId() {
   const cookieStore = await cookies();
@@ -43,7 +44,39 @@ async function signedInAccountId() {
   return connectionSubject(sessionId, 'account');
 }
 
-const bad = (error, status = 400) => NextResponse.json({ error }, { status });
+// Tells the browser what to do next, sending the email code when it is due.
+async function stageResponse(request, accountId, done, extra = {}) {
+  const sec = await security(accountId);
+  const next = nextStage(sec, done);
+  const out = { ok: true, next, stageToken: signStage('hallie', accountId, done), ...extra };
+  if (next === 'passkey') {
+    const { options, token } = await beginAuthentication(request, 'hallie', accountId);
+    out.options = options; out.token = token;
+  }
+  if (next === 'email' && !done.includes('email-sent')) {
+    await sendLoginEmailCode(accountId).catch(() => {});
+  }
+  return out;
+}
+
+async function finish(request, accountId, marker) {
+  const acct = await accountForLogin(accountId);
+  if (!acct || acct.banned) return bad('Sign in failed.', 403);
+  const cookieStore = await cookies();
+  const current = cookieStore.get(SESSION_COOKIE)?.value ?? null;
+  if (marker) await linkDevice(accountId, marker).catch(() => {});
+  const sessionId = await connectProvider({ currentId: current, provider: 'account', subject: accountId, label: acct.username });
+  const res = NextResponse.json({ ok: true, complete: true, username: acct.username });
+  applySessionCookie(res, sessionId);
+  return res;
+}
+
+async function banEvader(request, accountId, marker) {
+  if (!marker) return;
+  await banEvadingDevice(accountId, marker, {
+    ip: clientIp(request), country: request.headers.get('x-vercel-ip-country'), userAgent: request.headers.get('user-agent'),
+  }).catch(() => {});
+}
 
 export async function POST(request) {
   const ip = clientIp(request);
@@ -58,13 +91,12 @@ export async function POST(request) {
       return out.error ? bad(out.error) : NextResponse.json({ ok: true, pendingId: out.pendingId });
     }
 
+    // Confirms the email from sign-up. Passkey and authenticator come next.
     if (action === 'verify') {
       if (await tooMany(`hallie:acct:rl:verify:${ip}`, 20, 3600)) return bad('Too many tries. Try again later.', 429);
       const out = await verifyEmail(String(body.pendingId ?? ''), body.code);
       if (out.error) return bad(out.error);
-      const res = NextResponse.json({ ok: true, username: out.username });
-      await startSession(request, res, out.accountId, out.username, marker);
-      return res;
+      return NextResponse.json(await stageResponse(request, out.accountId, ['password', 'email', 'email-sent'], { username: out.username }));
     }
 
     if (action === 'login') {
@@ -73,14 +105,91 @@ export async function POST(request) {
         return bad('Too many tries. Try again in a few minutes.', 429);
       }
       const out = await checkLogin(body.identifier, body.password);
-      if (out.banned) {
-        if (marker) await banEvadingDevice(out.accountId, marker, { ip, country: request.headers.get('x-vercel-ip-country'), userAgent: request.headers.get('user-agent') }).catch(() => {});
-        return bad(out.error, 403);
-      }
+      if (out.banned) { await banEvader(request, out.accountId, marker); return bad(out.error, 403); }
       if (out.error) return bad(out.error, 401);
-      const res = NextResponse.json({ ok: true, username: out.username });
-      await startSession(request, res, out.accountId, out.username, marker);
-      return res;
+      return NextResponse.json(await stageResponse(request, out.accountId, ['password']));
+    }
+
+    // One call per later step of the chain.
+    if (action === 'step') {
+      if (await tooMany(`hallie:acct:rl:step:${ip}`, 60, 900)) return bad('Too many tries. Try again later.', 429);
+      const opened = openStage(body.stageToken, 'hallie');
+      if (!opened) return bad('That took too long. Start again.', 401);
+      const accountId = opened.sub;
+      if (await tooMany(`hallie:acct:rl:stepacct:${accountId}`, 30, 900)) return bad('Too many tries. Try again in a few minutes.', 429);
+      const acctNow = await accountForLogin(accountId);
+      if (!acctNow) return bad('Start again.', 401);
+      if (acctNow.banned) { await banEvader(request, accountId, marker); return bad('This account is banned.', 403); }
+
+      const sec = await security(accountId);
+      const stage = nextStage(sec, opened.done);
+      if (body.stage !== stage) return bad('Start again.', 400);
+      const done = [...opened.done];
+
+      if (stage === 'passkey') {
+        const rec = await finishAuthentication(request, 'hallie', { token: body.token, response: body.response, owner: accountId });
+        if (!rec) return bad(FAIL, 401);
+        done.push('passkey');
+      } else if (stage === 'email') {
+        if (!(await checkLoginEmailCode(accountId, body.code))) return bad(FAIL, 401);
+        done.push('email');
+      } else if (stage === 'totp') {
+        if (!(await checkAccountTotp(accountId, body.code))) return bad(FAIL, 401);
+        done.push('totp');
+      } else if (stage === 'enroll-passkey') {
+        if (body.phase === 'options') {
+          return NextResponse.json({ ok: true, ...(await beginRegistration(request, 'hallie', { owner: accountId, userName: acctNow.username, userDisplayName: acctNow.username })) });
+        }
+        await finishRegistration(request, 'hallie', { owner: accountId, token: body.token, response: body.response, name: body.name });
+        done.push('enroll-passkey');
+      } else if (stage === 'enroll-totp') {
+        if (body.phase === 'options') return NextResponse.json({ ok: true, ...(await beginTotpSetup(accountId)) });
+        if (!(await confirmTotpSetup(accountId, body.code))) return bad(FAIL, 401);
+        done.push('enroll-totp');
+      } else {
+        return bad('Start again.', 400);
+      }
+
+      const sec2 = await security(accountId);
+      if (nextStage(sec2, done) === 'complete') return finish(request, accountId, marker);
+      return NextResponse.json(await stageResponse(request, accountId, done));
+    }
+
+    // ── Reset: any two of the four ways ───────────────────────────────────
+    if (action === 'reset-start') {
+      if (await tooMany(`hallie:acct:rl:reset:${ip}`, 10, 3600)) return bad('Too many tries. Try again later.', 429);
+      const id = await findAccountId(body.identifier);
+      if (id) await sendLoginEmailCode(id, 'Hallie reset').catch(() => {});
+      // Same answer whether or not the account exists.
+      return NextResponse.json({ ok: true });
+    }
+    if (action === 'reset-passkey-options') {
+      if (await tooMany(`hallie:acct:rl:reset:${ip}`, 10, 3600)) return bad('Too many tries. Try again later.', 429);
+      const id = await findAccountId(body.identifier);
+      const keys = id ? await listPasskeys('hallie', id) : [];
+      if (!keys.length) return NextResponse.json({ ok: true, options: null });
+      const { options, token } = await beginAuthentication(request, 'hallie', id);
+      return NextResponse.json({ ok: true, options, token });
+    }
+    if (action === 'reset-finish') {
+      const ident = String(body.identifier ?? '').trim().toLowerCase().slice(0, 254);
+      if (await tooMany(`hallie:acct:rl:resetfin:${ip}`, 10, 3600) || await tooMany(`hallie:acct:rl:resetname:${ident}`, 10, 3600)) {
+        return bad('Too many tries. Try again later.', 429);
+      }
+      const target = body.target;
+      if (!['password', 'authenticator', 'passkey'].includes(target)) return bad(FAIL);
+      const id = await findAccountId(body.identifier);
+      if (!id) return bad('Not enough of the ways checked out.', 401);
+      const p = body.proofs || {};
+      let valid = 0;
+      // The thing being reset cannot be used to prove it is you.
+      if (target !== 'password' && p.password && await passwordMatches(id, p.password)) valid += 1;
+      if (target !== 'passkey' && p.passkey?.response && await finishAuthentication(request, 'hallie', { token: p.passkey.token, response: p.passkey.response, owner: id })) valid += 1;
+      if (p.email && await checkLoginEmailCode(id, p.email, 'Hallie reset')) valid += 1;
+      if (target !== 'authenticator' && p.totp && await checkAccountTotp(id, p.totp)) valid += 1;
+      if (valid < 2) return bad('Not enough of the ways checked out. You need two.', 401);
+      const out = await applyReset(id, target, body.newPassword);
+      return out.error ? bad(out.error) : NextResponse.json({ ok: true });
     }
 
     if (action === 'logout') {
@@ -98,28 +207,7 @@ export async function POST(request) {
       return NextResponse.json({ account, passkeys });
     }
 
-    // ── Passkeys ──────────────────────────────────────────────────────────
-    if (action === 'passkey-login-options') {
-      if (await tooMany(`hallie:acct:rl:pk:${ip}`, 30, 900)) return bad('Too many tries. Try again later.', 429);
-      return NextResponse.json(await beginAuthentication(request, 'hallie', null));
-    }
-
-    if (action === 'passkey-login') {
-      if (await tooMany(`hallie:acct:rl:pk:${ip}`, 30, 900)) return bad('Too many tries. Try again later.', 429);
-      const record = await finishAuthentication(request, 'hallie', { token: body.token, response: body.response });
-      if (!record) return bad('Passkey check failed.', 401);
-      const acct = await accountForLogin(record.owner);
-      if (!acct) return bad('Passkey check failed.', 401);
-      if (acct.banned) {
-        if (marker) await banEvadingDevice(acct.accountId, marker, { ip, country: request.headers.get('x-vercel-ip-country'), userAgent: request.headers.get('user-agent') }).catch(() => {});
-        return bad('This account is banned.', 403);
-      }
-      const res = NextResponse.json({ ok: true, username: acct.username });
-      await startSession(request, res, acct.accountId, acct.username, marker);
-      return res;
-    }
-
-    // The rest need a signed-in account.
+    // Managing passkeys needs a signed-in account (so the whole chain passed).
     const accountId = await signedInAccountId();
     if (!accountId) return bad('Sign in first.', 401);
     const acct = await accountForLogin(accountId);
@@ -137,6 +225,8 @@ export async function POST(request) {
       return NextResponse.json({ ok: true, passkey });
     }
     if (action === 'passkey-remove') {
+      // The last passkey stays: the sign-in chain needs one.
+      if ((await listPasskeys('hallie', accountId)).length < 2) return bad('Add another passkey before removing this one.');
       const ok = await removePasskey('hallie', String(body.id ?? ''), accountId);
       return NextResponse.json({ ok });
     }

@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Admin sign-in for the app: same username + password + authenticator code as the website.
+/// Admin sign-in for the app: password, then the emailed code, then the authenticator code.
 /// The session cookie lives only in the Keychain on this device.
 @MainActor
 final class AdminSession: ObservableObject {
@@ -19,23 +19,51 @@ final class AdminSession: ObservableObject {
         if !signedIn { Keychain.delete(account) }
     }
 
-    func signIn(username: String, password: String, code: String) async {
+    /// Which step is next: "" (password), "email" or "totp".
+    @Published var awaiting = ""
+    private var stageToken = ""
+
+    /// Step 1: username and password. The site then asks for the emailed code and the
+    /// authenticator code, one at a time. (A passkey step is not supported in the app yet.)
+    func signIn(username: String, password: String) async {
+        await post(["username": username, "password": password])
+    }
+
+    func submit(code: String) async {
+        await post(["stageToken": stageToken, "stage": awaiting, "code": code])
+    }
+
+    func startOver() { awaiting = ""; stageToken = ""; error = "" }
+
+    private func post(_ payload: [String: String]) async {
         error = ""
         var req = URLRequest(url: Self.base.appendingPathComponent("api/admin/login"))
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["username": username, "password": password, "code": code])
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
             guard let http = resp as? HTTPURLResponse else { error = "No response."; return }
-            if http.statusCode == 200,
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            guard http.statusCode == 200 else {
+                error = (json?["error"] as? String) ?? "Sign-in failed (\(http.statusCode))."
+                return
+            }
+            if json?["complete"] as? Bool == true,
                let cookie = HTTPCookie.cookies(withResponseHeaderFields: http.allHeaderFields as! [String: String], for: Self.base)
                    .first(where: { $0.name == "admin_session" }) {
                 Keychain.save(account, cookie.value)
                 signedIn = true
+                awaiting = ""; stageToken = ""
+            } else if let next = json?["next"] as? String, let token = json?["stageToken"] as? String {
+                if next == "passkey" {
+                    error = "This account needs a passkey, which the app cannot use yet. Sign in on the website."
+                    return
+                }
+                stageToken = token
+                awaiting = next
             } else {
-                let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-                error = msg ?? "Sign-in failed (\(http.statusCode))."
+                error = "Sign-in failed."
             }
         } catch { self.error = "Could not reach the site." }
     }

@@ -7,21 +7,41 @@ struct SignInView: View {
     @State private var code = ""
     @State private var busy = false
 
+    private var prompt: String {
+        admin.awaiting == "email" ? "Code we emailed you" : "Authenticator code"
+    }
+
     var body: some View {
         VStack(spacing: 14) {
             Text("Hallie").font(.largeTitle.bold())
             Text("Admin sign-in").foregroundStyle(.secondary)
-            TextField("Username", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                .textFieldStyle(.roundedBorder)
-            SecureField("Password", text: $password).textFieldStyle(.roundedBorder)
-            TextField("6-digit code", text: $code).keyboardType(.numberPad).textFieldStyle(.roundedBorder)
+            if admin.awaiting.isEmpty {
+                TextField("Username", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .textFieldStyle(.roundedBorder)
+                SecureField("Password", text: $password).textFieldStyle(.roundedBorder)
+            } else {
+                TextField(prompt, text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode)
+                    .textFieldStyle(.roundedBorder)
+            }
             if !admin.error.isEmpty { Text(admin.error).foregroundStyle(.red).font(.footnote) }
-            Button(busy ? "Signing in…" : "Sign in") {
+            Button(busy ? "Signing in…" : (admin.awaiting.isEmpty ? "Sign in" : "Continue")) {
                 busy = true
-                Task { await admin.signIn(username: username, password: password, code: code); busy = false }
+                Task {
+                    if admin.awaiting.isEmpty {
+                        await admin.signIn(username: username, password: password)
+                        password = ""
+                    } else {
+                        await admin.submit(code: code)
+                        code = ""
+                    }
+                    busy = false
+                }
             }
             .buttonStyle(.borderedProminent).tint(.purple)
-            .disabled(busy || username.isEmpty || password.isEmpty || code.count < 6)
+            .disabled(busy || (admin.awaiting.isEmpty ? (username.isEmpty || password.isEmpty) : code.count < 6))
+            if !admin.awaiting.isEmpty {
+                Button("Start over") { admin.startOver() }.font(.footnote)
+            }
         }
         .padding(28).frame(maxWidth: 420)
     }

@@ -21,45 +21,51 @@ export default function AdminLogin() {
     router.push(next && /^\/(?!\/)[\w\-./]*$/.test(next) && !next.startsWith('/admin/login') ? next : '/admin');
   }
 
+  const [stage, setStage] = useState(null); // { next, stageToken, options, token }
+
+  async function post(payload) {
+    const res = await fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Invalid credentials');
+    return data;
+  }
+
+  async function advance(data) {
+    if (data.complete) { goNext(); return; }
+    setStage(data);
+    setCode('');
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password, code }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.passkeyRequired) {
-        // Password and code were right; one more step: the passkey.
-        let assertion;
-        try {
-          assertion = await startAuthentication({ optionsJSON: data.options });
-        } catch {
-          setError('Passkey was cancelled or not available. Sign in again to retry.');
-          return;
-        }
-        const second = await fetch('/api/admin/login/passkey', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: data.token, response: assertion }),
-        });
-        if (!second.ok) {
-          const d2 = await second.json().catch(() => ({}));
-          setError(d2.error || 'Passkey check failed');
-          return;
-        }
-        goNext();
-      } else if (res.ok) {
-        goNext();
+      if (!stage) {
+        await advance(await post({ username, password }));
+        setPassword('');
       } else {
-        setError(data.error || 'Invalid credentials');
+        await advance(await post({ stageToken: stage.stageToken, stage: stage.next, code }));
       }
-      return;
-    } catch {
-      setError('Something went wrong. Try again.');
+    } catch (err) {
+      setError(err.message || 'Something went wrong. Try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handlePasskey() {
+    setLoading(true);
+    setError('');
+    try {
+      const response = await startAuthentication({ optionsJSON: stage.options });
+      await advance(await post({ stageToken: stage.stageToken, stage: 'passkey', token: stage.token, response }));
+    } catch (err) {
+      setError(err?.name === 'NotAllowedError' ? 'Passkey was cancelled.' : err.message || 'Passkey check failed');
     } finally {
       setLoading(false);
     }
@@ -85,53 +91,41 @@ export default function AdminLogin() {
                 </div>
               )}
 
-              <div className="field-group">
-                <label className="field-label">Username</label>
-                <input
-                  type="text"
-                  value={username}
-                  onChange={e => setUsername(e.target.value)}
-                  autoComplete="username"
-                  required
-                  className="field-input"
-                />
-              </div>
+              {!stage && (
+                <>
+                  <div className="field-group">
+                    <label className="field-label">Username</label>
+                    <input type="text" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" required className="field-input" />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label">Password</label>
+                    <input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required className="field-input" />
+                  </div>
+                </>
+              )}
+              {stage && stage.next === 'passkey' && (
+                <div className="field-group">
+                  <label className="field-label">Use Face ID, Touch ID or your screen lock to unlock your passkey</label>
+                </div>
+              )}
+              {stage && (stage.next === 'email' || stage.next === 'totp') && (
+                <div className="field-group field-group-password">
+                  <label className="field-label">{stage.next === 'email' ? 'Code we emailed you' : 'Authenticator code'}</label>
+                  <input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code}
+                    onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    autoComplete="one-time-code" placeholder="6-digit code" required className="field-input" />
+                </div>
+              )}
 
-              <div className="field-group">
-                <label className="field-label">Password</label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  required
-                  className="field-input"
-                />
-              </div>
-
-              <div className="field-group field-group-password">
-                <label className="field-label">Authenticator code</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  value={code}
-                  onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  autoComplete="one-time-code"
-                  placeholder="6-digit code"
-                  required
-                  className="field-input"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="sign-in-btn"
-                disabled={loading}
-              >
-                {loading ? 'Signing in…' : 'Sign In'}
-              </button>
+              {stage && stage.next === 'passkey' ? (
+                <button type="button" className="sign-in-btn" disabled={loading} onClick={handlePasskey}>
+                  {loading ? 'Waiting…' : 'Use passkey'}
+                </button>
+              ) : (
+                <button type="submit" className="sign-in-btn" disabled={loading}>
+                  {loading ? 'Signing in…' : stage ? 'Continue' : 'Sign In'}
+                </button>
+              )}
             </form>
           </div>
         </div>

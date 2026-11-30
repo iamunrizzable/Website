@@ -3,6 +3,7 @@
 import './page.css';
 
 import { useCallback, useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { getPersistentMarker } from '@/lib/fingerprint/persistentMarker';
 
@@ -19,8 +20,16 @@ async function call(body) {
   return data;
 }
 
+const STAGE_TEXT = {
+  passkey: 'Step 2: use Face ID, Touch ID or your screen lock to unlock your passkey.',
+  email: 'Step 3: we emailed you a 6-digit code. Enter it here.',
+  totp: 'Step 4: open your authenticator app (for example Oracle Mobile Authenticator) and enter the 6-digit code. It changes every 30 seconds.',
+  'enroll-passkey': 'Create your passkey. Your phone will ask for Face ID, Touch ID or your screen lock, and keep the passkey safe in your Apple ID (iCloud Keychain).',
+  'enroll-totp': 'Add this account to your authenticator app, then enter the 6-digit code it shows.',
+};
+
 export default function HallieAccount() {
-  const [mode, setMode] = useState('login'); // login | signup | verify | profile
+  const [mode, setMode] = useState('login'); // login | signup | verify | chain | profile | reset
   const [me, setMe] = useState(null);
   const [passkeys, setPasskeys] = useState([]);
   const [identifier, setIdentifier] = useState('');
@@ -30,14 +39,22 @@ export default function HallieAccount() {
   const [pendingId, setPendingId] = useState('');
   const [code, setCode] = useState('');
   const [pkName, setPkName] = useState('');
+  const [stage, setStage] = useState(null); // { next, stageToken, options, token }
+  const [totpSetup, setTotpSetup] = useState(null); // { secret, uri, qr }
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // reset
+  const [rTarget, setRTarget] = useState('password');
+  const [rProofs, setRProofs] = useState({ password: '', email: '', totp: '', passkey: null });
+  const [rNewPw, setRNewPw] = useState('');
+  const [rMsg, setRMsg] = useState('');
 
   const refresh = useCallback(async () => {
     const data = await call({ action: 'me' }).catch(() => ({}));
     setMe(data.account || null);
     setPasskeys(data.passkeys || []);
     setMode(data.account ? 'profile' : 'login');
+    setStage(null);
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
@@ -50,15 +67,36 @@ export default function HallieAccount() {
     } finally { setBusy(false); }
   }
 
-  const doLogin = (e) => { e.preventDefault(); run(async () => { await call({ action: 'login', identifier, password }); setPassword(''); await refresh(); }); };
+  async function advance(data) {
+    if (data.complete) { setCode(''); await refresh(); return; }
+    setStage(data);
+    setCode('');
+    setTotpSetup(null);
+    setMode('chain');
+    if (data.next === 'enroll-totp') {
+      const t = await call({ action: 'step', stage: 'enroll-totp', phase: 'options', stageToken: data.stageToken });
+      setTotpSetup({ secret: t.secret, uri: t.uri, qr: await QRCode.toDataURL(t.uri, { margin: 1, width: 220 }) });
+    }
+  }
+
+  const doLogin = (e) => { e.preventDefault(); run(async () => { const d = await call({ action: 'login', identifier, password }); setPassword(''); await advance(d); }); };
   const doSignup = (e) => { e.preventDefault(); run(async () => { const d = await call({ action: 'signup', username, email, password }); setPendingId(d.pendingId); setPassword(''); setMode('verify'); }); };
-  const doVerify = (e) => { e.preventDefault(); run(async () => { await call({ action: 'verify', pendingId, code }); setCode(''); await refresh(); }); };
-  const doPasskeyLogin = () => run(async () => {
-    const start = await call({ action: 'passkey-login-options' });
-    const response = await startAuthentication({ optionsJSON: start.options });
-    await call({ action: 'passkey-login', token: start.token, response });
-    await refresh();
+  const doVerify = (e) => { e.preventDefault(); run(async () => { await advance(await call({ action: 'verify', pendingId, code })); }); };
+
+  const stepWith = (extra) => run(async () => {
+    await advance(await call({ action: 'step', stage: stage.next, stageToken: stage.stageToken, ...extra }));
   });
+  const usePasskey = () => run(async () => {
+    const response = await startAuthentication({ optionsJSON: stage.options });
+    await advance(await call({ action: 'step', stage: 'passkey', stageToken: stage.stageToken, token: stage.token, response }));
+  });
+  const enrollPasskey = () => run(async () => {
+    const start = await call({ action: 'step', stage: 'enroll-passkey', phase: 'options', stageToken: stage.stageToken });
+    const response = await startRegistration({ optionsJSON: start.options });
+    await advance(await call({ action: 'step', stage: 'enroll-passkey', phase: 'verify', stageToken: stage.stageToken, token: start.token, response, name: pkName || 'My passkey' }));
+  });
+  const submitCode = (e) => { e.preventDefault(); stepWith({ code }); };
+
   const addPasskey = () => run(async () => {
     const start = await call({ action: 'passkey-options' });
     const response = await startRegistration({ optionsJSON: start.options });
@@ -68,6 +106,28 @@ export default function HallieAccount() {
   });
   const removePasskey = (id) => run(async () => { await call({ action: 'passkey-remove', id }); await refresh(); });
   const logout = () => run(async () => { await call({ action: 'logout' }); setMe(null); setMode('login'); });
+
+  // Reset
+  const resetSendEmail = () => run(async () => { await call({ action: 'reset-start', identifier }); setRMsg('If that account exists, we emailed a code.'); });
+  const resetPasskey = () => run(async () => {
+    const o = await call({ action: 'reset-passkey-options', identifier });
+    if (!o.options) throw new Error('No passkey found for that account.');
+    const response = await startAuthentication({ optionsJSON: o.options });
+    setRProofs((p) => ({ ...p, passkey: { token: o.token, response } }));
+    setRMsg('Passkey proof added.');
+  });
+  const resetFinish = (e) => {
+    e.preventDefault();
+    run(async () => {
+      await call({ action: 'reset-finish', identifier, target: rTarget, proofs: rProofs, newPassword: rNewPw });
+      setRMsg('Done. Log in again. You will be asked to set up anything you reset.');
+      setRProofs({ password: '', email: '', totp: '', passkey: null });
+      setRNewPw('');
+    });
+  };
+
+  const needs = stage ? STAGE_TEXT[stage.next] : '';
+  const isCode = stage && (stage.next === 'email' || stage.next === 'totp' || stage.next === 'enroll-totp');
 
   return (
     <>
@@ -79,24 +139,24 @@ export default function HallieAccount() {
 
         {mode === 'login' && (
           <>
-            <p className="login-note">Log in with your username or email. Your saved chats follow your account.</p>
+            <p className="login-note">Step 1: your username or email and password. Then a passkey, an email code and an authenticator code.</p>
             <form className="acct-form" onSubmit={doLogin}>
               <div><label className="acct-label">Username or email</label>
                 <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" required /></div>
               <div><label className="acct-label">Password</label>
                 <input className="acct-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></div>
-              <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Log in'}</button>
+              <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Continue'}</button>
             </form>
             <div className="acct-form">
-              <button className="acct-btn" disabled={busy} onClick={doPasskeyLogin}>Log in with a passkey</button>
               <button className="acct-link" onClick={() => { setError(''); setMode('signup'); }}>Create an account</button>
+              <button className="acct-link" onClick={() => { setError(''); setRMsg(''); setMode('reset'); }}>Reset something</button>
             </div>
           </>
         )}
 
         {mode === 'signup' && (
           <>
-            <p className="login-note">Pick a username and password. We email a code to confirm it is you.</p>
+            <p className="login-note">Pick a username and password. We email a code to confirm it is you. Then you set up a passkey and an authenticator app. Every account needs both.</p>
             <form className="acct-form" onSubmit={doSignup}>
               <div><label className="acct-label">Username</label>
                 <input className="acct-input" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" maxLength={20} required /></div>
@@ -121,11 +181,67 @@ export default function HallieAccount() {
           </>
         )}
 
+        {mode === 'chain' && stage && (
+          <>
+            <p className="login-note">{needs}</p>
+            {stage.next === 'passkey' && <div className="acct-form"><button className="acct-btn" disabled={busy} onClick={usePasskey}>Use Face ID / Touch ID</button></div>}
+            {stage.next === 'enroll-passkey' && (
+              <div className="acct-form">
+                <input className="acct-input" placeholder="Name, for example iPhone" maxLength={40} value={pkName} onChange={(e) => setPkName(e.target.value)} />
+                <button className="acct-btn" disabled={busy} onClick={enrollPasskey}>Create passkey</button>
+              </div>
+            )}
+            {stage.next === 'enroll-totp' && totpSetup && (
+              <div className="acct-form">
+                <img src={totpSetup.qr} alt="Authenticator QR code" width="220" height="220" style={{ borderRadius: 8 }} />
+                <p className="login-note">Or add it by hand. Key: <strong style={{ wordBreak: 'break-all' }}>{totpSetup.secret}</strong></p>
+                <a className="acct-link" href={totpSetup.uri}>Open in my authenticator app</a>
+              </div>
+            )}
+            {isCode && (
+              <form className="acct-form" onSubmit={submitCode}>
+                <input className="acct-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoComplete="one-time-code" placeholder="6-digit code" required />
+                <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Continue'}</button>
+              </form>
+            )}
+            <button className="acct-link" onClick={() => { setStage(null); setMode('login'); }}>Start over</button>
+          </>
+        )}
+
+        {mode === 'reset' && (
+          <>
+            <p className="login-note">To reset anything, prove it is you with any two of these four: password, passkey, emailed code, authenticator code. The thing you are resetting cannot count.</p>
+            {rMsg && <p className="login-note">{rMsg}</p>}
+            <form className="acct-form" onSubmit={resetFinish}>
+              <div><label className="acct-label">Username or email</label>
+                <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required /></div>
+              <div><label className="acct-label">What do you want to reset?</label>
+                <select className="acct-input" value={rTarget} onChange={(e) => setRTarget(e.target.value)}>
+                  <option value="password">My password</option>
+                  <option value="authenticator">My authenticator app</option>
+                  <option value="passkey">My passkey</option>
+                </select></div>
+              {rTarget !== 'password' && <div><label className="acct-label">Password (one way)</label>
+                <input className="acct-input" type="password" value={rProofs.password} onChange={(e) => setRProofs({ ...rProofs, password: e.target.value })} /></div>}
+              <div><label className="acct-label">Emailed code (another way)</label>
+                <input className="acct-input" inputMode="numeric" maxLength={6} value={rProofs.email} onChange={(e) => setRProofs({ ...rProofs, email: e.target.value.replace(/\D/g, '') })} />
+                <button type="button" className="acct-link" disabled={busy || !identifier} onClick={resetSendEmail}>Email me a code</button></div>
+              {rTarget !== 'authenticator' && <div><label className="acct-label">Authenticator code (another way)</label>
+                <input className="acct-input" inputMode="numeric" maxLength={6} value={rProofs.totp} onChange={(e) => setRProofs({ ...rProofs, totp: e.target.value.replace(/\D/g, '') })} /></div>}
+              {rTarget !== 'passkey' && <div>
+                <button type="button" className="acct-link" disabled={busy || !identifier} onClick={resetPasskey}>{rProofs.passkey ? 'Passkey proof added ✓' : 'Prove it with my passkey'}</button></div>}
+              {rTarget === 'password' && <div><label className="acct-label">New password (10 or more characters)</label>
+                <input className="acct-input" type="password" minLength={10} value={rNewPw} onChange={(e) => setRNewPw(e.target.value)} autoComplete="new-password" required /></div>}
+              <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Reset'}</button>
+            </form>
+            <button className="acct-link" onClick={() => { setError(''); setMode('login'); }}>Back to log in</button>
+          </>
+        )}
+
         {mode === 'profile' && me && (
           <>
             <p className="login-note">Signed in as <strong>{me.username}</strong> ({me.email}).</p>
             <h2 style={{ color: '#d4a5ff', fontSize: 20 }}>Passkeys</h2>
-            <p className="login-note">A passkey lets you log in with Face ID or Touch ID instead of a password. Optional.</p>
             {passkeys.map((k) => (
               <div key={k.id} className="acct-row">
                 <span>{k.name}<br /><small>Added {new Date(k.createdAt).toLocaleDateString()}</small></span>
@@ -133,8 +249,8 @@ export default function HallieAccount() {
               </div>
             ))}
             <div className="acct-form" style={{ marginTop: 14 }}>
-              <input className="acct-input" placeholder="Name, for example iPhone" maxLength={40} value={pkName} onChange={(e) => setPkName(e.target.value)} />
-              <button className="acct-btn" disabled={busy} onClick={addPasskey}>Add a passkey</button>
+              <input className="acct-input" placeholder="Name, for example iPad" maxLength={40} value={pkName} onChange={(e) => setPkName(e.target.value)} />
+              <button className="acct-btn" disabled={busy} onClick={addPasskey}>Add another passkey</button>
               <a className="acct-btn" href="/hallie/chat" style={{ textDecoration: 'none', textAlign: 'center' }}>Go to Hallie chat</a>
               <button className="acct-link" disabled={busy} onClick={logout}>Log out</button>
             </div>
