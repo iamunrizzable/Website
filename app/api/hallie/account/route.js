@@ -7,7 +7,7 @@ import {
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
   security, nextStage, sendLoginEmailCode, checkLoginEmailCode, beginTotpSetup, confirmTotpSetup,
-  checkAccountTotp, findAccountId, passwordMatches, applyReset,
+  checkAccountTotp, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
 } from '@/lib/hallie-accounts';
 import {
   listPasskeys, publicPasskey, beginRegistration, finishRegistration, removePasskey,
@@ -68,6 +68,7 @@ async function finish(request, accountId, marker) {
   const sessionId = await connectProvider({ currentId: current, provider: 'account', subject: accountId, label: acct.username });
   const res = NextResponse.json({ ok: true, complete: true, username: acct.username });
   applySessionCookie(res, sessionId);
+  await clearFails(`acct:${accountId}`, `ip:${clientIp(request)}`);
   return res;
 }
 
@@ -101,22 +102,24 @@ export async function POST(request) {
 
     if (action === 'login') {
       const ident = String(body.identifier ?? '').trim().toLowerCase().slice(0, 254);
-      if (await tooMany(`hallie:acct:rl:login:${ip}`, 30, 900) || await tooMany(`hallie:acct:rl:loginname:${ident}`, 25, 900)) {
-        return bad('Too many tries. Try again in a few minutes.', 429);
+      if (await isLockedOut(`ident:${ident}`) || await isLockedOut(`ip:${ip}`)) {
+        return bad('Too many wrong attempts. Try again in 24 hours.', 429);
       }
       const out = await checkLogin(body.identifier, body.password);
       if (out.banned) { await banEvader(request, out.accountId, marker); return bad(out.error, 403); }
-      if (out.error) return bad(out.error, 401);
+      if (out.error) { await recordFail(`ident:${ident}`, `ip:${ip}`); return bad(out.error, 401); }
+      await clearFails(`ident:${ident}`);
       return NextResponse.json(await stageResponse(request, out.accountId, ['password']));
     }
 
     // One call per later step of the chain.
     if (action === 'step') {
-      if (await tooMany(`hallie:acct:rl:step:${ip}`, 120, 900)) return bad('Too many tries. Try again later.', 429);
       const opened = openStage(body.stageToken, 'hallie');
       if (!opened) return bad('That took too long. Start again.', 401);
       const accountId = opened.sub;
-      if (await tooMany(`hallie:acct:rl:stepacct:${accountId}`, 60, 900)) return bad('Too many tries. Try again in a few minutes.', 429);
+      if (await isLockedOut(`acct:${accountId}`) || await isLockedOut(`ip:${ip}`)) {
+        return bad('Too many wrong attempts. Try again in 24 hours.', 429);
+      }
       const acctNow = await accountForLogin(accountId);
       if (!acctNow) return bad('Start again.', 401);
       if (acctNow.banned) { await banEvader(request, accountId, marker); return bad('This account is banned.', 403); }
@@ -128,13 +131,13 @@ export async function POST(request) {
 
       if (stage === 'passkey') {
         const rec = await finishAuthentication(request, 'hallie', { token: body.token, response: body.response, owner: accountId });
-        if (!rec) return bad(FAIL, 401);
+        if (!rec) { await recordFail(`acct:${accountId}`, `ip:${ip}`); return bad(FAIL, 401); }
         done.push('passkey');
       } else if (stage === 'email') {
-        if (!(await checkLoginEmailCode(accountId, body.code))) return bad(FAIL, 401);
+        if (!(await checkLoginEmailCode(accountId, body.code))) { await recordFail(`acct:${accountId}`, `ip:${ip}`); return bad(FAIL, 401); }
         done.push('email');
       } else if (stage === 'totp') {
-        if (!(await checkAccountTotp(accountId, body.code))) return bad(FAIL, 401);
+        if (!(await checkAccountTotp(accountId, body.code))) { await recordFail(`acct:${accountId}`, `ip:${ip}`); return bad(FAIL, 401); }
         done.push('totp');
       } else if (stage === 'enroll-passkey') {
         if (body.phase === 'options') {
@@ -144,7 +147,7 @@ export async function POST(request) {
         done.push('enroll-passkey');
       } else if (stage === 'enroll-totp') {
         if (body.phase === 'options') return NextResponse.json({ ok: true, ...(await beginTotpSetup(accountId)) });
-        if (!(await confirmTotpSetup(accountId, body.code))) return bad(FAIL, 401);
+        if (!(await confirmTotpSetup(accountId, body.code))) { await recordFail(`acct:${accountId}`, `ip:${ip}`); return bad(FAIL, 401); }
         done.push('enroll-totp');
       } else {
         return bad('Start again.', 400);

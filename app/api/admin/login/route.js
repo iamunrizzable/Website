@@ -59,7 +59,7 @@ async function respond(request, done) {
 export async function POST(request) {
   const ip = clientIp(request);
   if (await isLoginRateLimited(ip)) {
-    return NextResponse.json({ error: 'Too many attempts. Try again later.' }, { status: 429 });
+    return NextResponse.json({ error: 'Too many wrong attempts. Try again in 24 hours.' }, { status: 429 });
   }
   const body = await request.json().catch(() => ({}));
 
