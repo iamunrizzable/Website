@@ -106,7 +106,7 @@ export async function POST(request) {
     if (res.status === 200 && (await res.clone().json()).complete) await clearLoginAttempts(ip);
     return res;
   } catch (err) {
-    console.error('[admin login]', err.message, `mail host=${process.env.SMTP_HOST ?? 'iCloud'} port=${process.env.SMTP_PORT ?? 'default'} user=${process.env.SMTP_USER ? 'set' : 'unset'} from=${process.env.SMTP_FROM ? 'set' : 'unset'}`);
+    console.error('[admin login]', err.message, `mail via=${process.env.ICLOUD_EMAIL_ADDRESS && process.env.ICLOUD_APP_PASSWORD ? 'iCloud' : process.env.SMTP_HOST ?? 'none'}`);
     return NextResponse.json({ error: 'Sign-in is unavailable right now.' }, { status: 503 });
   }
 }
