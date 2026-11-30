@@ -101,7 +101,7 @@ export async function POST(request) {
 
     if (action === 'login') {
       const ident = String(body.identifier ?? '').trim().toLowerCase().slice(0, 254);
-      if (await tooMany(`hallie:acct:rl:login:${ip}`, 30, 900) || await tooMany(`hallie:acct:rl:loginname:${ident}`, 10, 900)) {
+      if (await tooMany(`hallie:acct:rl:login:${ip}`, 30, 900) || await tooMany(`hallie:acct:rl:loginname:${ident}`, 25, 900)) {
         return bad('Too many tries. Try again in a few minutes.', 429);
       }
       const out = await checkLogin(body.identifier, body.password);
@@ -112,11 +112,11 @@ export async function POST(request) {
 
     // One call per later step of the chain.
     if (action === 'step') {
-      if (await tooMany(`hallie:acct:rl:step:${ip}`, 60, 900)) return bad('Too many tries. Try again later.', 429);
+      if (await tooMany(`hallie:acct:rl:step:${ip}`, 120, 900)) return bad('Too many tries. Try again later.', 429);
       const opened = openStage(body.stageToken, 'hallie');
       if (!opened) return bad('That took too long. Start again.', 401);
       const accountId = opened.sub;
-      if (await tooMany(`hallie:acct:rl:stepacct:${accountId}`, 30, 900)) return bad('Too many tries. Try again in a few minutes.', 429);
+      if (await tooMany(`hallie:acct:rl:stepacct:${accountId}`, 60, 900)) return bad('Too many tries. Try again in a few minutes.', 429);
       const acctNow = await accountForLogin(accountId);
       if (!acctNow) return bad('Start again.', 401);
       if (acctNow.banned) { await banEvader(request, accountId, marker); return bad('This account is banned.', 403); }
