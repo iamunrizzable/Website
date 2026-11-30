@@ -53,7 +53,7 @@ export default function HallieLogin() {
         </div>
         <div className="login-list">
           <a href="/hallie/account" className="login-btn">
-            <span>Hallie account</span>
+            <span>TJB account</span>
             <small>Username and password</small>
           </a>
         </div>

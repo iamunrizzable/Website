@@ -30,7 +30,7 @@ export default function AdminHallieAccounts() {
   return (
     <div className="login-container">
       <div className="login-box" style={{ maxWidth: 640 }}>
-        <h1 className="login-title">Hallie Accounts</h1>
+        <h1 className="login-title">TJB Accounts</h1>
         <p className="login-subtitle">{accounts.length} verified</p>
         <div className="login-card">
           {msg && <div className="login-error">{msg}</div>}

@@ -134,7 +134,7 @@ export default function HallieAccount() {
       <div className="fade-top"></div>
       <main>
         <a href="/hallie/login" className="back-link">← Back</a>
-        <h1>Hallie™ account</h1>
+        <h1>TJB account</h1>
         {error && <p className="login-error">{error}</p>}
 
         {mode === 'login' && (

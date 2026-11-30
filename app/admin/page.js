@@ -27,8 +27,8 @@ const TOOLS = [
   },
   {
     href: '/admin/security/accounts',
-    title: 'Hallie Accounts',
-    desc: 'Every verified Hallie account, with the devices it signed in from. Ban an account and all its devices at once.',
+    title: 'TJB Accounts',
+    desc: 'Every verified TJB account, with the devices it signed in from. Ban an account and all its devices at once.',
   },
   {
     href: '/admin/visitor/list',

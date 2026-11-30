@@ -159,7 +159,7 @@ export async function POST(request) {
     if (action === 'reset-start') {
       if (await tooMany(`hallie:acct:rl:reset:${ip}`, 10, 3600)) return bad('Too many tries. Try again later.', 429);
       const id = await findAccountId(body.identifier);
-      if (id) await sendLoginEmailCode(id, 'Hallie reset').catch(() => {});
+      if (id) await sendLoginEmailCode(id, 'TJB reset').catch(() => {});
       // Same answer whether or not the account exists.
       return NextResponse.json({ ok: true });
     }
@@ -185,7 +185,7 @@ export async function POST(request) {
       // The thing being reset cannot be used to prove it is you.
       if (target !== 'password' && p.password && await passwordMatches(id, p.password)) valid += 1;
       if (target !== 'passkey' && p.passkey?.response && await finishAuthentication(request, 'hallie', { token: p.passkey.token, response: p.passkey.response, owner: id })) valid += 1;
-      if (p.email && await checkLoginEmailCode(id, p.email, 'Hallie reset')) valid += 1;
+      if (p.email && await checkLoginEmailCode(id, p.email, 'TJB reset')) valid += 1;
       if (target !== 'authenticator' && p.totp && await checkAccountTotp(id, p.totp)) valid += 1;
       if (valid < 2) return bad('Not enough of the ways checked out. You need two.', 401);
       const out = await applyReset(id, target, body.newPassword);
