@@ -23,7 +23,7 @@ const TOOLS = [
   {
     href: '/admin/security/passkeys',
     title: 'Passkeys',
-    desc: 'Add or remove the passkeys (Face ID / Touch ID) required at admin sign-in, after the password and before the emailed code and authenticator code.',
+    desc: 'Add or remove the passkeys (Face ID / Touch ID) required at admin sign-in, as the last step, after the password, emailed code and authenticator code.',
   },
   {
     href: '/admin/security/accounts',

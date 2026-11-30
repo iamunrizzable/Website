@@ -21,9 +21,9 @@ async function call(body) {
 }
 
 const STAGE_TEXT = {
-  passkey: 'Step 2: use Face ID, Touch ID or your screen lock to unlock your passkey.',
-  email: 'Step 3: we emailed you a 6-digit code. Enter it here.',
-  totp: 'Step 4: open your authenticator app (for example Oracle Mobile Authenticator) and enter the 6-digit code. It changes every 30 seconds.',
+  email: 'Step 2: we emailed you a 6-digit code. Enter it here.',
+  totp: 'Step 3: open your authenticator app (for example Oracle Mobile Authenticator) and enter the 6-digit code. It changes every 30 seconds.',
+  passkey: 'Last step: use Face ID, Touch ID or your screen lock to unlock your passkey.',
   'enroll-passkey': 'Create your passkey. Your phone will ask for Face ID, Touch ID or your screen lock, and keep the passkey safe in your Apple ID (iCloud Keychain).',
   'enroll-totp': 'Add this account to your authenticator app, then enter the 6-digit code it shows.',
 };
@@ -139,7 +139,7 @@ export default function HallieAccount() {
 
         {mode === 'login' && (
           <>
-            <p className="login-note">Step 1: your username or email and password. Then a passkey, an email code and an authenticator code.</p>
+            <p className="login-note">Step 1: your username or email and password. Then an email code, an authenticator code, and last, your passkey.</p>
             <form className="acct-form" onSubmit={doLogin}>
               <div><label className="acct-label">Username or email</label>
                 <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" required /></div>
@@ -156,7 +156,7 @@ export default function HallieAccount() {
 
         {mode === 'signup' && (
           <>
-            <p className="login-note">Pick a username and password. We email a code to confirm it is you. Then you set up a passkey and an authenticator app. Every account needs both.</p>
+            <p className="login-note">Pick a username and password. We email a code to confirm it is you. Then you set up an authenticator app and a passkey. Every account needs both.</p>
             <form className="acct-form" onSubmit={doSignup}>
               <div><label className="acct-label">Username</label>
                 <input className="acct-input" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" maxLength={20} required /></div>

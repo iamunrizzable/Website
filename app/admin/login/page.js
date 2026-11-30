@@ -119,12 +119,12 @@ export default function AdminLogin() {
               )}
               {stage && stage.next === 'passkey' && (
                 <div className="field-group">
-                  <label className="field-label">Use Face ID, Touch ID or your screen lock to unlock your passkey</label>
+                  <label className="field-label">Last step: use Face ID, Touch ID or your screen lock to unlock your passkey</label>
                 </div>
               )}
               {stage && stage.next === 'enroll-passkey' && (
                 <div className="field-group">
-                  <label className="field-label">Create your passkey. Your phone will ask for Face ID, Touch ID or your screen lock, and keep it safe in your Apple ID.</label>
+                  <label className="field-label">Last step: create your passkey. Your phone will ask for Face ID, Touch ID or your screen lock, and keep it safe in your Apple ID.</label>
                 </div>
               )}
               {stage && (stage.next === 'email' || stage.next === 'totp') && (

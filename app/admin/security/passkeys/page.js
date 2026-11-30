@@ -68,9 +68,9 @@ export default function AdminPasskeys() {
           <p style={note}>
             {keys.length
               ? (required
-                ? 'Sign-in needs your password, then a passkey, then a code we email you, then your authenticator code.'
+                ? 'Sign-in needs your password, then a code we email you, then your authenticator code, and last, a passkey.'
                 : 'Passkeys exist but are switched off by ADMIN_PASSKEY_REQUIRED=false.')
-              : 'No passkey yet, so that step is skipped. Sign-in still needs your password, an emailed code and your authenticator code. Add a passkey to require it too.'}
+              : 'No passkey yet, so that step is skipped. Sign-in still needs your password, an emailed code and your authenticator code. Add a passkey to require it as the last step.'}
           </p>
           {msg && <div className="login-error">{msg}</div>}
           {keys.map((k) => (

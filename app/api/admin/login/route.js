@@ -8,12 +8,13 @@ import { sendCode } from '@/lib/email/account';
 import { isLoginRateLimited, recordFailedLogin, clearLoginAttempts } from '@/lib/tokens';
 
 // Admin sign-in is a chain, in this order:
-//   username + password → passkey → emailed 6-digit code → authenticator code
+//   username + password → emailed 6-digit code → authenticator code → passkey
 // A session cookie is issued only after the last step. Each step returns a
 // signed, short-lived token listing the steps already passed.
 //   ADMIN_PASSKEY_REQUIRED=false      skips the passkey step (lost devices)
 //   ADMIN_EMAIL_CODE_REQUIRED=false   skips the email step (email down)
-// The authenticator code (ADMIN_TOTP_SECRET) is never skippable.
+// The authenticator code (ADMIN_TOTP_SECRET) is never skippable. The passkey
+// is the last step.
 
 function clientIp(request) {
   return request.headers.get('x-forwarded-for')?.split(',')[0].trim() ?? 'unknown';
@@ -27,11 +28,11 @@ async function plan(done) {
   const haveKeys = passkeyOn && (await listPasskeys('admin')).length > 0;
   const wantPasskey = haveKeys;
   const wantEmail = process.env.ADMIN_EMAIL_CODE_REQUIRED !== 'false';
-  if (wantPasskey && !done.includes('passkey')) return 'passkey';
   if (wantEmail && !done.includes('email')) return 'email';
   if (!done.includes('totp')) return 'totp';
-  // No passkey yet: create one now, after password + code(s) + authenticator,
-  // so a password alone can never attach a passkey.
+  // The passkey is the LAST step. With none yet, create one now, after the
+  // password and both codes, so a password alone can never attach a passkey.
+  if (wantPasskey && !done.includes('passkey')) return 'passkey';
   if (passkeyOn && !haveKeys && !done.includes('enroll-passkey')) return 'enroll-passkey';
   return 'complete';
 }

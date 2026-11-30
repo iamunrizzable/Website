@@ -56,7 +56,7 @@ final class AdminSession: ObservableObject {
                 signedIn = true
                 awaiting = ""; stageToken = ""
             } else if let next = json?["next"] as? String, let token = json?["stageToken"] as? String {
-                if next == "passkey" {
+                if next == "passkey" || next == "enroll-passkey" {
                     error = "This account needs a passkey, which the app cannot use yet. Sign in on the website."
                     return
                 }
