@@ -23,7 +23,7 @@ const TOOLS = [
   {
     href: '/admin/security/passkeys',
     title: 'Passkeys',
-    desc: 'Add or remove the passkeys (Face ID / Touch ID) required at admin sign-in, on top of the password and code.',
+    desc: 'Add or remove the passkeys (Face ID / Touch ID) required at admin sign-in, after the password and before the emailed code and authenticator code.',
   },
   {
     href: '/admin/security/accounts',
@@ -96,6 +96,18 @@ export default function AdminTools() {
               <div className="tool-desc">{tool.desc}</div>
             </a>
           ))}
+          <a
+            href="/admin/login"
+            className="tool-card"
+            onClick={async (e) => {
+              e.preventDefault();
+              await fetch('/api/admin/logout', { method: 'POST' }).catch(() => {});
+              window.location.href = '/admin/login';
+            }}
+          >
+            <div className="tool-title">Log out</div>
+            <div className="tool-desc">End this admin session on this device.</div>
+          </a>
         </div>
       </div>
     </>
