@@ -4,7 +4,7 @@ import './page.css';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { startAuthentication } from '@simplewebauthn/browser';
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 
 export default function AdminLogin() {
   const [username, setUsername] = useState('');
@@ -53,6 +53,20 @@ export default function AdminLogin() {
       }
     } catch (err) {
       setError(err.message || 'Something went wrong. Try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleEnroll() {
+    setLoading(true);
+    setError('');
+    try {
+      const start = await post({ stageToken: stage.stageToken, stage: 'enroll-passkey', phase: 'options' });
+      const response = await startRegistration({ optionsJSON: start.options });
+      await advance(await post({ stageToken: stage.stageToken, stage: 'enroll-passkey', phase: 'verify', token: start.token, response, name: 'Admin passkey' }));
+    } catch (err) {
+      setError(err?.name === 'NotAllowedError' ? 'Passkey was cancelled.' : err.message || 'Passkey was not added');
     } finally {
       setLoading(false);
     }
@@ -108,6 +122,11 @@ export default function AdminLogin() {
                   <label className="field-label">Use Face ID, Touch ID or your screen lock to unlock your passkey</label>
                 </div>
               )}
+              {stage && stage.next === 'enroll-passkey' && (
+                <div className="field-group">
+                  <label className="field-label">Create your passkey. Your phone will ask for Face ID, Touch ID or your screen lock, and keep it safe in your Apple ID.</label>
+                </div>
+              )}
               {stage && (stage.next === 'email' || stage.next === 'totp') && (
                 <div className="field-group field-group-password">
                   <label className="field-label">{stage.next === 'email' ? 'Code we emailed you' : 'Authenticator code'}</label>
@@ -117,9 +136,9 @@ export default function AdminLogin() {
                 </div>
               )}
 
-              {stage && stage.next === 'passkey' ? (
-                <button type="button" className="sign-in-btn" disabled={loading} onClick={handlePasskey}>
-                  {loading ? 'Waiting…' : 'Use passkey'}
+              {stage && (stage.next === 'passkey' || stage.next === 'enroll-passkey') ? (
+                <button type="button" className="sign-in-btn" disabled={loading} onClick={stage.next === 'passkey' ? handlePasskey : handleEnroll}>
+                  {loading ? 'Waiting…' : stage.next === 'passkey' ? 'Use passkey' : 'Create passkey'}
                 </button>
               ) : (
                 <button type="submit" className="sign-in-btn" disabled={loading}>

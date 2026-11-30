@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { timingSafeEqual, createAdminSession, adminSessionCookieOptions } from '@/lib/auth';
 import { verifyTotp } from '@/lib/totp';
-import { listPasskeys, beginAuthentication, finishAuthentication } from '@/lib/webauthn';
+import { listPasskeys, beginAuthentication, finishAuthentication, beginRegistration, finishRegistration } from '@/lib/webauthn';
 import { signStage, openStage } from '@/lib/stage';
 import { issueEmailCode, checkEmailCode } from '@/lib/email-codes';
 import { sendCode } from '@/lib/email/account';
@@ -23,11 +23,16 @@ const ADMIN_EMAIL = () => process.env.ADMIN_EMAIL || 'tyler@tjbmanagementinc.com
 const FAIL = { error: 'Invalid credentials' };
 
 async function plan(done) {
-  const wantPasskey = process.env.ADMIN_PASSKEY_REQUIRED !== 'false' && (await listPasskeys('admin')).length > 0;
+  const passkeyOn = process.env.ADMIN_PASSKEY_REQUIRED !== 'false';
+  const haveKeys = passkeyOn && (await listPasskeys('admin')).length > 0;
+  const wantPasskey = haveKeys;
   const wantEmail = process.env.ADMIN_EMAIL_CODE_REQUIRED !== 'false';
   if (wantPasskey && !done.includes('passkey')) return 'passkey';
   if (wantEmail && !done.includes('email')) return 'email';
   if (!done.includes('totp')) return 'totp';
+  // No passkey yet: create one now, after password + code(s) + authenticator,
+  // so a password alone can never attach a passkey.
+  if (passkeyOn && !haveKeys && !done.includes('enroll-passkey')) return 'enroll-passkey';
   return 'complete';
 }
 
@@ -76,6 +81,18 @@ export async function POST(request) {
     if (!opened || !opened.done.includes('password')) return NextResponse.json({ error: 'That took too long. Start again.' }, { status: 401 });
     const next = await plan(opened.done);
     if (body.stage !== next) return NextResponse.json({ error: 'Start again.' }, { status: 400 });
+
+    if (next === 'enroll-passkey') {
+      if (body.phase === 'options') {
+        return NextResponse.json({ ok: true, ...(await beginRegistration(request, 'admin', { owner: 'admin', userName: 'admin', userDisplayName: 'TJB Admin' })) });
+      }
+      try {
+        await finishRegistration(request, 'admin', { owner: 'admin', token: body.token, response: body.response, name: body.name });
+      } catch (err) {
+        return NextResponse.json({ error: err.message || 'Passkey was not added.' }, { status: 400 });
+      }
+      return await respond(request, [...opened.done, 'enroll-passkey']);
+    }
 
     let ok = false;
     if (next === 'passkey') ok = !!(await finishAuthentication(request, 'admin', { token: body.token, response: body.response }));
