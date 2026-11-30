@@ -118,7 +118,7 @@ export default function ChatWidget({ fullPage = false }) {
   const reopenAfterLogin = () => {
     try { sessionStorage.setItem('hallie:open', '1'); } catch { /* storage blocked: chat just starts closed */ }
   };
-  const goLogin = () => { window.location.assign('/hallie/account'); };
+  const goLogin = () => { if (hasTjb) startConnection('tiktok'); else window.location.assign('/hallie/account'); };
   const startConnection = (provider) => {
     reopenAfterLogin();
     const from = encodeURIComponent(window.location.pathname);
@@ -652,7 +652,7 @@ export default function ChatWidget({ fullPage = false }) {
                     className="chat-connect"
                     onClick={goLogin}
                   >
-                    connect me to your tiktok
+                    {hasTjb ? 'connect me to your tiktok' : 'create or sign in to a TJB account'}
                   </button>
                 )}
                 {msg.reloadModel && (

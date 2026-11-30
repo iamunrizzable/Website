@@ -48,6 +48,8 @@ export default function HallieAccount() {
   const [rProofs, setRProofs] = useState({ password: '', email: '', totp: '', passkey: null });
   const [rNewPw, setRNewPw] = useState('');
   const [rMsg, setRMsg] = useState('');
+  const [setPw, setSetPw] = useState('');
+  const [setMsg, setSetMsg] = useState('');
 
   const refresh = useCallback(async () => {
     const data = await call({ action: 'me' }).catch(() => ({}));
@@ -94,6 +96,14 @@ export default function HallieAccount() {
     const start = await call({ action: 'step', stage: 'enroll-passkey', phase: 'options', stageToken: stage.stageToken });
     const response = await startRegistration({ optionsJSON: start.options });
     await advance(await call({ action: 'step', stage: 'enroll-passkey', phase: 'verify', stageToken: stage.stageToken, token: start.token, response, name: pkName || 'My passkey' }));
+  });
+  const skipStage = () => stepWith({ skip: true });
+  const toggleReq = (key, on) => run(async () => {
+    setSetMsg('');
+    const d = await call({ action: 'settings', key, on, password: on ? undefined : setPw });
+    setMe((m) => ({ ...m, requirements: d.requirements }));
+    setSetPw('');
+    setSetMsg(on ? 'Turned on.' : 'Turned off.');
   });
   const submitCode = (e) => { e.preventDefault(); stepWith({ code }); };
 
@@ -198,6 +208,9 @@ export default function HallieAccount() {
                 <a className="acct-link" href={totpSetup.uri}>Open in my authenticator app</a>
               </div>
             )}
+            {(stage.next === 'enroll-passkey' || stage.next === 'enroll-totp') && (
+              <button className="acct-link" disabled={busy} onClick={skipStage}>Skip for now (turn on later in account settings)</button>
+            )}
             {isCode && (
               <form className="acct-form" onSubmit={submitCode}>
                 <input className="acct-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoComplete="one-time-code" placeholder="6-digit code" required />
@@ -241,6 +254,19 @@ export default function HallieAccount() {
         {mode === 'profile' && me && (
           <>
             <p className="login-note">Signed in as <strong>{me.username}</strong> ({me.email}).</p>
+            <h2 style={{ color: '#d4a5ff', fontSize: 20 }}>Account settings</h2>
+            <p className="login-note">Your password and the email check at sign-up always stay. Each step below is an extra check when you sign in. Turning one off asks for your password.</p>
+            {setMsg && <p className="login-note">{setMsg}</p>}
+            {[['email', 'Emailed code at sign-in'], ['totp', 'Authenticator code'], ['passkey', 'Passkey']].map(([key, label]) => (
+              <div key={key} className="acct-row">
+                <span>{label}<br /><small>{me.requirements?.[key] === false ? 'Off' : 'On'}</small></span>
+                <button className="acct-link" disabled={busy || (me.requirements?.[key] === false ? false : !setPw)}
+                  onClick={() => toggleReq(key, me.requirements?.[key] === false)}>
+                  {me.requirements?.[key] === false ? 'Turn on' : 'Turn off'}
+                </button>
+              </div>
+            ))}
+            <input className="acct-input" type="password" placeholder="Your password (needed to turn a step off)" value={setPw} onChange={(e) => setSetPw(e.target.value)} autoComplete="current-password" />
             <h2 style={{ color: '#d4a5ff', fontSize: 20 }}>Passkeys</h2>
             {passkeys.map((k) => (
               <div key={k.id} className="acct-row">

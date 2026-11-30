@@ -9,6 +9,7 @@ import { isHallieSuspended } from '@/lib/tokens';
 import { deleteHallieChat } from '@/lib/hallie-chats';
 import { isChatWipe } from '@/lib/chat-wipe';
 import { auditChatMessage } from '@/lib/hallie-audit';
+import { hasTjbAccess } from '@/lib/tjb-gate';
 
 const FALLBACK_REPLY = "I've received your message! I'll get back to you soon. You can also email me directly at hallie@tjbmanagementinc.com.";
 const ERROR_REPLY = 'Connection error. Please try emailing us at support@tjbmanagementinc.com instead.';
@@ -77,6 +78,11 @@ export async function POST(req) {
     // confirms. Fails open on a Redis error, like the other kill switches.
     if (await isHallieSuspended().catch(() => false)) {
       return NextResponse.json({ reply: OFF_REPLY }, { status: 503 });
+    }
+
+    // Chatting with Hallie needs a TJB account (the admin session counts).
+    if (!(await hasTjbAccess())) {
+      return NextResponse.json({ reply: 'Create or sign in to a TJB account to chat with me.', connect: true, needAccount: true }, { status: 401 });
     }
 
     // Wiping the chat does not wait on the model. She was refusing this

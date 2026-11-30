@@ -7,7 +7,7 @@ import {
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
   security, nextStage, sendLoginEmailCode, checkLoginEmailCode, beginTotpSetup, confirmTotpSetup,
-  checkAccountTotp, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
+  checkAccountTotp, setRequirement, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
 } from '@/lib/hallie-accounts';
 import {
   listPasskeys, publicPasskey, beginRegistration, finishRegistration, removePasskey,
@@ -139,6 +139,12 @@ export async function POST(request) {
       } else if (stage === 'totp') {
         if (!(await checkAccountTotp(accountId, body.code))) { await recordFail(`acct:${accountId}`, `ip:${ip}`); return bad(FAIL, 401); }
         done.push('totp');
+      } else if ((stage === 'enroll-passkey' || stage === 'enroll-totp') && body.skip === true) {
+        // Not setting this one up: it is switched off in the account settings
+        // (and can be switched back on there). Only reachable after the
+        // password and the emailed code.
+        await setRequirement(accountId, stage === 'enroll-totp' ? 'totp' : 'passkey', false);
+        done.push(stage);
       } else if (stage === 'enroll-passkey') {
         if (body.phase === 'options') {
           return NextResponse.json({ ok: true, ...(await beginRegistration(request, 'hallie', { owner: accountId, userName: acctNow.username, userDisplayName: acctNow.username })) });
@@ -215,6 +221,24 @@ export async function POST(request) {
     if (!accountId) return bad('Sign in first.', 401);
     const acct = await accountForLogin(accountId);
     if (!acct || acct.banned) return bad('Sign in first.', 401);
+
+    // Account settings: switch a sign-in step on or off. Turning one off
+    // needs the password again.
+    if (action === 'settings') {
+      const key = String(body.key ?? '');
+      if (await isLockedOut(`acct:${accountId}`) || await isLockedOut(`ip:${ip}`)) {
+        return bad('Too many wrong attempts. Try again in 24 hours.', 429);
+      }
+      if (body.on === false) {
+        if (!(await passwordMatches(accountId, String(body.password ?? '')))) {
+          await recordFail(`acct:${accountId}`, `ip:${ip}`);
+          return bad('That password is not right.', 401);
+        }
+        await clearFails(`acct:${accountId}`);
+      }
+      const requirements = await setRequirement(accountId, key, body.on !== false);
+      return requirements ? NextResponse.json({ ok: true, requirements }) : bad('Unknown setting.');
+    }
 
     if (action === 'passkey-options') {
       return NextResponse.json(await beginRegistration(request, 'hallie', {

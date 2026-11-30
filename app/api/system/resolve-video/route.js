@@ -1,3 +1,4 @@
+import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 
@@ -24,6 +25,7 @@ function shareCode(raw) {
 }
 
 export async function GET(request) {
+  if (!(await hasTjbAccess())) return needAccountResponse();
   const cookieStore = await cookies();
   if (!cookieStore.get('acct_token')?.value) {
     return NextResponse.json({ error: 'Not connected' }, { status: 401 });

@@ -1,3 +1,4 @@
+import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { TOGGLEABLE_CATEGORIES, CATEGORY_META } from '@/lib/moderation/scorer';
@@ -26,6 +27,7 @@ function categoryList() {
 }
 
 export async function GET() {
+  if (!(await hasTjbAccess())) return needAccountResponse();
   const cookieStore = await cookies();
   const stored = getFilters(cookieStore);
   const enabled = stored ?? TOGGLEABLE_CATEGORIES;
@@ -33,6 +35,7 @@ export async function GET() {
 }
 
 export async function POST(request) {
+  if (!(await hasTjbAccess())) return needAccountResponse();
   const body = await request.json();
 
   if (!Array.isArray(body.enabled)) {

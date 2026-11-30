@@ -1,3 +1,4 @@
+import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 
@@ -11,6 +12,7 @@ function getToken(cookieStore) {
 
 // Replies under one comment: /business/comment/reply/list/ (approved endpoint).
 export async function GET(request) {
+  if (!(await hasTjbAccess())) return needAccountResponse();
   const cookieStore = await cookies();
   const token = getToken(cookieStore);
   if (!token) return NextResponse.json({ error: 'Not connected' }, { status: 401 });

@@ -1,3 +1,4 @@
+import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 
@@ -21,12 +22,14 @@ function setRulesCookie(response, rules) {
 }
 
 export async function GET() {
+  if (!(await hasTjbAccess())) return needAccountResponse();
   const cookieStore = await cookies();
   const rules = getRules(cookieStore);
   return NextResponse.json({ rules });
 }
 
 export async function POST(request) {
+  if (!(await hasTjbAccess())) return needAccountResponse();
   const cookieStore = await cookies();
   const rules = getRules(cookieStore);
   const body = await request.json();

@@ -1,3 +1,4 @@
+import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { scoreContent } from '@/lib/moderation/scorer';
@@ -40,6 +41,7 @@ function getCategoryFilters(cookieStore) {
 }
 
 export async function POST(request) {
+  if (!(await hasTjbAccess())) return needAccountResponse();
   const cookieStore = await cookies();
   const token = getToken(cookieStore);
   if (!token) return NextResponse.json({ error: 'Not connected' }, { status: 401 });
