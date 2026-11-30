@@ -118,7 +118,7 @@ export default function ChatWidget({ fullPage = false }) {
   const reopenAfterLogin = () => {
     try { sessionStorage.setItem('hallie:open', '1'); } catch { /* storage blocked: chat just starts closed */ }
   };
-  const goLogin = () => { reopenAfterLogin(); window.location.assign('/hallie/account'); };
+  const goLogin = () => { window.location.assign('/hallie/account'); };
   const startConnection = (provider) => {
     reopenAfterLogin();
     const from = encodeURIComponent(window.location.pathname);
@@ -525,7 +525,7 @@ export default function ChatWidget({ fullPage = false }) {
     addHallieMessage('Cancelled — nothing was changed.');
   };
 
-  if (!fullPage && pathname === CHAT_PAGE_PATH) return null;
+  if (!fullPage && (pathname === CHAT_PAGE_PATH || pathname?.startsWith('/hallie/account'))) return null;
 
   return (
     <div ref={pageRef} className={`chat-widget${fullPage ? ' chat-page' : ''}`}>
@@ -587,7 +587,7 @@ export default function ChatWidget({ fullPage = false }) {
               <button
                 type="button"
                 className={hasTjb ? 'on' : ''}
-                onClick={() => { if (!hasTjb) { reopenAfterLogin(); window.location.assign('/hallie/account'); } }}
+                onClick={() => { if (!hasTjb) window.location.assign('/hallie/account'); }}
                 disabled={syncBusy}
               >
                 {hasTjb ? 'TJB account · connected' : 'Create or sign in to a TJB account'}
