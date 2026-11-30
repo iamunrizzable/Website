@@ -118,7 +118,7 @@ export default function ChatWidget({ fullPage = false }) {
   const reopenAfterLogin = () => {
     try { sessionStorage.setItem('hallie:open', '1'); } catch { /* storage blocked: chat just starts closed */ }
   };
-  const goLogin = () => startConnection('tiktok');
+  const goLogin = () => { reopenAfterLogin(); window.location.assign('/hallie/account'); };
   const startConnection = (provider) => {
     reopenAfterLogin();
     const from = encodeURIComponent(window.location.pathname);
@@ -583,7 +583,6 @@ export default function ChatWidget({ fullPage = false }) {
               ) : (
                 <p>Sign in below to keep your chats on every device.</p>
               )}
-            <p>{hasTjb ? 'Connect more accounts to your TJB account.' : 'Start with a TJB account. Other accounts connect to it.'}</p>
             <div className="chat-logins">
               <button
                 type="button"
@@ -593,20 +592,6 @@ export default function ChatWidget({ fullPage = false }) {
               >
                 {hasTjb ? 'TJB account · connected' : 'Create or sign in to a TJB account'}
               </button>
-              {LOGIN_PROVIDERS.map((provider) => {
-                const connected = connections.find((c) => c.provider === provider.id);
-                return (
-                  <button
-                    type="button"
-                    key={provider.id}
-                    className={connected ? 'on' : ''}
-                    onClick={() => (connected ? unlink(provider.id) : startConnection(provider.id))}
-                    disabled={syncBusy || (!connected && !hasTjb)}
-                  >
-                    {provider.name}{connected ? ' · connected' : ''}
-                  </button>
-                );
-              })}
             </div>
               {syncNote && <p className="chat-sync-note">{syncNote}</p>}
             </div>
