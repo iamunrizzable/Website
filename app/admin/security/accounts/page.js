@@ -1,0 +1,50 @@
+'use client';
+
+import '../../login/page.css';
+
+import { useCallback, useEffect, useState } from 'react';
+
+const row = { padding: '10px 0', borderTop: '1px solid rgba(168,85,247,0.25)', color: '#a5f3fc', fontSize: 14 };
+
+export default function AdminHallieAccounts() {
+  const [accounts, setAccounts] = useState([]);
+  const [msg, setMsg] = useState('');
+
+  const load = useCallback(async () => {
+    const res = await fetch('/api/admin/hallie-accounts');
+    if (res.ok) setAccounts((await res.json()).accounts || []);
+  }, []);
+  useEffect(() => { load().catch(() => {}); }, [load]);
+
+  async function act(id, action, username) {
+    if (action === 'ban' && !window.confirm(`Ban ${username} and every device they signed in from?`)) return;
+    const res = await fetch('/api/admin/hallie-accounts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, action }),
+    });
+    const d = await res.json().catch(() => ({}));
+    setMsg(res.ok ? (action === 'ban' ? `Banned. ${d.devices ?? 0} device(s) banned too.` : 'Unbanned the account. Banned devices stay banned until lifted in Security.') : d.error || 'Failed.');
+    await load();
+  }
+
+  return (
+    <div className="login-container">
+      <div className="login-box" style={{ maxWidth: 640 }}>
+        <h1 className="login-title">Hallie Accounts</h1>
+        <p className="login-subtitle">{accounts.length} verified</p>
+        <div className="login-card">
+          {msg && <div className="login-error">{msg}</div>}
+          {!accounts.length && <p style={{ color: '#a5f3fc' }}>No accounts yet.</p>}
+          {accounts.map((a) => (
+            <div key={a.id} style={row}>
+              <strong>{a.username}</strong> · {a.email}<br />
+              <small>Created {new Date(a.createdAt).toLocaleDateString()} · {a.devices} device(s){a.bannedAt ? ` · BANNED ${new Date(a.bannedAt).toLocaleDateString()}${a.banReason ? ` (${a.banReason})` : ''}` : ''}</small><br />
+              <button type="button" className="sign-in-btn" style={{ width: 'auto', padding: '6px 12px', marginTop: 6 }}
+                onClick={() => act(a.id, a.bannedAt ? 'unban' : 'ban', a.username)}>{a.bannedAt ? 'Unban' : 'Ban'}</button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

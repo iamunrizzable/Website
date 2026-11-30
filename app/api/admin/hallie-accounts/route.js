@@ -1,0 +1,23 @@
+import { NextResponse } from 'next/server';
+import { isValidAdminKey } from '@/lib/auth';
+import { listAccounts, banAccountEverywhere, unbanAccount } from '@/lib/hallie-accounts';
+
+// Admin only (awaited on every method): list Hallie accounts, ban or unban.
+export async function GET(request) {
+  if (!(await isValidAdminKey(request))) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  return NextResponse.json({ accounts: await listAccounts() });
+}
+
+export async function POST(request) {
+  if (!(await isValidAdminKey(request))) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const { id, action, reason } = await request.json().catch(() => ({}));
+  if (typeof id !== 'string') return NextResponse.json({ error: 'Missing id' }, { status: 400 });
+  if (action === 'ban') {
+    const out = await banAccountEverywhere(id, typeof reason === 'string' && reason.trim() ? reason : 'Banned by admin');
+    return out ? NextResponse.json({ ok: true, ...out }) : NextResponse.json({ error: 'No such account' }, { status: 404 });
+  }
+  if (action === 'unban') {
+    return NextResponse.json({ ok: await unbanAccount(id) });
+  }
+  return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
+}

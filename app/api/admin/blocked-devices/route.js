@@ -3,6 +3,7 @@ import { isValidAdminKey } from '@/lib/auth';
 import {
   getBlockedDevices, addBlockedDevice, removeBlockedDevice, isRedisConfigured, getVisitorHistory, addBlockedIp, IP_BANS_ENFORCED,
 } from '@/lib/tokens';
+import { banAccountsOnDevice } from '@/lib/hallie-accounts';
 
 // Loose validation for the manual-entry path (an admin pasting a raw device
 // marker they got some other way, e.g. from a support email) — matches the
@@ -47,6 +48,9 @@ export async function POST(request) {
   }
   const banId = await addBlockedDevice({ persistentMarker, reasonCode: 'manual', note: 'Manually entered' });
 
+  // Any Hallie account that signed in from this device is banned too.
+  const accountsBanned = await banAccountsOnDevice(persistentMarker).catch(() => 0);
+
   // Optional: also ban this device's last IP address (the whole household),
   // so clearing storage doesn't get around the ban. Expires; see lib/tokens.js.
   let ipBan = null;
@@ -56,7 +60,7 @@ export async function POST(request) {
       ipBan = await addBlockedIp(history.lastIp, { sourceMarker: persistentMarker, days: body.days, note: 'Household ban with a device ban' });
     }
   }
-  return NextResponse.json({ ok: true, banId, ipBanned: Boolean(ipBan), ipBanExpiresAt: ipBan?.expiresAt ?? null });
+  return NextResponse.json({ ok: true, banId, accountsBanned, ipBanned: Boolean(ipBan), ipBanExpiresAt: ipBan?.expiresAt ?? null });
 }
 
 export async function DELETE(request) {

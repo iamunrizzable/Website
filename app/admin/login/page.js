@@ -4,6 +4,7 @@ import './page.css';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { startAuthentication } from '@simplewebauthn/browser';
 
 export default function AdminLogin() {
   const [username, setUsername] = useState('');
@@ -12,6 +13,13 @@ export default function AdminLogin() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+
+  function goNext() {
+    // ?next= lets Hallie's chat send the admin back to the page they
+    // were on. Same-site paths only (no //host, no scheme).
+    const next = new URLSearchParams(window.location.search).get('next');
+    router.push(next && /^\/(?!\/)[\w\-./]*$/.test(next) && !next.startsWith('/admin/login') ? next : '/admin');
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -23,15 +31,33 @@ export default function AdminLogin() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password, code }),
       });
-      if (res.ok) {
-        // ?next= lets Hallie's chat send the admin back to the page they
-        // were on. Same-site paths only (no //host, no scheme).
-        const next = new URLSearchParams(window.location.search).get('next');
-        router.push(next && /^\/(?!\/)[\w\-./]*$/.test(next) && !next.startsWith('/admin/login') ? next : '/admin');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.passkeyRequired) {
+        // Password and code were right; one more step: the passkey.
+        let assertion;
+        try {
+          assertion = await startAuthentication({ optionsJSON: data.options });
+        } catch {
+          setError('Passkey was cancelled or not available. Sign in again to retry.');
+          return;
+        }
+        const second = await fetch('/api/admin/login/passkey', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: data.token, response: assertion }),
+        });
+        if (!second.ok) {
+          const d2 = await second.json().catch(() => ({}));
+          setError(d2.error || 'Passkey check failed');
+          return;
+        }
+        goNext();
+      } else if (res.ok) {
+        goNext();
       } else {
-        const data = await res.json();
         setError(data.error || 'Invalid credentials');
       }
+      return;
     } catch {
       setError('Something went wrong. Try again.');
     } finally {

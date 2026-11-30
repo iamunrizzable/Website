@@ -1,0 +1,44 @@
+html { background-color: #0f172a; }
+body { margin: 0; padding: 0; background: transparent; }
+body::before {
+  content: "";
+  position: fixed;
+  top: 0; left: 0;
+  width: 100vw; height: 100lvh;
+  background-image: linear-gradient(to bottom, #0f172a 0%, #0f172a 8%, rgba(15, 23, 42, 0.55) 20%, rgba(15, 23, 42, 0.55) 80%, #0f172a 92%, #0f172a 100%), url("/bg-hallie.png");
+  background-position: center center, center top;
+  background-size: cover;
+  background-repeat: no-repeat;
+  z-index: -3;
+  pointer-events: none;
+}
+main { max-width: 480px; margin: 0 auto; padding: 90px 16px 40px; position: relative; z-index: 10; }
+h1 { color: #d4a5ff; margin: 0 0 12px; font-size: 30px; }
+.login-note { color: #c4b5fd; margin: 0 0 24px; line-height: 1.5; }
+.login-error { color: #fda4af; margin: 0 0 16px; }
+.login-list { display: grid; gap: 12px; margin-bottom: 28px; }
+.login-btn {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px; border-radius: 12px; text-decoration: none;
+  color: #d4a5ff; background: rgba(15, 23, 42, 0.7);
+  border: 2px solid rgba(168, 85, 247, 0.35); font-size: 18px; font-weight: 600;
+}
+.login-btn.on { border-color: #a855f7; background: rgba(88, 28, 135, 0.45); }
+.login-btn small { color: #c4b5fd; font-weight: 400; font-size: 14px; }
+.back-link { display: inline-block; color: #a855f7; text-decoration: none; font-weight: 500; }
+.back-link:hover { text-decoration: underline; }
+.acct-form { display: grid; gap: 12px; margin-bottom: 20px; }
+.acct-label { display: block; color: #c4b5fd; font-size: 14px; margin-bottom: 4px; }
+.acct-input {
+  width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; font-size: 16px;
+  color: #d4a5ff; background: rgba(15, 23, 42, 0.7); border: 2px solid rgba(168, 85, 247, 0.35);
+}
+.acct-input:focus { outline: none; border-color: #a855f7; }
+.acct-btn {
+  padding: 14px 18px; border-radius: 12px; font-size: 17px; font-weight: 600; cursor: pointer;
+  color: #d4a5ff; background: rgba(88, 28, 135, 0.45); border: 2px solid #a855f7;
+}
+.acct-btn:disabled { opacity: 0.6; }
+.acct-link { background: none; border: none; color: #a855f7; font-size: 15px; cursor: pointer; padding: 4px 0; text-align: left; }
+.acct-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(168, 85, 247, 0.25); color: #c4b5fd; }
+.acct-row small { color: #c4b5fd; }

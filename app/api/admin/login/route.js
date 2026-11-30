@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { timingSafeEqual, createAdminSession, adminSessionCookieOptions } from '@/lib/auth';
 import { verifyTotp } from '@/lib/totp';
+import { listPasskeys, beginAuthentication } from '@/lib/webauthn';
 import { isLoginRateLimited, recordFailedLogin, clearLoginAttempts } from '@/lib/tokens';
 
 function clientIp(request) {
@@ -31,6 +32,25 @@ export async function POST(request) {
   if (!validUsername || !validPassword || !validCode) {
     await recordFailedLogin(ip);
     return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
+  }
+
+  // Passkey step, on top of password + code: once any passkey is registered
+  // (/admin/security/passkeys), the session is NOT issued here. The browser
+  // must finish a passkey check at /api/admin/login/passkey first.
+  // ADMIN_PASSKEY_REQUIRED=false is the emergency switch if every passkey
+  // device is lost.
+  if (process.env.ADMIN_PASSKEY_REQUIRED !== 'false') {
+    let keys = [];
+    try {
+      keys = await listPasskeys('admin');
+    } catch {
+      // Storage down: fail closed rather than skipping the passkey step.
+      return NextResponse.json({ error: 'Sign-in is unavailable right now.' }, { status: 503 });
+    }
+    if (keys.length) {
+      const { options, token } = await beginAuthentication(request, 'admin');
+      return NextResponse.json({ passkeyRequired: true, options, token });
+    }
   }
 
   await clearLoginAttempts(ip);

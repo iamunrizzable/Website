@@ -51,6 +51,12 @@ export default function HallieLogin() {
             );
           })}
         </div>
+        <div className="login-list">
+          <a href="/hallie/account" className="login-btn">
+            <span>Hallie account</span>
+            <small>Username and password</small>
+          </a>
+        </div>
         <div className="footer">
           <p>© 2026 TJB Management Inc. All rights reserved.</p>
         </div>

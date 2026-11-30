@@ -21,6 +21,16 @@ const TOOLS = [
     desc: 'Permanently ban devices from the site by Fingerprint ID.',
   },
   {
+    href: '/admin/security/passkeys',
+    title: 'Passkeys',
+    desc: 'Add or remove the passkeys (Face ID / Touch ID) required at admin sign-in, on top of the password and code.',
+  },
+  {
+    href: '/admin/security/accounts',
+    title: 'Hallie Accounts',
+    desc: 'Every verified Hallie account, with the devices it signed in from. Ban an account and all its devices at once.',
+  },
+  {
     href: '/admin/visitor/list',
     title: 'Site Visitors',
     desc: 'Every visitor the site has identified, banned or not — first seen, last seen, visit count, IP, and location.',
