@@ -550,7 +550,7 @@ export default function ChatWidget({ fullPage = false }) {
                 className="chat-saved"
                 onClick={() => { setSessionsOpen((open) => !open); }}
               >
-                Connected accounts
+                Menu
               </button>
               <button type="button" className="chat-saved-delete" onClick={deleteSavedChat} disabled={syncBusy}>
                 {syncBusy ? 'Deleting…' : 'Delete chat'}
@@ -584,28 +584,14 @@ export default function ChatWidget({ fullPage = false }) {
                 <p>Sign in below to keep your chats on every device.</p>
               )}
             <div className="chat-logins">
-              <button
-                type="button"
-                className={hasTjb ? 'on' : ''}
-                onClick={() => { if (!hasTjb) window.location.assign('/hallie/account'); }}
-                disabled={syncBusy}
-              >
-                {hasTjb ? 'TJB account · connected' : 'Create or sign in to a TJB account'}
+              {!hasTjb && (
+                <button type="button" onClick={() => window.location.assign('/hallie/account')} disabled={syncBusy}>
+                  Log in
+                </button>
+              )}
+              <button type="button" onClick={() => window.location.assign('/hallie/account')} disabled={syncBusy}>
+                Account settings
               </button>
-              {hasTjb && LOGIN_PROVIDERS.map((provider) => {
-                const connected = connections.find((c) => c.provider === provider.id);
-                return (
-                  <button
-                    type="button"
-                    key={provider.id}
-                    className={connected ? 'on' : ''}
-                    onClick={() => (connected ? unlink(provider.id) : startConnection(provider.id))}
-                    disabled={syncBusy}
-                  >
-                    {provider.name}{connected ? ' · connected' : ''}
-                  </button>
-                );
-              })}
             </div>
               {syncNote && <p className="chat-sync-note">{syncNote}</p>}
             </div>

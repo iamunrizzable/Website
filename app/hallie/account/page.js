@@ -48,6 +48,7 @@ export default function HallieAccount() {
   const [rProofs, setRProofs] = useState({ password: '', email: '', totp: '', passkey: null });
   const [rNewPw, setRNewPw] = useState('');
   const [rMsg, setRMsg] = useState('');
+  const [connections, setConnections] = useState([]);
   const [setPw, setSetPw] = useState('');
   const [setMsg, setSetMsg] = useState('');
 
@@ -55,6 +56,7 @@ export default function HallieAccount() {
     const data = await call({ action: 'me' }).catch(() => ({}));
     setMe(data.account || null);
     setPasskeys(data.passkeys || []);
+    setConnections(data.connections || []);
     setMode(data.account ? 'profile' : 'login');
     setStage(null);
   }, []);
@@ -96,6 +98,19 @@ export default function HallieAccount() {
     const start = await call({ action: 'step', stage: 'enroll-passkey', phase: 'options', stageToken: stage.stageToken });
     const response = await startRegistration({ optionsJSON: start.options });
     await advance(await call({ action: 'step', stage: 'enroll-passkey', phase: 'verify', stageToken: stage.stageToken, token: start.token, response, name: pkName || 'My passkey' }));
+  });
+  const connectProvider = (id) => {
+    const from = encodeURIComponent('/hallie/account');
+    window.location.assign(id === 'tiktok' ? `/auth/tiktok/system-login?from=${from}` : `/auth/hallie/${id}?from=${from}`);
+  };
+  const disconnectProvider = (id) => run(async () => {
+    const res = await fetch('/api/hallie/chats', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'unlink', provider: id }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || 'Could not remove that connection.');
+    await refresh();
   });
   const skipStage = () => stepWith({ skip: true });
   const toggleReq = (key, on) => run(async () => {
@@ -267,6 +282,16 @@ export default function HallieAccount() {
               </div>
             ))}
             <input className="acct-input" type="password" placeholder="Your password (needed to turn a step off)" value={setPw} onChange={(e) => setSetPw(e.target.value)} autoComplete="current-password" />
+            <h2 style={{ color: '#d4a5ff', fontSize: 20 }}>Connected accounts</h2>
+            {[['google', 'Google'], ['apple', 'Apple'], ['x', 'X'], ['tiktok', 'TikTok']].map(([id, name]) => {
+              const c = connections.find((x) => x.provider === id);
+              return (
+                <div key={id} className="acct-row">
+                  <span>{name}<br /><small>{c ? 'Connected' : 'Not connected'}</small></span>
+                  <button className="acct-link" disabled={busy} onClick={() => (c ? disconnectProvider(id) : connectProvider(id))}>{c ? 'Disconnect' : 'Connect'}</button>
+                </div>
+              );
+            })}
             <h2 style={{ color: '#d4a5ff', fontSize: 20 }}>Passkeys</h2>
             {passkeys.map((k) => (
               <div key={k.id} className="acct-row">

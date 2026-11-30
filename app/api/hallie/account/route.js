@@ -213,7 +213,7 @@ export async function POST(request) {
       const id = login ? await signedInAccountId() : null;
       const account = id ? await publicAccount(id) : null;
       const passkeys = id ? (await listPasskeys('hallie', id)).map(publicPasskey) : [];
-      return NextResponse.json({ account, passkeys });
+      return NextResponse.json({ account, passkeys, connections: id ? (login?.connections ?? []).filter((c) => c.provider !== 'account') : [] });
     }
 
     // Managing passkeys needs a signed-in account (so the whole chain passed).
