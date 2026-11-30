@@ -592,6 +592,20 @@ export default function ChatWidget({ fullPage = false }) {
               >
                 {hasTjb ? 'TJB account · connected' : 'Create or sign in to a TJB account'}
               </button>
+              {hasTjb && LOGIN_PROVIDERS.map((provider) => {
+                const connected = connections.find((c) => c.provider === provider.id);
+                return (
+                  <button
+                    type="button"
+                    key={provider.id}
+                    className={connected ? 'on' : ''}
+                    onClick={() => (connected ? unlink(provider.id) : startConnection(provider.id))}
+                    disabled={syncBusy}
+                  >
+                    {provider.name}{connected ? ' · connected' : ''}
+                  </button>
+                );
+              })}
             </div>
               {syncNote && <p className="chat-sync-note">{syncNote}</p>}
             </div>
