@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isValidAdminKey } from '@/lib/auth';
-import { listAccounts, banAccountEverywhere, unbanAccount, applyReset } from '@/lib/hallie-accounts';
+import { listAccounts, banAccountEverywhere, unbanAccount, applyReset, adminChangeUsername, adminChangeEmail, adminDeleteAccount, adminLogOut } from '@/lib/hallie-accounts';
 
 // Admin only (awaited on every method): list Hallie accounts, ban or unban.
 export async function GET(request) {
@@ -10,7 +10,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   if (!(await isValidAdminKey(request))) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const { id, action, reason, target, newPassword } = await request.json().catch(() => ({}));
+  const { id, action, reason, target, newPassword, value } = await request.json().catch(() => ({}));
   if (typeof id !== 'string') return NextResponse.json({ error: 'Missing id' }, { status: 400 });
   if (action === 'ban') {
     const out = await banAccountEverywhere(id, typeof reason === 'string' && reason.trim() ? reason : 'Banned by admin');
@@ -18,6 +18,13 @@ export async function POST(request) {
   }
   if (action === 'unban') {
     return NextResponse.json({ ok: await unbanAccount(id) });
+  }
+  if (action === 'username' || action === 'email' || action === 'delete' || action === 'logout') {
+    const out = action === 'username' ? await adminChangeUsername(id, value)
+      : action === 'email' ? await adminChangeEmail(id, value)
+        : action === 'logout' ? await adminLogOut(id)
+          : await adminDeleteAccount(id);
+    return out.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: out.error || 'Failed.' }, { status: 400 });
   }
   if (action === 'reset') {
     const out = await applyReset(id, target, typeof newPassword === 'string' ? newPassword : '');

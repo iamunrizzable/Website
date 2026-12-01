@@ -9,6 +9,7 @@ const row = { padding: '10px 0', borderTop: '1px solid rgba(168,85,247,0.25)', c
 export default function AdminHallieAccounts() {
   const [accounts, setAccounts] = useState([]);
   const [msg, setMsg] = useState('');
+  const [openId, setOpenId] = useState(null);
 
   const load = useCallback(async () => {
     const res = await fetch('/api/admin/hallie-accounts');
@@ -27,7 +28,28 @@ export default function AdminHallieAccounts() {
     await load();
   }
 
+  async function edit(a, action) {
+    setOpenId(null);
+    let value;
+    if (action === 'logout') {
+      if (!window.confirm(`Sign ${a.username} out on every device?`)) return;
+    } else if (action === 'delete') {
+      if (!window.confirm(`Delete ${a.username} permanently? Their username and email are freed and they are signed out. This cannot be undone.`)) return;
+    } else {
+      value = window.prompt(action === 'username' ? `New username for ${a.username}` : `New email for ${a.username}`);
+      if (!value) return;
+    }
+    const res = await fetch('/api/admin/hallie-accounts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: a.id, action, value }),
+    });
+    const d = await res.json().catch(() => ({}));
+    setMsg(res.ok ? (action === 'delete' ? `Deleted ${a.username}.` : action === 'logout' ? `Signed ${a.username} out everywhere.` : `Changed the ${action} for ${a.username}.`) : d.error || 'Failed.');
+    await load();
+  }
+
   async function reset(a, target) {
+    setOpenId(null);
     let newPassword;
     if (target === 'password') {
       newPassword = window.prompt(`New password for ${a.username} (12+ characters). They are signed out everywhere.`);
@@ -55,11 +77,23 @@ export default function AdminHallieAccounts() {
               <strong>{a.username}</strong> · {a.email}<br />
               <small>Created {new Date(a.createdAt).toLocaleDateString()} · {a.devices} device(s){a.bannedAt ? ` · BANNED ${new Date(a.bannedAt).toLocaleDateString()}${a.banReason ? ` (${a.banReason})` : ''}` : ''}</small><br />
               <button type="button" className="sign-in-btn" style={{ width: 'auto', padding: '6px 12px', marginTop: 6 }}
-                onClick={() => act(a.id, a.bannedAt ? 'unban' : 'ban', a.username)}>{a.bannedAt ? 'Unban' : 'Ban'}</button>
-              {['password', 'authenticator', 'passkey'].map((t) => (
-                <button key={t} type="button" className="sign-in-btn" style={{ width: 'auto', padding: '6px 12px', marginTop: 6, marginLeft: 6 }}
-                  onClick={() => reset(a, t)}>Reset {t}</button>
-              ))}
+                onClick={() => setOpenId(openId === a.id ? null : a.id)}>Options ▾</button>
+              {openId === a.id && (
+                <div style={{ marginTop: 6 }}>
+                  {[
+                    [a.bannedAt ? 'Unban' : 'Ban', () => { setOpenId(null); act(a.id, a.bannedAt ? 'unban' : 'ban', a.username); }],
+                    ['Log out everywhere', () => edit(a, 'logout')],
+                    ['Change username', () => edit(a, 'username')],
+                    ['Change email', () => edit(a, 'email')],
+                    ['Reset password', () => reset(a, 'password')],
+                    ['Reset authenticator', () => reset(a, 'authenticator')],
+                    ['Reset passkey', () => reset(a, 'passkey')],
+                    ['Delete account', () => edit(a, 'delete')],
+                  ].map(([label, fn]) => (
+                    <button key={label} type="button" className="sign-in-btn" style={{ width: '100%', padding: '8px 12px', marginTop: 6, textAlign: 'left' }} onClick={fn}>{label}</button>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
         </div>
