@@ -315,6 +315,9 @@ export default function ChatWidget({ fullPage = false }) {
           setAccountOn(false);
           setAccountTag(null);
           setConnections([]);
+          // Logged out: nothing from the last login stays on screen or in this browser.
+          setMessages([]);
+          try { localStorage.removeItem(CHAT_STORAGE_KEY); } catch { /* ignore */ }
           return;
         }
         setAccountOn(true);

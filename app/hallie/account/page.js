@@ -130,7 +130,7 @@ export default function HallieAccount() {
     await refresh();
   });
   const removePasskey = (id) => run(async () => { await call({ action: 'passkey-remove', id }); await refresh(); });
-  const logout = () => run(async () => { await call({ action: 'logout' }); setMe(null); setMode('login'); });
+  const logout = () => run(async () => { await call({ action: 'logout' }); try { localStorage.removeItem('hallie:chat:v1'); } catch { /* ignore */ } setMe(null); setMode('login'); });
 
   // Reset
   const resetSendEmail = () => run(async () => { await call({ action: 'reset-start', identifier }); setRMsg('If that account exists, we emailed a code.'); });
