@@ -2,12 +2,12 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getRedis } from '@/lib/tokens';
 import {
-  SESSION_COOKIE, connectProvider, applySessionCookie, clearSessionCookie, readLogin, connectionSubject,
+  SESSION_COOKIE, sessionCookieOptions, connectProvider, applySessionCookie, clearSessionCookie, readLogin, connectionSubject,
 } from '@/lib/hallie-identity';
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
   security, nextStage, sendLoginEmailCode, checkLoginEmailCode, beginTotpSetup, confirmTotpSetup,
-  checkAccountTotp, setRequirement, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
+  checkAccountTotp, setRequirement, createDeviceSession, deviceAllowed, DEVICE_COOKIE, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
 } from '@/lib/hallie-accounts';
 import {
   listPasskeys, publicPasskey, beginRegistration, finishRegistration, removePasskey,
@@ -41,7 +41,9 @@ async function signedInAccountId() {
   const cookieStore = await cookies();
   const sessionId = cookieStore.get(SESSION_COOKIE)?.value ?? null;
   if (!sessionId) return null;
-  return connectionSubject(sessionId, 'account');
+  const accountId = await connectionSubject(sessionId, 'account');
+  if (!accountId) return null;
+  return (await deviceAllowed(accountId, cookieStore.get(DEVICE_COOKIE)?.value)) ? accountId : null;
 }
 
 // Tells the browser what to do next, sending the email code when it is due.
@@ -68,6 +70,8 @@ async function finish(request, accountId, marker) {
   const sessionId = await connectProvider({ currentId: current, provider: 'account', subject: accountId, label: acct.username });
   const res = NextResponse.json({ ok: true, complete: true, username: acct.username });
   applySessionCookie(res, sessionId);
+  const deviceId = await createDeviceSession(accountId, request.headers.get('user-agent')).catch(() => null);
+  if (deviceId) res.cookies.set(DEVICE_COOKIE, deviceId, sessionCookieOptions());
   await clearFails(`acct:${accountId}`, `ip:${clientIp(request)}`);
   return res;
 }

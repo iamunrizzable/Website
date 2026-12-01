@@ -10,6 +10,7 @@ export default function AdminHallieAccounts() {
   const [accounts, setAccounts] = useState([]);
   const [msg, setMsg] = useState('');
   const [openId, setOpenId] = useState(null);
+  const [devs, setDevs] = useState({}); // accountId → device sessions
 
   const load = useCallback(async () => {
     const res = await fetch('/api/admin/hallie-accounts');
@@ -48,6 +49,25 @@ export default function AdminHallieAccounts() {
     await load();
   }
 
+  async function showDevices(a) {
+    setOpenId(null);
+    const res = await fetch('/api/admin/hallie-accounts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: a.id, action: 'devices' }),
+    });
+    const d = await res.json().catch(() => ({}));
+    setDevs((m) => ({ ...m, [a.id]: res.ok ? d.devices : null }));
+    if (!res.ok) setMsg(d.error || 'Failed.');
+  }
+  async function logOutDevice(a, deviceId) {
+    const res = await fetch('/api/admin/hallie-accounts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: a.id, action: 'logout-device', deviceId }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) { setDevs((m) => ({ ...m, [a.id]: d.devices })); setMsg('Signed that device out.'); } else setMsg(d.error || 'Failed.');
+  }
+
   async function reset(a, target) {
     setOpenId(null);
     let newPassword;
@@ -78,10 +98,22 @@ export default function AdminHallieAccounts() {
               <small>Created {new Date(a.createdAt).toLocaleDateString()} · {a.devices} device(s){a.bannedAt ? ` · BANNED ${new Date(a.bannedAt).toLocaleDateString()}${a.banReason ? ` (${a.banReason})` : ''}` : ''}</small><br />
               <button type="button" className="sign-in-btn" style={{ width: 'auto', padding: '6px 12px', marginTop: 6 }}
                 onClick={() => setOpenId(openId === a.id ? null : a.id)}>Options ▾</button>
+              {devs[a.id] && (
+                <div style={{ marginTop: 8 }}>
+                  {!devs[a.id].length && <small>No device sign-ins recorded yet. They appear after the account's next sign-in.</small>}
+                  {devs[a.id].map((dv) => (
+                    <div key={dv.id} style={{ marginTop: 4 }}>
+                      <small>{dv.label} · {new Date(dv.at).toLocaleString()}</small>{' '}
+                      <button type="button" className="sign-in-btn" style={{ width: 'auto', padding: '3px 10px' }} onClick={() => logOutDevice(a, dv.id)}>Log out</button>
+                    </div>
+                  ))}
+                </div>
+              )}
               {openId === a.id && (
                 <div style={{ marginTop: 6 }}>
                   {[
                     [a.bannedAt ? 'Unban' : 'Ban', () => { setOpenId(null); act(a.id, a.bannedAt ? 'unban' : 'ban', a.username); }],
+                    ['Signed-in devices', () => showDevices(a)],
                     ['Log out everywhere', () => edit(a, 'logout')],
                     ['Change username', () => edit(a, 'username')],
                     ['Change email', () => edit(a, 'email')],

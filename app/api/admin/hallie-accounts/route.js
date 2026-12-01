@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isValidAdminKey } from '@/lib/auth';
-import { listAccounts, banAccountEverywhere, unbanAccount, applyReset, adminChangeUsername, adminChangeEmail, adminDeleteAccount, adminLogOut } from '@/lib/hallie-accounts';
+import { listAccounts, banAccountEverywhere, unbanAccount, applyReset, adminChangeUsername, adminChangeEmail, adminDeleteAccount, adminLogOut, listDeviceSessions, adminLogOutDevice } from '@/lib/hallie-accounts';
 
 // Admin only (awaited on every method): list Hallie accounts, ban or unban.
 export async function GET(request) {
@@ -10,7 +10,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   if (!(await isValidAdminKey(request))) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const { id, action, reason, target, newPassword, value } = await request.json().catch(() => ({}));
+  const { id, action, reason, target, newPassword, value, deviceId } = await request.json().catch(() => ({}));
   if (typeof id !== 'string') return NextResponse.json({ error: 'Missing id' }, { status: 400 });
   if (action === 'ban') {
     const out = await banAccountEverywhere(id, typeof reason === 'string' && reason.trim() ? reason : 'Banned by admin');
@@ -25,6 +25,11 @@ export async function POST(request) {
         : action === 'logout' ? await adminLogOut(id)
           : await adminDeleteAccount(id);
     return out.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: out.error || 'Failed.' }, { status: 400 });
+  }
+  if (action === 'devices') return NextResponse.json({ devices: await listDeviceSessions(id) });
+  if (action === 'logout-device') {
+    const out = await adminLogOutDevice(id, deviceId);
+    return out.ok ? NextResponse.json({ ok: true, devices: await listDeviceSessions(id) }) : NextResponse.json({ error: out.error }, { status: 400 });
   }
   if (action === 'reset') {
     const out = await applyReset(id, target, typeof newPassword === 'string' ? newPassword : '');
