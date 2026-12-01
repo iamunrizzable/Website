@@ -11,9 +11,9 @@ body::before {
   content: "";
   position: fixed;
   inset: 0;
-  background-image: url("/bg-ocn-merger.jpeg");
+  background-image: url("/bg-main.jpeg");
   background-position: center center;
-  background-size: contain;
+  background-size: cover;
   background-repeat: no-repeat;
   mix-blend-mode: lighten;
   opacity: 0.13;
