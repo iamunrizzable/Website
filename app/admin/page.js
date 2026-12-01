@@ -26,6 +26,11 @@ const TOOLS = [
     desc: 'Add or remove the passkeys (Face ID / Touch ID) required at admin sign-in, as the last step, after the password, emailed code and authenticator code.',
   },
   {
+    href: '/admin/security/storage',
+    title: 'Storage',
+    desc: 'How full the database is and which data uses the most space.',
+  },
+  {
     href: '/admin/security/accounts',
     title: 'TJB Accounts',
     desc: 'Every verified TJB account, with the devices it signed in from. Ban an account and all its devices at once.',
