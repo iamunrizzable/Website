@@ -71,6 +71,12 @@ export default function PoliciesAndProcedures() {
             <span className="card-link">VIEW POLICY →</span>
           </a>
 
+          <a href="/legal/policies/and/procedures/tjb/accounts" className="card section">
+            <span className="card-icon">👤</span>
+            <span className="card-title">TJB ACCOUNTS</span>
+            <span className="card-link">VIEW POLICY →</span>
+          </a>
+
           <a href="/legal/policies/and/procedures/hallie/terms" className="card section">
             <span className="card-icon">🤖</span>
             <span className="card-title">Hallie™ Terms of Use</span>
