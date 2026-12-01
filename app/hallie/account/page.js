@@ -307,7 +307,10 @@ export default function HallieAccount() {
             </div>
           </>
         )}
-        <div className="footer"><p>© 2026 TJB Management Inc. All rights reserved.</p></div>
+        <div className="footer">
+          <p><a href="/legal/policies/and/procedures/tjb/accounts" className="back-link">TJB ACCOUNTS</a></p>
+          <p>© 2026 TJB Management Inc. All rights reserved.</p>
+        </div>
       </main>
     </>
   );
