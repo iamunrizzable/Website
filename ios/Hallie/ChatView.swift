@@ -201,12 +201,12 @@ struct ChatView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(b.text.isEmpty ? "…" : b.text)
                                     .padding(10)
-                                    .background(b.role == "user" ? Color.purple.opacity(0.85) : Color.gray.opacity(0.25))
+                                    .background(b.role == "user" ? Color(red: 1.0, green: 0.18, blue: 0.58).opacity(0.85) : Color.gray.opacity(0.25))
                                     .foregroundStyle(b.role == "user" ? .white : .primary)
                                     .clipShape(RoundedRectangle(cornerRadius: 14))
                                 if b.pending != nil {
                                     HStack(spacing: 12) {
-                                        Button("Confirm") { m.confirm(b.id) }.buttonStyle(.borderedProminent).tint(.purple)
+                                        Button("Confirm") { m.confirm(b.id) }.buttonStyle(.borderedProminent).tint(Color(red: 1.0, green: 0.18, blue: 0.58))
                                         Button("Cancel", role: .cancel) { m.cancel(b.id) }.buttonStyle(.bordered)
                                     }
                                 }

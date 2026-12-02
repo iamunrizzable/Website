@@ -31,6 +31,8 @@ struct HallieApp: App {
                     .task { await brain.start() }
                 }
             }
+            .tint(Color(red: 1.0, green: 0.18, blue: 0.58))
+            .preferredColorScheme(.dark)
             .task { await admin.restore() }
         }
     }

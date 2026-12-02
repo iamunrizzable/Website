@@ -37,7 +37,7 @@ struct SignInView: View {
                     busy = false
                 }
             }
-            .buttonStyle(.borderedProminent).tint(.purple)
+            .buttonStyle(.borderedProminent).tint(Color(red: 1.0, green: 0.18, blue: 0.58))
             .disabled(busy || (admin.awaiting.isEmpty ? (username.isEmpty || password.isEmpty) : code.count < 6))
             if !admin.awaiting.isEmpty {
                 Button("Start over") { admin.startOver() }.font(.footnote)

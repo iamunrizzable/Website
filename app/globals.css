@@ -51,3 +51,62 @@ main p a, main li a { color: #06b6d4; text-decoration: underline; }
    them system white/black. Same Streaming Basics scheme; class rules win. */
 input, textarea, select, button { color: #f472b6; font-family: inherit; }
 input::placeholder, textarea::placeholder { color: #a855f7; opacity: 0.8; }
+
+/* Sunset neon theme (original palette, no third-party branding). Hot pink, sunset orange, gold and lagoon
+   teal over the existing dark canvas. Text keeps the Streaming Basics
+   colors (never white or near-white); only accents, glows and headings
+   shift to the sunset palette. */
+:root {
+  --vi-pink: #ff2e93;
+  --vi-orange: #ff8a3d;
+  --vi-gold: #ffb347;
+  --vi-teal: #14e0c4;
+  --vi-purple: #7b2ff7;
+  --vi-sunset: linear-gradient(90deg, #ff2e93, #ff8a3d, #ffb347);
+}
+
+/* Fixed sunset glow behind everything: purple dusk at the top, hot pink
+   and orange horizon at the bottom. Sits above the page background and
+   below all content; never intercepts taps. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 120% 45% at 50% 108%, rgba(255,138,61,0.38), transparent 70%),
+    radial-gradient(ellipse 90% 40% at 20% 100%, rgba(255,46,147,0.30), transparent 70%),
+    radial-gradient(ellipse 100% 40% at 50% -5%, rgba(123,47,247,0.30), transparent 70%);
+}
+
+/* Headings: sunset gradient with a neon glow. */
+main h1 {
+  background: linear-gradient(90deg, #ff2e93, #ff8a3d, #ffb347);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: #ff8a3d;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: none;
+  filter: drop-shadow(0 0 14px rgba(255,46,147,0.55));
+}
+main h2 { color: #ff6ab0; text-shadow: 0 0 14px rgba(255,46,147,0.35); }
+main h3, main h4 { color: #ff8a3d; }
+main th { color: #14e0c4; }
+main em { color: #14e0c4; }
+main p a, main li a { color: #14e0c4; }
+main strong, main b { background: linear-gradient(90deg, #ff2e93, #ff8a3d, #ffb347, #14e0c4); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+main li::marker { color: #ff2e93; }
+main li:nth-child(4n+2)::marker { color: #ff8a3d; }
+main li:nth-child(4n+3)::marker { color: #ffb347; }
+main li:nth-child(4n)::marker { color: #14e0c4; }
+input, textarea, select, button { color: #ff8cc6; }
+input::placeholder, textarea::placeholder { color: #ff6ab0; }
+input:focus, textarea:focus, select:focus {
+  outline: none;
+  border-color: #ff2e93;
+  box-shadow: 0 0 0 2px rgba(255,46,147,0.35), 0 0 16px rgba(255,138,61,0.35);
+}
+::selection { background: rgba(255,46,147,0.55); color: #1a0b2e; }
