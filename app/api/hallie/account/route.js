@@ -7,7 +7,7 @@ import {
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
   security, nextStage, sendLoginEmailCode, checkLoginEmailCode, beginTotpSetup, confirmTotpSetup,
-  checkAccountTotp, setRequirement, createDeviceSession, deviceAllowed, DEVICE_COOKIE, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
+  checkAccountTotp, setRequirement, requestAccountDeletion, restoreAccount, createDeviceSession, deviceAllowed, DEVICE_COOKIE, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
 } from '@/lib/hallie-accounts';
 import {
   listPasskeys, publicPasskey, beginRegistration, finishRegistration, removePasskey,
@@ -242,6 +242,28 @@ export async function POST(request) {
       }
       const requirements = await setRequirement(accountId, key, body.on !== false);
       return requirements ? NextResponse.json({ ok: true, requirements }) : bad('Unknown setting.');
+    }
+
+    // Delete the account: asks for the password, deactivates it for 30 days
+    // and signs it out everywhere. Signing in again within 30 days restores it.
+    if (action === 'delete-account') {
+      if (await isLockedOut(`acct:${accountId}`) || await isLockedOut(`ip:${ip}`)) {
+        return bad('Too many wrong attempts. Try again in 24 hours.', 429);
+      }
+      if (!(await passwordMatches(accountId, String(body.password ?? '')))) {
+        await recordFail(`acct:${accountId}`, `ip:${ip}`);
+        return bad('That password is not right.', 401);
+      }
+      await clearFails(`acct:${accountId}`);
+      const out = await requestAccountDeletion(accountId);
+      if (out.error) return bad(out.error);
+      const res = NextResponse.json({ ok: true, deleteAfter: out.deleteAfter });
+      clearSessionCookie(res);
+      return res;
+    }
+    if (action === 'restore-account') {
+      const out = await restoreAccount(accountId);
+      return out.error ? bad(out.error) : NextResponse.json({ ok: true });
     }
 
     if (action === 'passkey-options') {

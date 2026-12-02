@@ -51,7 +51,8 @@ export default function Home() {
         <a href="/agencies" onClick={() => setMenuOpen(false)}>Creator Networks</a>
         <a href="/system/status" onClick={() => setMenuOpen(false)}>System Status</a>
         <a href="/legal" onClick={() => setMenuOpen(false)}>Legal</a>
-        <a href="/admin" onClick={() => setMenuOpen(false)}>Admin Panel</a>
+        <a href="/hallie/account" onClick={() => setMenuOpen(false)}>TJB ACCOUNT USER LOGIN</a>
+        <a href="/admin/login" onClick={() => setMenuOpen(false)}>Log in as a TJB Administrator</a>
       </div>
 
       <main>

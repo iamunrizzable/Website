@@ -51,6 +51,7 @@ export default function HallieAccount() {
   const [connections, setConnections] = useState([]);
   const [setPw, setSetPw] = useState('');
   const [setMsg, setSetMsg] = useState('');
+  const [delPw, setDelPw] = useState('');
 
   const refresh = useCallback(async () => {
     const data = await call({ action: 'me' }).catch(() => ({}));
@@ -120,6 +121,15 @@ export default function HallieAccount() {
     setSetPw('');
     setSetMsg(on ? 'Turned on.' : 'Turned off.');
   });
+  const deleteAccount = () => run(async () => {
+    if (!window.confirm('Delete your TJB account? It will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.')) return;
+    await call({ action: 'delete-account', password: delPw });
+    setDelPw('');
+    try { localStorage.removeItem('hallie:chat:v1'); } catch { /* ignore */ }
+    setMe(null); setMode('login');
+    setError('Your account is deactivated and will be deleted in 30 days. Log in again before then to restore it.');
+  });
+  const restoreAccountNow = () => run(async () => { await call({ action: 'restore-account' }); await refresh(); });
   const submitCode = (e) => { e.preventDefault(); stepWith({ code }); };
 
   const addPasskey = () => run(async () => {
@@ -269,6 +279,12 @@ export default function HallieAccount() {
         {mode === 'profile' && me && (
           <>
             <p className="login-note">Signed in as <strong>{me.username}</strong> ({me.email}).</p>
+            {me.deactivated && (
+              <div className="acct-form">
+                <p className="login-error">This account is deactivated and will be deleted for good on {new Date(me.deactivated.deleteAfter).toLocaleDateString()}.</p>
+                <button className="acct-btn" disabled={busy} onClick={restoreAccountNow}>Restore my account</button>
+              </div>
+            )}
             <h2 style={{ color: '#d4a5ff', fontSize: 20 }}>Account settings</h2>
             <p className="login-note">Your password and the email check at sign-up always stay. Each step below is an extra check when you sign in. Turning one off asks for your password.</p>
             {setMsg && <p className="login-note">{setMsg}</p>}
@@ -305,9 +321,22 @@ export default function HallieAccount() {
               <a className="acct-btn" href="/hallie/chat" style={{ textDecoration: 'none', textAlign: 'center' }}>Go to Hallie chat</a>
               <button className="acct-link" disabled={busy} onClick={logout}>Log out</button>
             </div>
+            {!me.deactivated && (
+              <>
+                <h2 style={{ color: '#d4a5ff', fontSize: 20 }}>Delete account</h2>
+                <p className="login-note">Your account is deactivated and you are signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.</p>
+                <div className="acct-form">
+                  <input className="acct-input" type="password" placeholder="Your password" value={delPw} onChange={(e) => setDelPw(e.target.value)} autoComplete="current-password" />
+                  <button className="acct-btn" disabled={busy || !delPw} onClick={deleteAccount}>Delete my account</button>
+                </div>
+              </>
+            )}
           </>
         )}
-        <div className="footer"><p>© 2026 TJB Management Inc. All rights reserved.</p></div>
+        <div className="footer">
+          <p><a href="/legal/policies/and/procedures/tjb/accounts" className="back-link">TJB ACCOUNTS</a></p>
+          <p>© 2026 TJB Management Inc. All rights reserved.</p>
+        </div>
       </main>
     </>
   );

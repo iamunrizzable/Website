@@ -36,7 +36,8 @@ export default function PoliciesAndProcedures() {
         <a href="/agencies" onClick={() => setMenuOpen(false)}>Creator Networks</a>
         <a href="/system/status" onClick={() => setMenuOpen(false)}>System Status</a>
         <a href="/legal" onClick={() => setMenuOpen(false)}>Legal</a>
-        <a href="/admin" onClick={() => setMenuOpen(false)}>Admin Panel</a>
+        <a href="/hallie/account" onClick={() => setMenuOpen(false)}>TJB ACCOUNT USER LOGIN</a>
+        <a href="/admin/login" onClick={() => setMenuOpen(false)}>Log in as a TJB Administrator</a>
       </div>
 
       <main>
@@ -67,6 +68,12 @@ export default function PoliciesAndProcedures() {
             <span className="card-icon">💬</span>
             <span className="card-title">Communication Policy</span>
             <span className="card-desc">The professional conduct standard for every business communication made on behalf of TJB Management Inc. — channels, response times, confidentiality, and enforcement.</span>
+            <span className="card-link">VIEW POLICY →</span>
+          </a>
+
+          <a href="/legal/policies/and/procedures/tjb/accounts" className="card section">
+            <span className="card-icon">👤</span>
+            <span className="card-title">TJB ACCOUNTS</span>
             <span className="card-link">VIEW POLICY →</span>
           </a>
 
