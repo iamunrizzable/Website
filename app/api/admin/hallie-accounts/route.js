@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isValidAdminKey } from '@/lib/auth';
-import { listAccounts, banAccountEverywhere, unbanAccount, applyReset, adminChangeUsername, adminChangeEmail, adminDeleteAccount, adminLogOut, listDeviceSessions, adminLogOutDevice } from '@/lib/hallie-accounts';
+import { listAccounts, banAccountEverywhere, unbanAccount, applyReset, adminChangeUsername, adminChangeEmail, adminDeleteAccount, adminLogOut, listDeviceSessions, listAllDevices, adminLogOutDevice } from '@/lib/hallie-accounts';
 
 // Admin only (awaited on every method): list Hallie accounts, ban or unban.
 export async function GET(request) {
@@ -26,10 +26,10 @@ export async function POST(request) {
           : await adminDeleteAccount(id);
     return out.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: out.error || 'Failed.' }, { status: 400 });
   }
-  if (action === 'devices') return NextResponse.json({ devices: await listDeviceSessions(id) });
+  if (action === 'devices') return NextResponse.json({ devices: await listDeviceSessions(id), seen: await listAllDevices(id) });
   if (action === 'logout-device') {
     const out = await adminLogOutDevice(id, deviceId);
-    return out.ok ? NextResponse.json({ ok: true, devices: await listDeviceSessions(id) }) : NextResponse.json({ error: out.error }, { status: 400 });
+    return out.ok ? NextResponse.json({ ok: true, devices: await listDeviceSessions(id), seen: await listAllDevices(id) }) : NextResponse.json({ error: out.error }, { status: 400 });
   }
   if (action === 'reset') {
     const out = await applyReset(id, target, typeof newPassword === 'string' ? newPassword : '');
