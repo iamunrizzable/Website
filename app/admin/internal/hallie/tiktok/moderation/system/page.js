@@ -1,6 +1,7 @@
 'use client';
 
 import './page.css';
+import { themedAlert } from '@/lib/themedDialog';
 
 import { useEffect, useState, useCallback } from 'react';
 
@@ -436,7 +437,7 @@ function CommentsPanel({ adminKey, enabled }) {
               <summary style={{ fontSize: 11, color: '#475569', cursor: 'pointer' }}>Debug raw response</summary>
               <button style={{ ...s.btnSm, marginTop: 6 }} onClick={() =>
                 fetch(`/api/admin/debug-comments?video_id=${activeVideoId}`, { headers: { 'x-admin-key': adminKey } })
-                  .then(r => r.text()).then(t => alert(t)).catch(e => alert(e.message))
+                  .then(r => r.text()).then(t => themedAlert('Raw response', t)).catch(e => themedAlert(e.message))
               }>Fetch raw TikTok data</button>
             </details>
           )}
@@ -1022,7 +1023,7 @@ function MentionsPanel({ adminKey, enabled }) {
             ))
           )}
           {raw && (
-            <button style={{ ...s.btnSm, marginTop: 4 }} onClick={() => alert(JSON.stringify(raw, null, 2))}>
+            <button style={{ ...s.btnSm, marginTop: 4 }} onClick={() => themedAlert('Raw data', JSON.stringify(raw, null, 2))}>
               View raw API response
             </button>
           )}
@@ -1155,7 +1156,7 @@ function TrendingPanel({ adminKey, enabled }) {
             ))
           )}
           {raw && (
-            <button style={{ ...s.btnSm, marginTop: 4 }} onClick={() => alert(JSON.stringify(raw, null, 2))}>
+            <button style={{ ...s.btnSm, marginTop: 4 }} onClick={() => themedAlert('Raw data', JSON.stringify(raw, null, 2))}>
               View raw API response
             </button>
           )}

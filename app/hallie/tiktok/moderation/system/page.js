@@ -1,5 +1,6 @@
 'use client';
 
+import { themedConfirm } from '@/lib/themedDialog';
 import './page.css';
 
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
@@ -205,7 +206,7 @@ function AccountPanel() {
   }, []);
 
   async function disconnect() {
-    if (!confirm('Disconnect your TikTok account and delete all session data? You can reconnect at any time.')) return;
+    if (!await themedConfirm('Disconnect your TikTok account and delete all session data? You can reconnect at any time.')) return;
     setDisconnecting(true);
     await fetch('/api/system/disconnect', { method: 'POST' });
     try { localStorage.removeItem('hallie:chat:v1'); } catch { /* ignore */ }  // this browser only; the account copy stays until they delete it

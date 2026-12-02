@@ -1,5 +1,6 @@
 'use client';
 
+import { themedConfirm } from '@/lib/themedDialog';
 import '../../login/page.css';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -51,7 +52,7 @@ export default function AdminPasskeys() {
   }
 
   async function remove(id) {
-    if (!window.confirm('Remove this passkey?')) return;
+    if (!await themedConfirm('Remove this passkey?')) return;
     await fetch('/api/admin/passkeys', {
       method: 'DELETE', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id }),

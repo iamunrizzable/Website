@@ -1,5 +1,6 @@
 'use client';
 
+import { themedConfirm, themedPrompt } from '@/lib/themedDialog';
 import '../../login/page.css';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -19,7 +20,7 @@ export default function AdminHallieAccounts() {
   useEffect(() => { load().catch(() => {}); }, [load]);
 
   async function act(id, action, username) {
-    if (action === 'ban' && !window.confirm(`Ban ${username} and every device they signed in from?`)) return;
+    if (action === 'ban' && !await themedConfirm(`Ban ${username} and every device they signed in from?`)) return;
     const res = await fetch('/api/admin/hallie-accounts', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, action }),
@@ -33,11 +34,11 @@ export default function AdminHallieAccounts() {
     setOpenId(null);
     let value;
     if (action === 'logout') {
-      if (!window.confirm(`Sign ${a.username} out on every device?`)) return;
+      if (!await themedConfirm(`Sign ${a.username} out on every device?`)) return;
     } else if (action === 'delete') {
-      if (!window.confirm(`Delete ${a.username} permanently? Their username and email are freed and they are signed out. This cannot be undone.`)) return;
+      if (!await themedConfirm(`Delete ${a.username} permanently? Their username and email are freed and they are signed out. This cannot be undone.`)) return;
     } else {
-      value = window.prompt(action === 'username' ? `New username for ${a.username}` : `New email for ${a.username}`);
+      value = await themedPrompt(action === 'username' ? `New username for ${a.username}` : `New email for ${a.username}`);
       if (!value) return;
     }
     const res = await fetch('/api/admin/hallie-accounts', {
@@ -72,9 +73,9 @@ export default function AdminHallieAccounts() {
     setOpenId(null);
     let newPassword;
     if (target === 'password') {
-      newPassword = window.prompt(`New password for ${a.username} (12+ characters). They are signed out everywhere.`);
+      newPassword = await themedPrompt(`New password for ${a.username} (12+ characters). They are signed out everywhere.`, { password: true });
       if (!newPassword) return;
-    } else if (!window.confirm(`Reset the ${target} for ${a.username}? They are signed out everywhere and set it up again at their next sign-in.`)) return;
+    } else if (!await themedConfirm(`Reset the ${target} for ${a.username}? They are signed out everywhere and set it up again at their next sign-in.`)) return;
     const res = await fetch('/api/admin/hallie-accounts', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: a.id, action: 'reset', target, newPassword }),

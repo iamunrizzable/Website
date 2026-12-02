@@ -1,5 +1,6 @@
 'use client';
 
+import { themedConfirm } from '@/lib/themedDialog';
 import './page.css';
 
 import { useEffect, useState, useCallback } from 'react';
@@ -73,7 +74,7 @@ export default function HallieMemoryPage() {
     () => post({ op: 'remember', id: draft.id || undefined, section: draft.section, tags: draft.tags.split(','), text: draft.text }),
     (r) => { setDraft({ id: '', section: '', tags: '', text: '' }); return r.redacted ? `Saved. Removed ${r.redacted} thing(s) that looked like a password or key.` : 'Saved.'; },
   );
-  const forget = (e) => { if (window.confirm(`Delete “${e.section}” from Hallie's memory?`)) run(() => api(`${API}?id=${encodeURIComponent(e.id)}`, { method: 'DELETE' }), 'Deleted.'); };
+  const forget = async (e) => { if (await themedConfirm(`Delete “${e.section}” from Hallie's memory?`)) run(() => api(`${API}?id=${encodeURIComponent(e.id)}`, { method: 'DELETE' }), 'Deleted.'); };
   const addNote = () => run(() => post({ op: 'log', text: noteText }), () => { setNoteText(''); return 'Note added.'; });
   const dropNote = (n) => run(() => api(`${API}?note=${encodeURIComponent(n.id)}`, { method: 'DELETE' }), 'Note deleted.');
 

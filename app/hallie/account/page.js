@@ -1,5 +1,6 @@
 'use client';
 
+import { themedConfirm } from '@/lib/themedDialog';
 import './page.css';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -122,7 +123,7 @@ export default function HallieAccount() {
     setSetMsg(on ? 'Turned on.' : 'Turned off.');
   });
   const deleteAccount = () => run(async () => {
-    if (!window.confirm('Delete your TJB account? It will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.')) return;
+    if (!await themedConfirm('Delete your TJB account? It will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.')) return;
     await call({ action: 'delete-account', password: delPw });
     setDelPw('');
     try { localStorage.removeItem('hallie:chat:v1'); } catch { /* ignore */ }
