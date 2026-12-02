@@ -23,6 +23,20 @@ import { readConsent, writeConsent } from './consent';
 // site.
 const IDENTIFY_TIMEOUT_MS = 2000;
 
+// After "I Consent": signed-out visitors go to the TJB account log in page.
+async function sendToLoginIfSignedOut() {
+  try {
+    if (window.location.pathname.startsWith('/hallie/account')) return;
+    const res = await fetch('/api/hallie/account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'me' }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!data.account) window.location.assign('/hallie/account');
+  } catch { /* stay on the page */ }
+}
+
 // Consent screen copy. Matches the data described in the Privacy Policy
 // (app/legal/privacy/policy/page.js, Section 2). Edit the text HERE only.
 const CONSENT_TEXT = {
@@ -226,7 +240,7 @@ export default function DeviceGate({ children }) {
               <div className="fp-consent-buttons">
                 <button
                   className="fp-consent-accept"
-                  onClick={() => { writeConsent(); setConsent('granted'); }}
+                  onClick={() => { writeConsent(); setConsent('granted'); sendToLoginIfSignedOut(); }}
                 >
                   {CONSENT_TEXT.accept}
                 </button>
