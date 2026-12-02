@@ -66,11 +66,11 @@ async function finish(request, accountId, marker) {
   if (!acct || acct.banned) return bad('Sign in failed.', 403);
   const cookieStore = await cookies();
   const current = cookieStore.get(SESSION_COOKIE)?.value ?? null;
-  if (marker) await linkDevice(accountId, marker).catch(() => {});
+  if (marker) await linkDevice(accountId, marker, request.headers.get('user-agent')).catch(() => {});
   const sessionId = await connectProvider({ currentId: current, provider: 'account', subject: accountId, label: acct.username });
   const res = NextResponse.json({ ok: true, complete: true, username: acct.username });
   applySessionCookie(res, sessionId);
-  const deviceId = await createDeviceSession(accountId, request.headers.get('user-agent')).catch(() => null);
+  const deviceId = await createDeviceSession(accountId, request.headers.get('user-agent'), marker).catch(() => null);
   if (deviceId) res.cookies.set(DEVICE_COOKIE, deviceId, sessionCookieOptions());
   await clearFails(`acct:${accountId}`, `ip:${clientIp(request)}`);
   return res;

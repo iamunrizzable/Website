@@ -57,7 +57,7 @@ export default function AdminHallieAccounts() {
       body: JSON.stringify({ id: a.id, action: 'devices' }),
     });
     const d = await res.json().catch(() => ({}));
-    setDevs((m) => ({ ...m, [a.id]: res.ok ? d.devices : null }));
+    setDevs((m) => ({ ...m, [a.id]: res.ok ? { sessions: d.devices, seen: d.seen } : null }));
     if (!res.ok) setMsg(d.error || 'Failed.');
   }
   async function logOutDevice(a, deviceId) {
@@ -66,7 +66,7 @@ export default function AdminHallieAccounts() {
       body: JSON.stringify({ id: a.id, action: 'logout-device', deviceId }),
     });
     const d = await res.json().catch(() => ({}));
-    if (res.ok) { setDevs((m) => ({ ...m, [a.id]: d.devices })); setMsg('Signed that device out.'); } else setMsg(d.error || 'Failed.');
+    if (res.ok) { setDevs((m) => ({ ...m, [a.id]: { sessions: d.devices, seen: d.seen } })); setMsg('Signed that device out.'); } else setMsg(d.error || 'Failed.');
   }
 
   async function reset(a, target) {
@@ -101,8 +101,16 @@ export default function AdminHallieAccounts() {
                 onClick={() => setOpenId(openId === a.id ? null : a.id)}>Options ▾</button>
               {devs[a.id] && (
                 <div style={{ marginTop: 8 }}>
-                  {!devs[a.id].length && <small>No device sign-ins recorded yet. They appear after the account's next sign-in.</small>}
-                  {devs[a.id].map((dv) => (
+                  <small><strong>All devices ({devs[a.id].seen?.length ?? 0})</strong></small>
+                  {!devs[a.id].seen?.length && <div><small>No devices recorded yet.</small></div>}
+                  {(devs[a.id].seen ?? []).map((dv) => (
+                    <div key={dv.id} style={{ marginTop: 4 }}>
+                      <small>{dv.label ?? `Device ${dv.id}`} · {dv.signedIn ? 'signed in now' : 'not signed in'}{dv.last ? ` · last ${new Date(dv.last).toLocaleString()}` : ''}</small>
+                    </div>
+                  ))}
+                  <div style={{ marginTop: 8 }}><small><strong>Signed-in sessions ({devs[a.id].sessions?.length ?? 0})</strong></small></div>
+                  {!devs[a.id].sessions?.length && <div><small>No device sign-ins recorded yet. They appear after the account's next sign-in.</small></div>}
+                  {(devs[a.id].sessions ?? []).map((dv) => (
                     <div key={dv.id} style={{ marginTop: 4 }}>
                       <small>{dv.label} · {new Date(dv.at).toLocaleString()}</small>{' '}
                       <button type="button" className="sign-in-btn" style={{ width: 'auto', padding: '3px 10px' }} onClick={() => logOutDevice(a, dv.id)}>Log out</button>
