@@ -69,13 +69,11 @@ input::placeholder, textarea::placeholder { color: #a855f7; opacity: 0.8; }
    and orange horizon at the bottom. Sits above the page background and
    below all content; never intercepts taps. */
 /* Sunset glow on a fixed layer (no scroll lag). iOS 26 Safari never paints
-   a fixed element behind its floating toolbar (Apple dev forum 800798);
+   a fixed element behind its floating toolbar (Apple dev forum 800798):
    that strip is always the flat navy html canvas. Same formula as the
-   admin pages: the layer's bottom edge ends on exactly the canvas color,
-   and the canvas (under the toolbar) is that same sunset orange, so the
-   orange runs to the very bottom with no line. :root beats each page.css
-   `html { background-color }`. */
-:root { background-color: #6a4331; overscroll-behavior-y: none; }
+   page.css files: nothing may mismatch the navy there, so the glow's
+   bottom edge fades into navy right at the toolbar line — no hard seam. */
+:root { overscroll-behavior-y: none; }
 body::after {
   content: "";
   position: fixed;
@@ -83,10 +81,11 @@ body::after {
   z-index: -1;
   pointer-events: none;
   background:
-    linear-gradient(to bottom, transparent 70%, #6a4331 100%),
-    radial-gradient(ellipse 120% 45% at 50% 100%, rgba(255,138,61,0.38), transparent 70%),
-    radial-gradient(ellipse 90% 40% at 20% 95%, rgba(255,46,147,0.30), transparent 70%),
+    radial-gradient(ellipse 120% 45% at 50% 92%, rgba(255,138,61,0.38), transparent 70%),
+    radial-gradient(ellipse 90% 40% at 20% 90%, rgba(255,46,147,0.30), transparent 70%),
     radial-gradient(ellipse 100% 40% at 50% -5%, rgba(123,47,247,0.30), transparent 70%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 86%, transparent 100%);
 }
 
 /* Headings: sunset gradient with a neon glow. */
