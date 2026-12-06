@@ -1,6 +1,5 @@
 import './globals.css';
 
-import GlowScroll from './GlowScroll';
 import ConsentAnalytics from './ConsentAnalytics';
 import DeviceGate from './DeviceGate';
 import DeviceIdDebug from './DeviceIdDebug';
@@ -44,7 +43,6 @@ export default function RootLayout({ children }) {
             <ChatWidget />
           </DeviceGate>
         </MaintenanceGate>
-        <GlowScroll />
         <ConsentAnalytics />
       </body>
     </html>
