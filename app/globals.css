@@ -77,7 +77,10 @@ input::placeholder, textarea::placeholder { color: #a855f7; opacity: 0.8; }
 body::after {
   content: "";
   position: fixed;
-  top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh;
+  /* Small-viewport height: ends where the toolbar starts (where Safari
+     stops painting it), so the fade below lands on the visible edge.
+     svh never resizes, so the glow doesn't move when the toolbar does. */
+  top: 0; left: 0; width: 100%; height: 100vh; height: 100svh;
   z-index: -1;
   pointer-events: none;
   background:
