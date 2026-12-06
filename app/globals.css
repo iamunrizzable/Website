@@ -84,11 +84,11 @@ body::after {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 120% 45% at 50% 92%, rgba(255,138,61,0.38), transparent 70%),
-    radial-gradient(ellipse 90% 40% at 20% 90%, rgba(255,46,147,0.30), transparent 70%),
+    radial-gradient(ellipse 120% 45% at 50% 98%, rgba(255,138,61,0.38), transparent 70%),
+    radial-gradient(ellipse 90% 40% at 20% 96%, rgba(255,46,147,0.30), transparent 70%),
     radial-gradient(ellipse 100% 40% at 50% -5%, rgba(123,47,247,0.30), transparent 70%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 86%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 90%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 90%, transparent 100%);
 }
 
 /* Headings: sunset gradient with a neon glow. */
