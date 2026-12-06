@@ -78,6 +78,10 @@ html {
     radial-gradient(ellipse 90% 40% at 20% 100%, rgba(255,46,147,0.30), transparent 70%),
     radial-gradient(ellipse 100% 40% at 50% -5%, rgba(123,47,247,0.30), transparent 70%);
   background-repeat: no-repeat;
+  /* The gradient is sized to the html box; make that box as tall as the
+     largest viewport so the orange reaches the very bottom, under the toolbar. */
+  min-height: 100vh;
+  min-height: 100lvh;
 }
 
 /* Headings: sunset gradient with a neon glow. */
