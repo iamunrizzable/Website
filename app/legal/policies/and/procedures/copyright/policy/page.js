@@ -45,7 +45,7 @@ export default function CopyrightPolicy() {
 
         <div className="section">
           <h2>1. Ownership</h2>
-          <p>This policy covers the TikTok accounts @imteejaybee, @tjbmanagementinc, @hallie and @iamunrizzable (the &ldquo;TJB Accounts&rdquo;). All TikTok LIVE streams, videos, audio, images and other content published on the TJB Accounts (together, &ldquo;TJB Content&rdquo;) are owned by TJB Management Inc. or its licensors and are protected by copyright and other laws. All rights not expressly granted in this policy are reserved.</p>
+          <p>This policy covers the @imteejaybee, @tjbmanagementinc, @hallie and @iamunrizzable accounts on TikTok and on every other app or platform (the &ldquo;TJB Accounts&rdquo;). As a general rule, it applies the same way on every app. All LIVE streams, videos, audio, images and other content published on the TJB Accounts (together, &ldquo;TJB Content&rdquo;) are owned by TJB Management Inc. or its licensors and are protected by copyright and other laws. All rights not expressly granted in this policy are reserved.</p>
         </div>
 
         <div className="section">
@@ -55,7 +55,7 @@ export default function CopyrightPolicy() {
 
         <div className="section">
           <h2>3. The one exception: your gift reactions</h2>
-          <p>If you send a gift during a TikTok LIVE on one of the TJB Accounts, you may post a short clip of the on-stream reaction to <strong>your own gift</strong> without asking first, as long as:</p>
+          <p>If you send a gift during a LIVE on one of the TJB Accounts, on TikTok or any other platform, you may post a short clip of the on-stream reaction to <strong>your own gift</strong> without asking first, as long as:</p>
           <ul>
             <li>the clip shows only the reaction to the gift you sent;</li>
             <li>it is not edited to misrepresent TJB Management Inc., the creator, or what happened on stream;</li>
@@ -78,7 +78,7 @@ export default function CopyrightPolicy() {
 
         <div className="section">
           <h2>6. Enforcement</h2>
-          <p>TJB Management Inc. may file takedown requests (including under the DMCA or TikTok&apos;s intellectual property tools) and take any other action available to it against content that breaks this policy.</p>
+          <p>TJB Management Inc. may file takedown requests (including under the DMCA or the intellectual property tools of TikTok or any other platform) and take any other action available to it against content that breaks this policy.</p>
         </div>
 
         <div className="section">
