@@ -68,7 +68,11 @@ export async function POST(request) {
     // Step 1: username + password.
     if (!body.stageToken) {
       const { username, password } = body;
-      const validUsername = !process.env.ADMIN_USERNAME || username === process.env.ADMIN_USERNAME;
+      // Username: letters and numbers only (no spaces or special characters),
+      // and capitals don't matter. The password stays exact.
+      const validUsername = !process.env.ADMIN_USERNAME
+        || (typeof username === 'string' && /^[A-Za-z0-9]+$/.test(username)
+          && username.toLowerCase() === process.env.ADMIN_USERNAME.toLowerCase());
       const validPassword = typeof password === 'string' && !!process.env.ADMIN_SECRET && timingSafeEqual(password, process.env.ADMIN_SECRET);
       if (!validUsername || !validPassword) {
         await recordFailedLogin(ip);
