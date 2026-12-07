@@ -84,6 +84,17 @@ export default function HallieAccount() {
 
   useEffect(() => { refresh(); }, [refresh]);
 
+  // A sign-in provider (X, Google, Apple, TikTok) that fails sends us back
+  // with ?error=…; show it instead of failing silently, then tidy the URL.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const err = url.searchParams.get('error');
+    if (!err) return;
+    setError(err.slice(0, 180));
+    url.searchParams.delete('error');
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }, []);
+
   async function run(fn) {
     setBusy(true);
     setError('');
