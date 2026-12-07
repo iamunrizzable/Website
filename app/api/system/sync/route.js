@@ -22,6 +22,13 @@ function tiktokUrl(url) {
   }
 }
 
+// TikTok IDs are 19 digits: quote 16+ digit numbers before parsing so they
+// keep every digit (see the tiktok-api-calls skill, "big-integer bug").
+async function parseSafe(res) {
+  const text = await res.text();
+  try { return JSON.parse(text.replace(/:\s*(\d{16,})(?=\s*[,}\]])/g, ': "$1"')); } catch { return { code: -1, message: `Unreadable reply (HTTP ${res.status})` }; }
+}
+
 function getToken(cookieStore) {
   const raw = cookieStore.get('acct_token')?.value;
   if (!raw) return null;
@@ -57,6 +64,8 @@ export async function POST(request) {
   // Fetch videos
   const videos = [];
   let videoCursor = 0;
+  let stoppedEarly = null;
+  let commentErrors = 0, commentError = null;
   while (true) {
     const pageSize = maxVideos ? Math.min(maxVideos - videos.length, 20) : 20;
     const fields = encodeURIComponent(JSON.stringify(['item_id', 'caption', 'share_url', 'create_time', 'thumbnail_url', 'video_views', 'likes', 'comments']));
@@ -64,8 +73,13 @@ export async function POST(request) {
       `${BASE}/business/video/list/?business_id=${encodeURIComponent(businessId)}&fields=${fields}&cursor=${videoCursor}&page_size=${pageSize}`,
       { headers }
     );
-    const json = await res.json();
-    if (json.code && json.code !== 0) break;
+    const json = await parseSafe(res);
+    if (json.code && json.code !== 0) {
+      // First page failing is an error; a later page failing means we stop early — say so.
+      if (videos.length === 0) return NextResponse.json({ error: json.message || 'TikTok would not list your videos.' }, { status: 502 });
+      stoppedEarly = json.message || `TikTok error ${json.code}`;
+      break;
+    }
     const page = json.data?.videos ?? [];
     videos.push(...page);
     if (!json.data?.has_more || page.length === 0) break;
@@ -84,7 +98,8 @@ export async function POST(request) {
         `${BASE}/business/comment/list/?business_id=${encodeURIComponent(businessId)}&video_id=${encodeURIComponent(video.item_id)}&fields=${commentFields}&cursor=${commentCursor}`,
         { headers }
       );
-      const json = await res.json();
+      const json = await parseSafe(res);
+      if (json.code && json.code !== 0) { commentErrors++; commentError = commentError || json.message || `TikTok error ${json.code}`; break; }
       const comments = json.data?.comments ?? [];
 
       for (const comment of comments) {
@@ -117,5 +132,5 @@ export async function POST(request) {
     }
   }
 
-  return NextResponse.json({ synced, hidden, comments: processed });
+  return NextResponse.json({ synced, hidden, videos: videos.length, stoppedEarly, commentErrors, commentError, comments: processed });
 }

@@ -531,10 +531,13 @@ function SyncPanel() {
             <span style={{ color: '#10b981' }}>
               Done — {result.synced} comment{result.synced !== 1 ? 's' : ''} processed
               {result.hidden > 0 ? `, ${result.hidden} hidden` : ''}
+              {typeof result.videos === 'number' ? ` across ${result.videos} video${result.videos !== 1 ? 's' : ''}` : ''}
             </span>
           )}
         </div>
       )}
+      {result?.stoppedEarly && <ApiError text={`Stopped early, TikTok said: ${result.stoppedEarly}`} />}
+      {result?.commentErrors > 0 && <ApiError text={`Couldn't read comments on ${result.commentErrors} video${result.commentErrors !== 1 ? 's' : ''}. TikTok said: ${result.commentError}`} />}
       {result?.comments?.length > 0 && (
         <div style={{ marginTop: 12, maxHeight: 320, overflowY: 'auto', border: '1px solid #334155', borderRadius: 8 }}>
           {[...result.comments].sort((a, b) => (a.action === 'hidden' ? -1 : 0) - (b.action === 'hidden' ? -1 : 0)).map(c => (
