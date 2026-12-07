@@ -175,7 +175,6 @@ export default function HallieAccount() {
 
         {mode === 'login' && (
           <>
-            <p className="login-note">Step 1: your username or email and password. Then an email code, an authenticator code, and last, your passkey.</p>
             <form className="acct-form" onSubmit={doLogin}>
               <div><label className="acct-label">Username or email</label>
                 <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" required /></div>
