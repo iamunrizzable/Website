@@ -48,6 +48,11 @@ if (typeof window !== 'undefined') {
   } catch { /* no referrer */ }
 }
 
+// Shown whenever a username has a period or underscore: those must match exactly
+// (capitals don't).
+const SYMBOL_NOTE = "Periods and underscores count: you'll need to type them exactly the same way every time you sign in.";
+const hasSymbol = (v) => /[._]/.test(String(v ?? '').split('@')[0]) && !String(v ?? '').includes('@');
+
 export default function HallieAccount() {
   const [mode, setMode] = useState('login'); // login | signup | verify | chain | profile | reset
   const [me, setMe] = useState(null);
@@ -213,7 +218,8 @@ export default function HallieAccount() {
           <>
             <form className="acct-form" onSubmit={doLogin}>
               <div><label className="acct-label">Username or email</label>
-                <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" required /></div>
+                <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" required />
+                {hasSymbol(identifier) && <p className="login-note">{SYMBOL_NOTE}</p>}</div>
               <div><label className="acct-label">Password</label>
                 <input className="acct-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></div>
               <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Continue'}</button>
@@ -230,7 +236,8 @@ export default function HallieAccount() {
             <p className="login-note">Pick a username and password. We email a code to confirm it is you. Then you set up an authenticator app and a passkey. Every account needs both.</p>
             <form className="acct-form" onSubmit={doSignup}>
               <div><label className="acct-label">Username</label>
-                <input className="acct-input" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" maxLength={20} required /></div>
+                <input className="acct-input" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" maxLength={20} required />
+                {hasSymbol(username) && <p className="login-note">{SYMBOL_NOTE}</p>}</div>
               <div><label className="acct-label">Email</label>
                 <input className="acct-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></div>
               <div><label className="acct-label">Password (10 or more characters)</label>
@@ -288,7 +295,8 @@ export default function HallieAccount() {
             {rMsg && <p className="login-note">{rMsg}</p>}
             <form className="acct-form" onSubmit={resetFinish}>
               <div><label className="acct-label">Username or email</label>
-                <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required /></div>
+                <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
+                {hasSymbol(identifier) && <p className="login-note">{SYMBOL_NOTE}</p>}</div>
               <div><label className="acct-label">What do you want to reset?</label>
                 <select className="acct-input" value={rTarget} onChange={(e) => setRTarget(e.target.value)}>
                   <option value="password">My password</option>
