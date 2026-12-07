@@ -29,6 +29,25 @@ const STAGE_TEXT = {
   'enroll-totp': 'Add this account to your authenticator app, then enter the 6-digit code it shows.',
 };
 
+// Where to send someone once sign-in finishes: the page they came from.
+// Only same-site paths ("/..."), never another site or this page itself.
+function safePath(p) {
+  if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || p.startsWith('/\\')) return null;
+  if (p.startsWith('/hallie/account')) return null;
+  return p;
+}
+let cameFrom = null;
+function returnPath() {
+  const next = safePath(new URLSearchParams(window.location.search).get('next'));
+  return next || cameFrom;
+}
+if (typeof window !== 'undefined') {
+  try {
+    const r = document.referrer ? new URL(document.referrer) : null;
+    if (r && r.origin === window.location.origin) cameFrom = safePath(r.pathname + r.search + r.hash);
+  } catch { /* no referrer */ }
+}
+
 export default function HallieAccount() {
   const [mode, setMode] = useState('login'); // login | signup | verify | chain | profile | reset
   const [me, setMe] = useState(null);
@@ -74,7 +93,13 @@ export default function HallieAccount() {
   }
 
   async function advance(data) {
-    if (data.complete) { setCode(''); await refresh(); return; }
+    if (data.complete) {
+      setCode('');
+      const back = returnPath();
+      if (back) { window.location.assign(back); return; }
+      await refresh();
+      return;
+    }
     setStage(data);
     setCode('');
     setTotpSetup(null);

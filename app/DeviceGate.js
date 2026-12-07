@@ -33,7 +33,7 @@ async function sendToLoginIfSignedOut() {
       body: JSON.stringify({ action: 'me' }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!data.account) window.location.assign('/hallie/account');
+    if (!data.account) window.location.assign(`/hallie/account?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
   } catch { /* stay on the page */ }
 }
 
