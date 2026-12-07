@@ -109,6 +109,15 @@ export async function proxy(request) {
     return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
   }
 
+  // Costa City for TJB account holders: same narrow CSP as the admin build.
+  // The route itself checks the TJB account (fails closed).
+  if (pathname === '/api/costa-city/game') {
+    const res = NextResponse.next({ request: { headers: requestHeaders } });
+    res.headers.set('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+    res.headers.set('Cache-Control', 'no-store');
+    return res;
+  }
+
   // Costa City game build (admin-only). The game is one self-contained page
   // with inline script/style, so it gets its own narrow CSP instead of the
   // site's nonce CSP. Session is checked here and again in the route.
