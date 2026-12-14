@@ -1,5 +1,6 @@
 import './globals.css';
 
+import { headers } from 'next/headers';
 import ConsentAnalytics from './ConsentAnalytics';
 import DeviceGate from './DeviceGate';
 import DeviceIdDebug from './DeviceIdDebug';
@@ -32,16 +33,27 @@ export const metadata = {
   },
 };
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  const headersList = await headers();
+  const pathname = headersList.get('x-pathname') || '';
+  const isLegalPath = pathname.startsWith('/legal');
+
   return (
     <html lang="en">
       <body>
         <DeviceIdDebug />
         <MaintenanceGate>
-          <DeviceGate>
-            {children}
-            <ChatWidget />
-          </DeviceGate>
+          {isLegalPath ? (
+            <>
+              {children}
+              <ChatWidget />
+            </>
+          ) : (
+            <DeviceGate>
+              {children}
+              <ChatWidget />
+            </DeviceGate>
+          )}
         </MaintenanceGate>
         <ConsentAnalytics />
       </body>
