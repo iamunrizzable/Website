@@ -6,8 +6,9 @@ import { getRedis } from '@/lib/tokens';
 import {
   getConversationHistory,
   appendToConversation,
-  checkRateLimit,
+  checkQpsLimit,
   withinMessagingWindow,
+  canSendAnotherReply,
   needsHumanApproval,
   queueForHumanApproval,
 } from '@/lib/tiktok-messaging';
@@ -18,7 +19,7 @@ Keep replies short, clear, and professional. Never invent account details. If th
 Do not promise specific outcomes on TikTok bans or payouts.`;
 
 function verifyTikTokSignature(rawBody, signatureHeader, clientSecret) {
-  if (!clientSecret) return true; // Skip in mock/local mode when secret isn't set
+  if (!clientSecret) return true;
   if (!signatureHeader) return false;
 
   const parts = Object.fromEntries(
@@ -31,21 +32,14 @@ function verifyTikTokSignature(rawBody, signatureHeader, clientSecret) {
   const signature = parts.s;
   if (!timestamp || !signature) return false;
 
-  // Reject stale payloads (>5 minutes old) to prevent replay attacks
   const ageSeconds = Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp));
   if (ageSeconds > 300) return false;
 
   const signedPayload = `${timestamp}.${rawBody}`;
-  const expected = crypto
-    .createHmac('sha256', clientSecret)
-    .update(signedPayload)
-    .digest('hex');
+  const expected = crypto.createHmac('sha256', clientSecret).update(signedPayload).digest('hex');
 
   try {
-    return crypto.timingSafeEqual(
-      Buffer.from(signature, 'hex'),
-      Buffer.from(expected, 'hex')
-    );
+    return crypto.timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(expected, 'hex'));
   } catch {
     return false;
   }
@@ -53,11 +47,7 @@ function verifyTikTokSignature(rawBody, signatureHeader, clientSecret) {
 
 async function isDuplicateMessage(redis, messageId) {
   if (!messageId || !redis) return false;
-  // SET NX returns 'OK' only on the first delivery; expires after 24 hours
-  const acquired = await redis.set(`tiktok:dedup:${messageId}`, '1', {
-    nx: true,
-    ex: 86400,
-  });
+  const acquired = await redis.set(`tiktok:dedup:${messageId}`, '1', { nx: true, ex: 86400 });
   return acquired === null;
 }
 
@@ -87,19 +77,28 @@ async function processIncomingTikTokMessage(payload) {
     return;
   }
 
-  const rate = await checkRateLimit(extracted.key);
-  if (!rate.allowed) {
-    console.log('[tiktok-webhook] rate limited', extracted.key);
+  // Global 10 QPS limit for messaging operations
+  const qps = await checkQpsLimit();
+  if (!qps.allowed) {
+    console.log('[tiktok-webhook] 10 QPS limit hit');
     return;
   }
 
-  const history = await getConversationHistory(extracted.key);
-  if (!withinMessagingWindow(history)) {
-    console.log('[tiktok-webhook] outside 24h messaging window', extracted.key);
-    return;
-  }
-
+  // Append the user message first. This resets both the 48-hour window
+  // (window is measured from the last user message) and the consecutive
+  // outbound counter (it counts trailing assistant messages only).
   await appendToConversation(extracted.key, 'user', extracted.text);
+  const history = await getConversationHistory(extracted.key);
+
+  if (!withinMessagingWindow(history)) {
+    console.log('[tiktok-webhook] outside 48h messaging window', extracted.key);
+    return;
+  }
+
+  if (!canSendAnotherReply(history)) {
+    console.log('[tiktok-webhook] 10 consecutive replies reached — waiting for user', extracted.key);
+    return;
+  }
 
   if (needsHumanApproval(extracted.text)) {
     await queueForHumanApproval({
@@ -119,7 +118,6 @@ async function processIncomingTikTokMessage(payload) {
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT },
     ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
-    { role: 'user', content: extracted.text },
   ];
 
   const reply = await callHallieLLM(messages, { maxTokens: 400, prefer: 'xai' });
@@ -143,7 +141,6 @@ export async function POST(request) {
     return NextResponse.json({ ok: true, note: 'invalid JSON' }, { status: 200 });
   }
 
-  // Echo challenge if TikTok sends a POST verification event
   if (payload.challenge) {
     return Response.json({ challenge: payload.challenge });
   }
@@ -154,7 +151,6 @@ export async function POST(request) {
     return Response.json({ ok: true, deduplicated: true });
   }
 
-  // Return 200 immediately while running Hallie's LLM + Redis pipeline in the background
   waitUntil(
     processIncomingTikTokMessage(payload).catch((err) => {
       console.error('[Hallie TikTok Webhook Error]', err);
@@ -166,12 +162,11 @@ export async function POST(request) {
 
 export async function GET(request) {
   const challenge = request.nextUrl?.searchParams?.get('challenge');
-  if (challenge) {
-    return Response.json({ challenge });
-  }
+  if (challenge) return Response.json({ challenge });
   return NextResponse.json({
     ok: true,
     endpoint: 'tiktok-business-messaging-webhook',
     providers: ['xai-grok', 'openrouter', 'groq'],
+    limits: { qps: 10, replyWindowHours: 48, maxConsecutiveOutbound: 10 },
   });
 }
