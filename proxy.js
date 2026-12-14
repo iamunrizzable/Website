@@ -75,6 +75,7 @@ export async function proxy(request) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', csp);
+  requestHeaders.set('x-pathname', pathname);  // for layout.js legal-path DeviceGate bypass
 
   // no-store on every response middleware touches — the whole site is
   // already force-dynamic (see app/layout.js), so nothing here was ever
