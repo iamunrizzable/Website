@@ -33,17 +33,36 @@ export const metadata = {
   },
 };
 
+// Public marketing / legal pages: zero DeviceGate (no consent screen, no fingerprinting).
+// Everything else (login, account, admin, dashboard, etc.) stays behind the gate.
+function isPublicPath(pathname) {
+  if (!pathname) return false;
+  if (pathname === '/') return true;
+  // Public info pages and their sub-routes
+  const publicPrefixes = [
+    '/tyler',
+    '/hallie',
+    '/news',
+    '/agencies',
+    '/system/status',
+    '/legal',
+  ];
+  // /hallie/account and any future authenticated hallie routes stay gated
+  if (pathname.startsWith('/hallie/account') || pathname.startsWith('/hallie/writer')) return false;
+  return publicPrefixes.some((p) => pathname === p || pathname.startsWith(p + '/'));
+}
+
 export default async function RootLayout({ children }) {
   const headersList = await headers();
   const pathname = headersList.get('x-pathname') || '';
-  const isLegalPath = pathname.startsWith('/legal');
+  const isPublic = isPublicPath(pathname);
 
   return (
     <html lang="en">
       <body>
         <DeviceIdDebug />
         <MaintenanceGate>
-          {isLegalPath ? (
+          {isPublic ? (
             <>
               {children}
               <ChatWidget />
