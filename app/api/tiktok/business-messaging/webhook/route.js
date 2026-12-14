@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { waitUntil } from '@vercel/functions';
 import { callHallieLLM, hallieLLMConfigured } from '@/lib/hallie-llm';
+import { getRedis } from '@/lib/tokens';
 import {
   getConversationHistory,
   appendToConversation,
@@ -8,14 +10,56 @@ import {
   withinMessagingWindow,
   needsHumanApproval,
   queueForHumanApproval,
-  isMessageSeen,
-  markMessageSeen,
 } from '@/lib/tiktok-messaging';
 
 const SYSTEM_PROMPT = `You are Hallie™, the official AI creator support assistant for TJB Management Inc.
 You help TikTok LIVE creators with RTMP access, ban appeals, growth strategy, and general agency support.
 Keep replies short, clear, and professional. Never invent account details. If the request needs a human (refunds, legal, complex ban appeals), say so and offer to escalate.
 Do not promise specific outcomes on TikTok bans or payouts.`;
+
+function verifyTikTokSignature(rawBody, signatureHeader, clientSecret) {
+  if (!clientSecret) return true; // Skip in mock/local mode when secret isn't set
+  if (!signatureHeader) return false;
+
+  const parts = Object.fromEntries(
+    signatureHeader.split(',').map((part) => {
+      const [k, ...rest] = part.split('=');
+      return [k.trim(), rest.join('=').trim()];
+    })
+  );
+  const timestamp = parts.t;
+  const signature = parts.s;
+  if (!timestamp || !signature) return false;
+
+  // Reject stale payloads (>5 minutes old) to prevent replay attacks
+  const ageSeconds = Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp));
+  if (ageSeconds > 300) return false;
+
+  const signedPayload = `${timestamp}.${rawBody}`;
+  const expected = crypto
+    .createHmac('sha256', clientSecret)
+    .update(signedPayload)
+    .digest('hex');
+
+  try {
+    return crypto.timingSafeEqual(
+      Buffer.from(signature, 'hex'),
+      Buffer.from(expected, 'hex')
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function isDuplicateMessage(redis, messageId) {
+  if (!messageId || !redis) return false;
+  // SET NX returns 'OK' only on the first delivery; expires after 24 hours
+  const acquired = await redis.set(`tiktok:dedup:${messageId}`, '1', {
+    nx: true,
+    ex: 86400,
+  });
+  return acquired === null;
+}
 
 function extractMessage(body) {
   const event = body?.event ?? body?.data ?? body ?? {};
@@ -36,45 +80,12 @@ function extractMessage(body) {
   };
 }
 
-// TikTok challenge verification (common on first webhook registration).
-function handleChallenge(req, body) {
-  const challenge =
-    body?.challenge ??
-    body?.hub?.challenge ??
-    req.nextUrl?.searchParams?.get('challenge') ??
-    req.nextUrl?.searchParams?.get('hub.challenge');
-  if (challenge) {
-    return new NextResponse(String(challenge), { status: 200, headers: { 'Content-Type': 'text/plain' } });
-  }
-  return null;
-}
-
-// Optional signature check. TikTok typically sends X-TikTok-Signature.
-// We verify only when TIKTOK_BUSINESS_SECRET is set; otherwise we log and continue
-// so sandbox/mock testing still works.
-function verifySignature(req, rawBody) {
-  const secret = process.env.TIKTOK_BUSINESS_SECRET;
-  const signature = req.headers.get('x-tiktok-signature') || req.headers.get('x-tiktok-signature');
-  if (!secret || !signature) return true; // skip when not configured
-  try {
-    const hmac = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
-    return crypto.timingSafeEqual(Buffer.from(hmac), Buffer.from(signature.replace(/^sha256=/, '')));
-  } catch {
-    return false;
-  }
-}
-
-async function processMessage(extracted) {
+async function processIncomingTikTokMessage(payload) {
+  const extracted = extractMessage(payload);
   if (!extracted.text || !extracted.key) {
     console.log('[tiktok-webhook] no text or conversation key, skipping');
     return;
   }
-
-  if (extracted.messageId && (await isMessageSeen(extracted.messageId))) {
-    console.log('[tiktok-webhook] duplicate message_id, skipping', extracted.messageId);
-    return;
-  }
-  if (extracted.messageId) await markMessageSeen(extracted.messageId);
 
   const rate = await checkRateLimit(extracted.key);
   if (!rate.allowed) {
@@ -117,41 +128,47 @@ async function processMessage(extracted) {
   // TODO: POST reply back to TikTok messaging API once allowlisted.
 }
 
-export async function POST(req) {
-  const rawBody = await req.text();
-  let body = {};
+export async function POST(request) {
+  const rawBody = await request.text();
+  const signature = request.headers.get('x-tiktok-signature');
+
+  if (!verifyTikTokSignature(rawBody, signature, process.env.TIKTOK_CLIENT_SECRET)) {
+    return new Response('Invalid signature', { status: 401 });
+  }
+
+  let payload = {};
   try {
-    body = rawBody ? JSON.parse(rawBody) : {};
+    payload = rawBody ? JSON.parse(rawBody) : {};
   } catch {
     return NextResponse.json({ ok: true, note: 'invalid JSON' }, { status: 200 });
   }
 
-  const challengeRes = handleChallenge(req, body);
-  if (challengeRes) return challengeRes;
-
-  if (!verifySignature(req, rawBody)) {
-    console.warn('[tiktok-webhook] signature mismatch');
-    return NextResponse.json({ ok: false, error: 'invalid signature' }, { status: 401 });
+  // Echo challenge if TikTok sends a POST verification event
+  if (payload.challenge) {
+    return Response.json({ challenge: payload.challenge });
   }
 
-  const extracted = extractMessage(body);
-
-  // Process fully before returning 200 so the serverless function is not
-  // terminated early on Vercel. Grok is expected to respond well inside
-  // TikTok's webhook timeout. If we later need true background work we can
-  // switch to waitUntil from @vercel/functions.
-  try {
-    await processMessage(extracted);
-  } catch (err) {
-    console.error('[tiktok-webhook] processing error:', err.message);
+  const redis = getRedis();
+  const messageId = payload?.event?.message_id || payload?.message_id;
+  if (await isDuplicateMessage(redis, messageId)) {
+    return Response.json({ ok: true, deduplicated: true });
   }
 
-  return NextResponse.json({ ok: true }, { status: 200 });
+  // Return 200 immediately while running Hallie's LLM + Redis pipeline in the background
+  waitUntil(
+    processIncomingTikTokMessage(payload).catch((err) => {
+      console.error('[Hallie TikTok Webhook Error]', err);
+    })
+  );
+
+  return Response.json({ ok: true });
 }
 
-export async function GET(req) {
-  const challengeRes = handleChallenge(req, {});
-  if (challengeRes) return challengeRes;
+export async function GET(request) {
+  const challenge = request.nextUrl?.searchParams?.get('challenge');
+  if (challenge) {
+    return Response.json({ challenge });
+  }
   return NextResponse.json({
     ok: true,
     endpoint: 'tiktok-business-messaging-webhook',
