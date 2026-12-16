@@ -110,6 +110,7 @@ function normalizeSocqFollower(item) {
 async function readAllTaskResults(taskId, initialTask) {
   const items = [...(initialTask.results?.items ?? [])];
   let cursor = initialTask.results?.has_more === true ? initialTask.results?.next_cursor : null;
+  if (initialTask.results?.has_more === true && !cursor) throw new Error('Follower provider reported more results without a pagination cursor.');
   let pages = 0;
   while (cursor) {
     if (++pages > 10) throw new Error('Follower provider returned too many result pages; no snapshot was saved.');
@@ -158,6 +159,7 @@ export async function POST(req) {
     }
 
     const body = await req.json().catch(() => ({}));
+    const requestedLimit = Math.max(20, account.followerCount);
     const redis = getRedis();
     if (!redis) return NextResponse.json({ error: 'Persistent snapshot storage is unavailable. No paid scan was started.' }, { status: 503 });
     const pendingValue = await redis.get(pendingKey);
@@ -168,7 +170,7 @@ export async function POST(req) {
           requires_confirmation: true,
           username: account.username,
           follower_count: account.followerCount,
-          estimated_max_cost_usd: Number((account.followerCount * COST_PER_RESULT_USD).toFixed(2)),
+          estimated_max_cost_usd: Number((requestedLimit * COST_PER_RESULT_USD).toFixed(2)),
           cost_per_follower_result_usd: COST_PER_RESULT_USD,
           provider: 'SocQ',
           message: 'This scan uses a paid public-data provider. Confirm before starting; the estimate is a maximum based on the connected account follower count, and the final charge is based on returned records.',
@@ -179,7 +181,7 @@ export async function POST(req) {
         method: 'POST',
         body: {
           usernames: [account.username],
-          results_limit: Math.max(20, account.followerCount),
+          results_limit: requestedLimit,
         },
       });
       taskId = String(submitted.task_id ?? '');
@@ -209,7 +211,7 @@ export async function POST(req) {
       .map(item => [item.id, item])).values()]
       .sort((a, b) => String(a.username ?? a.id).localeCompare(String(b.username ?? b.id)));
 
-    if (followers.length < account.followerCount) {
+    if (followers.length < account.followerCount || followers.length > requestedLimit) {
       const redis = getRedis();
       if (redis) await redis.del(pendingKey);
       return NextResponse.json({
