@@ -1,0 +1,59 @@
+/* Shared styles for <SiteMenu /> (app/SiteMenu.js). The only menu styles on the site. */
+
+.site-menu-button {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 100;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 8px;
+  background: #a855f7;
+  color: #a5f3fc;
+  font-size: 16px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.site-menu-button:hover {
+  background: #c084fc;
+  box-shadow: 0 0 20px rgba(168, 85, 247, 0.6);
+  transform: scale(1.05);
+}
+
+.site-menu-dropdown {
+  display: none;
+  flex-direction: column;
+  position: fixed;
+  top: 70px;
+  right: 20px;
+  z-index: 99;
+  min-width: 180px;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid rgba(168, 85, 247, 0.3);
+  border-radius: 8px;
+}
+
+.site-menu-dropdown.active {
+  display: flex;
+}
+
+.site-menu-dropdown a {
+  display: block;
+  padding: 10px 20px;
+  color: #a855f7;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(168, 85, 247, 0.2);
+  transition: background-color 0.2s;
+}
+
+.site-menu-dropdown a:last-child {
+  border-bottom: none;
+}
+
+.site-menu-dropdown a:hover {
+  background-color: rgba(168, 85, 247, 0.1);
+}

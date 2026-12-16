@@ -2,13 +2,11 @@
 
 import './page.css';
 
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
+import SiteMenu from '@/app/SiteMenu';
 
 export default function Contact() {
-  const [menuOpen, setMenuOpen] = useState(false);
-
   const contacts = [
-    { name: 'TJB MGMT TIKTOK AGENCY', href: '/agencies/tiktok', icon: '⚡' },
     { name: 'Contact me on Lark', href: 'https://www.larksuite.com/invitation/page/add_contact/?token=bc7j4483-4472-40fb-ac59-e118aat438m2&unique_id=MgzRHC3OpH2DUUZevnZMKQ==', icon: '💼' },
     { name: 'Phone', href: 'tel:+14086696123', icon: '📱' },
     { name: 'Email', href: 'mailto:tyler@tjbmanagementinc.com', icon: '✉️' },
@@ -27,7 +25,7 @@ export default function Contact() {
     { name: 'Social Battery Recharge Playlist', href: 'https://music.apple.com/us/playlist/social-battery-recharge/pl.u-MDAWv8qTAK57EBN', icon: '🎵' },
   ];
 
-  const internalLinks = ['Email', 'Phone', 'Buy TikTok Coins (Cheaper)', 'TJB MGMT TIKTOK AGENCY'];
+  const internalLinks = ['Email', 'Phone', 'Buy TikTok Coins (Cheaper)'];
 
   useEffect(() => {
 
@@ -53,18 +51,7 @@ export default function Contact() {
 
       <div className="fade-top"></div>
 
-      <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)}>☰ Menu</button>
-      <div className={`menu-dropdown${menuOpen ? ' active' : ''}`}>
-        <a href="/" onClick={() => setMenuOpen(false)}>Home</a>
-        <a href="/tyler" onClick={() => setMenuOpen(false)}>Tyler</a>
-        <a href="/hallie" onClick={() => setMenuOpen(false)}>Hallie™</a>
-        <a href="/news" onClick={() => setMenuOpen(false)}>Newsletters</a>
-        <a href="/agencies" onClick={() => setMenuOpen(false)}>Creator Networks</a>
-        <a href="/system/status" onClick={() => setMenuOpen(false)}>System Status</a>
-        <a href="/legal" onClick={() => setMenuOpen(false)}>Legal</a>
-        <a href="/hallie/account" onClick={() => setMenuOpen(false)}>TJB ACCOUNT USER LOGIN</a>
-        <a href="/admin/login" onClick={() => setMenuOpen(false)}>Log in as a TJB Administrator</a>
-      </div>
+      <SiteMenu />
 
       <main>
         <a href="/" className="back-link">← Back to Home</a>

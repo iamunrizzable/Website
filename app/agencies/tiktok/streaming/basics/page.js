@@ -3,9 +3,9 @@
 import './page.css';
 
 import { useState, useEffect } from 'react';
+import SiteMenu from '@/app/SiteMenu';
 
 export default function StreamingBasics() {
-  const [menuOpen, setMenuOpen] = useState(false);
   const [calcDiamonds, setCalcDiamonds] = useState('');
   const [calcRate, setCalcRate] = useState('36.5');
 
@@ -26,18 +26,7 @@ export default function StreamingBasics() {
 
       <div className="fade-top"></div>
 
-      <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)}>☰ Menu</button>
-      <div className={`menu-dropdown${menuOpen ? ' active' : ''}`}>
-        <a href="/" onClick={() => setMenuOpen(false)}>Home</a>
-        <a href="/tyler" onClick={() => setMenuOpen(false)}>Tyler</a>
-        <a href="/hallie" onClick={() => setMenuOpen(false)}>Hallie™</a>
-        <a href="/news" onClick={() => setMenuOpen(false)}>Newsletters</a>
-        <a href="/agencies" onClick={() => setMenuOpen(false)}>Creator Networks</a>
-        <a href="/system/status" onClick={() => setMenuOpen(false)}>System Status</a>
-        <a href="/legal" onClick={() => setMenuOpen(false)}>Legal</a>
-        <a href="/hallie/account" onClick={() => setMenuOpen(false)}>TJB ACCOUNT USER LOGIN</a>
-        <a href="/admin/login" onClick={() => setMenuOpen(false)}>Log in as a TJB Administrator</a>
-      </div>
+      <SiteMenu />
 
       <main>
         <a href="/" className="back-link">← Back to Home</a>

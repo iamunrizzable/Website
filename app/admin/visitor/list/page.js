@@ -6,6 +6,7 @@ import './page.css';
 import { Fragment, useEffect, useState, useCallback, useMemo } from 'react';
 import { parseUserAgent } from '@/lib/deviceSignals';
 import { renderStaticMap } from '@/lib/staticMap';
+import SiteMenu from '@/app/SiteMenu';
 
 const s = {
   page: { minHeight: '100vh', background: 'transparent', color: '#f472b6', fontFamily: 'system-ui,sans-serif', padding: '32px 20px', position: 'relative', zIndex: 10 },
@@ -53,7 +54,6 @@ function formatLocation(loc) {
 }
 
 export default function VisitorListPage() {
-  const [menuOpen, setMenuOpen] = useState(false);
   const [adminKey, setAdminKey] = useState('');
   const [redisConfigured, setRedisConfigured] = useState(true);
   const [visitors, setVisitors] = useState([]);
@@ -398,17 +398,7 @@ export default function VisitorListPage() {
 
   return (
     <>
-      <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)}>☰ Menu</button>
-      <div className={`menu-dropdown${menuOpen ? ' active' : ''}`}>
-        <a href="/" onClick={() => setMenuOpen(false)}>Home</a>
-        <a href="/tyler" onClick={() => setMenuOpen(false)}>Tyler</a>
-        <a href="/hallie" onClick={() => setMenuOpen(false)}>Hallie™</a>
-        <a href="/news" onClick={() => setMenuOpen(false)}>Newsletters</a>
-        <a href="/agencies" onClick={() => setMenuOpen(false)}>Creator Networks</a>
-        <a href="/system/status" onClick={() => setMenuOpen(false)}>System Status</a>
-        <a href="/legal" onClick={() => setMenuOpen(false)}>Legal</a>
-        <a href="/admin" onClick={() => setMenuOpen(false)}>Admin Panel</a>
-      </div>
+      <SiteMenu />
 
       <div style={s.page}>
         <div style={{ maxWidth: 1000, margin: '0 auto' }}>

@@ -178,62 +178,6 @@ body::before {
           margin-bottom: 1.5em;
         }
 
-        .menu-button {
-          position: fixed;
-          top: 20px;
-          right: 20px;
-          background-color: #a855f7;
-          color: #a5f3fc;
-          border: none;
-          padding: 10px 20px;
-          border-radius: 8px;
-          cursor: pointer;
-          font-weight: bold;
-          z-index: 100;
-          font-size: 16px;
-          transition: all 0.3s ease;
-        }
-
-        .menu-button:hover {
-          background-color: #c084fc;
-          transform: scale(1.05);
-          box-shadow: 0 0 20px rgba(168, 85, 247, 0.6);
-        }
-
-        .menu-dropdown {
-          display: none;
-          position: fixed;
-          top: 70px;
-          right: 20px;
-          background: rgba(15, 23, 42, 0.95);
-          border: 1px solid rgba(168, 85, 247, 0.3);
-          border-radius: 8px;
-          flex-direction: column;
-          z-index: 99;
-          min-width: 180px;
-        }
-
-        .menu-dropdown.active {
-          display: flex;
-        }
-
-        .menu-dropdown a {
-          display: block;
-          padding: 10px 20px;
-          color: #a855f7;
-          text-decoration: none;
-          border-bottom: 1px solid rgba(168, 85, 247, 0.2);
-          transition: background-color 0.2s;
-        }
-
-        .menu-dropdown a:last-child {
-          border-bottom: none;
-        }
-
-        .menu-dropdown a:hover {
-          background-color: rgba(168, 85, 247, 0.1);
-        }
-
         @media (max-width: 640px) {
           .logo-section {
             margin-top: 50px;

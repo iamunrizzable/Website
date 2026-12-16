@@ -4,6 +4,7 @@ import { themedConfirm } from '@/lib/themedDialog';
 import './page.css';
 
 import { useEffect, useState, useCallback } from 'react';
+import SiteMenu from '@/app/SiteMenu';
 
 // Hallie's memory, daily log and security log. Admin session only: the
 // page is gated by the proxy and every call goes to /api/admin/hallie-memory.
@@ -35,7 +36,6 @@ async function api(path, init) {
 const post = (body) => api(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export default function HallieMemoryPage() {
-  const [menuOpen, setMenuOpen] = useState(false);
   const [entries, setEntries] = useState(null);
   const [notes, setNotes] = useState([]);
   const [audit, setAudit] = useState([]);
@@ -92,17 +92,7 @@ export default function HallieMemoryPage() {
 
   return (
     <>
-      <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)}>☰ Menu</button>
-      <div className={`menu-dropdown${menuOpen ? ' active' : ''}`}>
-        <a href="/" onClick={() => setMenuOpen(false)}>Home</a>
-        <a href="/tyler" onClick={() => setMenuOpen(false)}>Tyler</a>
-        <a href="/hallie" onClick={() => setMenuOpen(false)}>Hallie™</a>
-        <a href="/news" onClick={() => setMenuOpen(false)}>Newsletters</a>
-        <a href="/agencies" onClick={() => setMenuOpen(false)}>Creator Networks</a>
-        <a href="/system/status" onClick={() => setMenuOpen(false)}>System Status</a>
-        <a href="/legal" onClick={() => setMenuOpen(false)}>Legal</a>
-        <a href="/admin" onClick={() => setMenuOpen(false)}>Admin Panel</a>
-      </div>
+      <SiteMenu />
 
       <div style={s.page}>
         <div style={{ maxWidth: 760, margin: '0 auto' }}>

@@ -1,32 +1,20 @@
 'use client';
 
 import './page.css';
+import SiteMenu from '@/app/SiteMenu';
 
-import { useState } from 'react';
 
 // Standalone permalink for this newsletter entry — same pattern as the
 // other single-letter pages under /news (e.g. the TikTok suspension
 // notice): reachable by anyone at any time, listed on /news, and linked
 // to directly from the site-wide GtaViBanner.
 export default function ClosedForGtaVi() {
-  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <>
       <div className="fade-top"></div>
 
-      <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)}>☰ Menu</button>
-      <div className={`menu-dropdown${menuOpen ? ' active' : ''}`}>
-        <a href="/" onClick={() => setMenuOpen(false)}>Home</a>
-        <a href="/tyler" onClick={() => setMenuOpen(false)}>Tyler</a>
-        <a href="/hallie" onClick={() => setMenuOpen(false)}>Hallie™</a>
-        <a href="/news" onClick={() => setMenuOpen(false)}>Newsletters</a>
-        <a href="/agencies" onClick={() => setMenuOpen(false)}>Creator Networks</a>
-        <a href="/system/status" onClick={() => setMenuOpen(false)}>System Status</a>
-        <a href="/legal" onClick={() => setMenuOpen(false)}>Legal</a>
-        <a href="/hallie/account" onClick={() => setMenuOpen(false)}>TJB ACCOUNT USER LOGIN</a>
-        <a href="/admin/login" onClick={() => setMenuOpen(false)}>Log in as a TJB Administrator</a>
-      </div>
+      <SiteMenu />
 
       <main>
         <div

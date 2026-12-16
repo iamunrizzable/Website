@@ -3,9 +3,9 @@
 import './page.css';
 
 import { useState, useEffect } from 'react';
+import SiteMenu from '@/app/SiteMenu';
 
 export default function Home() {
-  const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState('');
 
   // Fixed messages only: the page never prints text taken from the URL.
@@ -42,18 +42,7 @@ export default function Home() {
         </div>
       )}
 
-      <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)}>☰ Menu</button>
-      <div className={`menu-dropdown${menuOpen ? ' active' : ''}`}>
-        <a href="/" onClick={() => setMenuOpen(false)}>Home</a>
-        <a href="/tyler" onClick={() => setMenuOpen(false)}>Tyler</a>
-        <a href="/hallie" onClick={() => setMenuOpen(false)}>Hallie™</a>
-        <a href="/news" onClick={() => setMenuOpen(false)}>Newsletters</a>
-        <a href="/agencies" onClick={() => setMenuOpen(false)}>Creator Networks</a>
-        <a href="/system/status" onClick={() => setMenuOpen(false)}>System Status</a>
-        <a href="/legal" onClick={() => setMenuOpen(false)}>Legal</a>
-        <a href="/hallie/account" onClick={() => setMenuOpen(false)}>TJB ACCOUNT USER LOGIN</a>
-        <a href="/admin/login" onClick={() => setMenuOpen(false)}>Log in as a TJB Administrator</a>
-      </div>
+      <SiteMenu />
 
       <main>
         <div className="logo-section section">
@@ -68,9 +57,6 @@ export default function Home() {
         <div className="nav-buttons section">
           <a href="/tyler" className="nav-button"><span>Tyler</span></a>
           <a href="/hallie" className="nav-button"><span>Hallie</span></a>
-          <a href="/news" className="nav-button"><span>Newsletters</span></a>
-          <a href="/agencies" className="nav-button"><span>Creator Networks</span></a>
-          <a href="/system/status" className="nav-button"><span>System Status</span></a>
           <a href="/legal" className="nav-button"><span>Legal</span></a>
         </div>
 

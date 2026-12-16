@@ -1,8 +1,8 @@
 'use client';
 
 import './page.css';
+import SiteMenu from '@/app/SiteMenu';
 
-import { useState } from 'react';
 
 const TOOLS = [
   {
@@ -63,22 +63,11 @@ const TOOLS = [
 ];
 
 export default function AdminTools() {
-  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <>
 
-      <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)}>☰ Menu</button>
-      <div className={`menu-dropdown${menuOpen ? ' active' : ''}`}>
-        <a href="/" onClick={() => setMenuOpen(false)}>Home</a>
-        <a href="/tyler" onClick={() => setMenuOpen(false)}>Tyler</a>
-        <a href="/hallie" onClick={() => setMenuOpen(false)}>Hallie™</a>
-        <a href="/news" onClick={() => setMenuOpen(false)}>Newsletters</a>
-        <a href="/agencies" onClick={() => setMenuOpen(false)}>Creator Networks</a>
-        <a href="/system/status" onClick={() => setMenuOpen(false)}>System Status</a>
-        <a href="/legal" onClick={() => setMenuOpen(false)}>Legal</a>
-        <a href="/admin" onClick={() => setMenuOpen(false)}>Admin Panel</a>
-      </div>
+      <SiteMenu />
 
       <div className="admin-page">
         <div className="admin-content">

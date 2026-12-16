@@ -3,6 +3,7 @@
 import './page.css';
 
 import { useEffect, useState, useCallback } from 'react';
+import SiteMenu from '@/app/SiteMenu';
 
 const s = {
   page: { minHeight: '100vh', background: 'transparent', color: '#f472b6', fontFamily: 'system-ui,sans-serif', padding: '32px 20px', position: 'relative', zIndex: 10 },
@@ -115,7 +116,6 @@ function KillSwitchCard({ config, adminKey }) {
 }
 
 export default function KillSwitchesPage() {
-  const [menuOpen, setMenuOpen] = useState(false);
   const [adminKey, setAdminKey] = useState('');
 
   useEffect(() => {
@@ -134,17 +134,7 @@ export default function KillSwitchesPage() {
 
   return (
     <>
-      <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)}>☰ Menu</button>
-      <div className={`menu-dropdown${menuOpen ? ' active' : ''}`}>
-        <a href="/" onClick={() => setMenuOpen(false)}>Home</a>
-        <a href="/tyler" onClick={() => setMenuOpen(false)}>Tyler</a>
-        <a href="/hallie" onClick={() => setMenuOpen(false)}>Hallie™</a>
-        <a href="/news" onClick={() => setMenuOpen(false)}>Newsletters</a>
-        <a href="/agencies" onClick={() => setMenuOpen(false)}>Creator Networks</a>
-        <a href="/system/status" onClick={() => setMenuOpen(false)}>System Status</a>
-        <a href="/legal" onClick={() => setMenuOpen(false)}>Legal</a>
-        <a href="/admin" onClick={() => setMenuOpen(false)}>Admin Panel</a>
-      </div>
+      <SiteMenu />
 
       <div style={s.page}>
         <div style={{ maxWidth: 600, margin: '0 auto' }}>
