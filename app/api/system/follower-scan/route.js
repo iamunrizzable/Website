@@ -238,8 +238,7 @@ export async function POST(req) {
       username: account.username,
       followers,
     }, SNAPSHOT_TTL_SECONDS);
-    const redis = getRedis();
-    if (redis) await redis.del(pendingKey);
+    await redis.del(pendingKey);
 
     const chargedCredits = Number(task.credits_amount ?? 0);
     return NextResponse.json({
