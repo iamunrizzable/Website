@@ -13,7 +13,7 @@ export default function Contact() {
     { name: 'Follow Tyler on TikTok', href: 'https://www.tiktok.com/@iamunrizzable?_r=1&_t=ZP-96V2zRaz8BS', icon: '🎵' },
     { name: 'Follow Tyler’s Random Thoughts on TikTok', href: 'https://www.tiktok.com/@imteejaybee?_r=1&_t=ZP-9CH2j3aQkjm', icon: '💭' },
     { name: 'Follow T-Fam Clips on TikTok', href: 'https://www.tiktok.com/@t_fam_clips?_r=1&_t=ZP-9CH2txwplKI', icon: '🎬' },
-    { name: 'Join Tyler’s T-Fam TikTok Group Chat', href: 'https://tiktok.me/group/ZP8fYhHqc/', icon: '💬' },
+    { name: 'Join The T-Fam TikTok Group Chat', href: 'https://tiktok.me/group/ZP8fYhHqc/', icon: '💬' },
     { name: 'Add Tyler on Discord', href: 'https://discord.com/users/1258165634294878208', icon: '💬' },
     { name: 'Follow Tyler on Instagram', href: 'https://instagram.com/iamunrizzable', icon: '📷' },
     { name: 'Add Tyler on Snapchat', href: 'https://snapchat.com/add/iamunrizzabl3', icon: '👻' },
