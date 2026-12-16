@@ -143,7 +143,12 @@ export async function POST() {
       .digest('hex')
       .slice(0, 32);
     const key = `tiktok:followers:identity-snapshot:${accountKey}`;
-    let previous;\n    try { previous = await readSnapshot(key); } catch {\n      return NextResponse.json({ error: 'Persistent snapshot storage is unavailable. No scan was recorded; connect the configured Redis database and retry.' }, { status: 503 });\n    }
+    let previous;
+    try {
+      previous = await readSnapshot(key);
+    } catch {
+      return NextResponse.json({ error: 'Persistent snapshot storage is unavailable. No scan was recorded; connect the configured Redis database and retry.' }, { status: 503 });
+    }
     const currentById = new Map(followers.map(item => [item.id, item]));
     const previousById = new Map((Array.isArray(previous?.followers) ? previous.followers : []).map(item => [String(item.id), item]));
 
