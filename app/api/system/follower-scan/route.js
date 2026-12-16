@@ -7,9 +7,12 @@ import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const SOCQ_BASE = 'https://api.socq.ai';
+const MAX_RESULTS = 2000;
+const RESULT_PAGE_SIZE = 500;
+const TASK_TTL_SECONDS = 60 * 60;
 const SNAPSHOT_TTL_SECONDS = 365 * 24 * 60 * 60;
-const MAX_PAGES = 50;
-const MAX_FOLLOWERS = 5000;
+const COST_PER_RESULT_USD = 0.0025;
 
 function accountToken(cookieStore) {
   try {
@@ -22,89 +25,106 @@ function accountToken(cookieStore) {
   }
 }
 
-function extractRows(payload) {
-  const data = payload?.data ?? payload;
-  const rows = data?.followers ?? data?.list ?? data?.items ?? data?.users;
-  return Array.isArray(rows) ? rows : null;
-}
-
-function normalizeFollower(row) {
-  if (!row || typeof row !== 'object') return null;
-  const username = String(row.username ?? row.unique_id ?? row.uniqueId ?? row.handle ?? '').trim().replace(/^@/, '');
-  const stableId = String(row.user_id ?? row.id ?? row.open_id ?? row.sec_uid ?? row.secUid ?? username).trim();
-  if (!username || !stableId) return null;
-  return { id: stableId, username, display_name: String(row.display_name ?? row.nickname ?? row.name ?? '').trim() || null };
-}
-
-function parseProviderUrl(value) {
-  try {
-    const url = new URL(value);
-    if (url.protocol !== 'https:') return null;
-    return url;
-  } catch {
-    return null;
-  }
-}
-
-async function readSnapshot(key) {
+async function redisJson(key) {
   const redis = getRedis();
   if (!redis) throw new Error('SNAPSHOT_STORAGE_UNAVAILABLE');
   const value = await redis.get(key);
   return value ? (typeof value === 'string' ? JSON.parse(value) : value) : null;
 }
 
-async function writeSnapshot(key, snapshot) {
+async function saveRedisJson(key, value, ttl) {
   const redis = getRedis();
-  if (!redis) return false;
-  await redis.set(key, JSON.stringify(snapshot), { ex: SNAPSHOT_TTL_SECONDS });
-  return true;
+  if (!redis) throw new Error('SNAPSHOT_STORAGE_UNAVAILABLE');
+  await redis.set(key, JSON.stringify(value), { ex: ttl });
 }
 
-async function fetchFollowerSnapshot(username, endpoint, apiToken) {
-  const followers = new Map();
-  let cursor = '';
-  let previousCursor = null;
-
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const url = new URL(endpoint);
-    url.searchParams.set('username', username);
-    url.searchParams.set('limit', '100');
-    if (cursor) url.searchParams.set('cursor', cursor);
-
-    const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${apiToken}`, Accept: 'application/json' },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(20000),
-    });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok || !payload || (payload.code !== undefined && payload.code !== 0)) {
-      const detail = payload?.message ?? payload?.error ?? `HTTP ${response.status}`;
-      throw new Error(`FOLLOWER_PROVIDER_ERROR: ${String(detail).slice(0, 300)}`);
-    }
-
-    const rows = extractRows(payload);
-    if (!rows) throw new Error('FOLLOWER_PROVIDER_FORMAT: expected data.followers, data.list, data.items, or data.users.');
-    for (const raw of rows) {
-      const follower = normalizeFollower(raw);
-      if (follower) followers.set(follower.id, follower);
-      if (followers.size > MAX_FOLLOWERS) throw new Error(`FOLLOWER_LIMIT: more than ${MAX_FOLLOWERS} followers; refusing to save an incomplete snapshot.`);
-    }
-
-    const data = payload.data ?? payload;
-    const hasMore = Boolean(data.has_more ?? data.hasMore ?? data.pagination?.has_more);
-    const next = data.next_cursor ?? data.nextCursor ?? data.cursor ?? data.pagination?.next_cursor ?? '';
-    if (!hasMore) return [...followers.values()];
-    if (!next || String(next) === previousCursor || String(next) === cursor) {
-      throw new Error('FOLLOWER_PROVIDER_PAGINATION: provider reported more pages but did not return a new cursor.');
-    }
-    previousCursor = cursor;
-    cursor = String(next);
+async function socqRequest(path, { method = 'GET', body } = {}) {
+  const response = await fetch(`${SOCQ_BASE}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${process.env.SOCQ_API_KEY}`,
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload || (payload.code !== undefined && ![0, 200].includes(payload.code))) {
+    const message = payload?.error?.message ?? payload?.message ?? `HTTP ${response.status}`;
+    const error = new Error(String(message).slice(0, 300));
+    error.status = response.status;
+    throw error;
   }
-
-  throw new Error(`FOLLOWER_LIMIT: more than ${MAX_PAGES} pages; refusing to save an incomplete snapshot.`);
+  return payload.data ?? payload;
 }
 
-export async function POST() {
+async function getConnectedAccount(token) {
+  const businessId = String(token.business_id ?? token.open_id);
+  const fields = encodeURIComponent(JSON.stringify(['username', 'followers_count']));
+  const response = await fetch(
+    `https://business-api.tiktok.com/open_api/v1.3/business/get/?business_id=${encodeURIComponent(businessId)}&fields=${fields}`,
+    {
+      headers: { 'Access-Token': token.access_token },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+    }
+  );
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload || (payload.code !== undefined && payload.code !== 0)) {
+    throw new Error(payload?.message ?? 'TikTok could not load the connected account profile.');
+  }
+  const data = payload.data ?? {};
+  const username = String(data.username ?? '').replace(/^@/, '').trim();
+  const followerCount = Number(data.followers_count);
+  if (!username || !Number.isFinite(followerCount) || followerCount < 0) {
+    throw new Error('TikTok did not return a valid username and follower count.');
+  }
+  return { username, followerCount };
+}
+
+function usernameFromUrl(value) {
+  try {
+    const url = new URL(value);
+    const match = url.pathname.match(/@([^/]+)/);
+    return match?.[1] ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function normalizeSocqFollower(item) {
+  const actor = item?.related_actor ?? item?.actor ?? {};
+  const username = String(actor.username ?? usernameFromUrl(actor.url ?? item?.url) ?? '').trim().replace(/^@/, '');
+  const id = String(actor.id ?? actor.username ?? username ?? actor.url ?? item?.url ?? '').trim();
+  if (!id) return null;
+  return {
+    id,
+    username: username || null,
+    display_name: actor.name ?? null,
+    profile_url: actor.url ?? item?.url ?? null,
+  };
+}
+
+async function readAllTaskResults(taskId, initialTask) {
+  const items = [...(initialTask.results?.items ?? [])];
+  let cursor = initialTask.results?.has_more === true ? initialTask.results?.next_cursor : null;
+  let pages = 0;
+  while (cursor) {
+    if (++pages > 10) throw new Error('Follower provider returned too many result pages; no snapshot was saved.');
+    const query = new URLSearchParams({ limit: String(RESULT_PAGE_SIZE), cursor: String(cursor) });
+    const page = await socqRequest(`/v1/tasks/${encodeURIComponent(taskId)}?${query}`);
+    items.push(...(page.results?.items ?? []));
+    cursor = page.results?.has_more === true ? page.results?.next_cursor : null;
+    if (page.results?.has_more === true && !cursor) {
+      throw new Error('Follower provider reported more results without a pagination cursor.');
+    }
+  }
+  return items;
+}
+
+export async function POST(req) {
   if (!(await hasTjbAccess())) return needAccountResponse();
 
   const token = accountToken(await cookies());
@@ -112,83 +132,131 @@ export async function POST() {
     return NextResponse.json({ error: 'TikTok account is not connected or its session expired.' }, { status: 401 });
   }
 
-  const endpoint = parseProviderUrl(process.env.TIKTOK_FOLLOWERS_API_URL ?? '');
-  const apiToken = process.env.TIKTOK_FOLLOWERS_API_TOKEN;
-  if (!endpoint || !apiToken) {
+  if (!process.env.SOCQ_API_KEY) {
     return NextResponse.json({
-      error: 'Individual follower scanning is not configured yet. TikTok Business API provides aggregate follower metrics, but not the individual follower list. Configure an approved follower-list provider before scanning.',
-      code: 'FOLLOWER_LIST_PROVIDER_NOT_CONFIGURED',
+      error: 'Individual follower scanning needs a SocQ API key. TikTok Business API provides aggregate follower metrics, not individual follower identities.',
+      code: 'FOLLOWER_PROVIDER_NOT_CONFIGURED',
     }, { status: 503 });
   }
 
+  const accountKey = createHash('sha256')
+    .update(String(token.open_id ?? token.business_id))
+    .digest('hex')
+    .slice(0, 32);
+  const snapshotKey = `tiktok:followers:identity-snapshot:${accountKey}`;
+  const pendingKey = `tiktok:followers:identity-pending:${accountKey}`;
+
   try {
-    const businessId = String(token.business_id ?? token.open_id);
-    const accountFields = encodeURIComponent(JSON.stringify(['username']));
-    const accountResponse = await fetch(
-      `https://business-api.tiktok.com/open_api/v1.3/business/get/?business_id=${encodeURIComponent(businessId)}&fields=${accountFields}`,
-      { headers: { 'Access-Token': token.access_token }, cache: 'no-store', signal: AbortSignal.timeout(15000) }
-    );
-    const accountPayload = await accountResponse.json().catch(() => null);
-    if (!accountResponse.ok || !accountPayload || (accountPayload.code !== undefined && accountPayload.code !== 0)) {
-      return NextResponse.json({ error: accountPayload?.message ?? 'TikTok could not identify the connected account.' }, { status: 502 });
-    }
-    const accountUsername = String(accountPayload.data?.username ?? '').replace(/^@/, '').trim();
-    if (!accountUsername) {
-      return NextResponse.json({ error: 'TikTok did not return a username for the connected account.' }, { status: 422 });
+    const account = await getConnectedAccount(token);
+    if (account.followerCount > MAX_RESULTS) {
+      return NextResponse.json({
+        error: `This provider currently caps one follower-list collection at ${MAX_RESULTS.toLocaleString()} profiles. This account has ${account.followerCount.toLocaleString()} followers, so Hallie will not collect an incomplete list or misidentify people as unfollowers.`,
+        code: 'FOLLOWER_PROVIDER_LIMIT',
+        follower_count: account.followerCount,
+        provider_limit: MAX_RESULTS,
+      }, { status: 422 });
     }
 
-    const followers = await fetchFollowerSnapshot(accountUsername, endpoint, apiToken);
-    const accountKey = createHash('sha256')
-      .update(String(token.open_id ?? token.business_id))
-      .digest('hex')
-      .slice(0, 32);
-    const key = `tiktok:followers:identity-snapshot:${accountKey}`;
-    let previous;
-    try {
-      previous = await readSnapshot(key);
-    } catch {
-      return NextResponse.json({ error: 'Persistent snapshot storage is unavailable. No scan was recorded; connect the configured Redis database and retry.' }, { status: 503 });
+    const body = await req.json().catch(() => ({}));
+    let taskId = await redisJson(pendingKey).catch(() => null);
+    if (!taskId) {
+      if (body.authorize_paid_scan !== true) {
+        return NextResponse.json({
+          requires_confirmation: true,
+          username: account.username,
+          follower_count: account.followerCount,
+          estimated_max_cost_usd: Number((account.followerCount * COST_PER_RESULT_USD).toFixed(2)),
+          cost_per_follower_result_usd: COST_PER_RESULT_USD,
+          provider: 'SocQ',
+          message: 'This scan uses a paid public-data provider. Confirm before starting; the estimate is a maximum based on the connected account follower count, and the final charge is based on returned records.',
+        });
+      }
+
+      const submitted = await socqRequest('/v1/tiktok/followers-list', {
+        method: 'POST',
+        body: {
+          usernames: [account.username],
+          results_limit: Math.max(20, account.followerCount),
+        },
+      });
+      taskId = String(submitted.task_id ?? '');
+      if (!taskId) throw new Error('Follower provider did not return a task ID.');
+      await saveRedisJson(pendingKey, taskId, TASK_TTL_SECONDS);
     }
+
+    const task = await socqRequest(`/v1/tasks/${encodeURIComponent(taskId)}?limit=${RESULT_PAGE_SIZE}`);
+    if (task.status === 'failed') {
+      const redis = getRedis();
+      if (redis) await redis.del(pendingKey);
+      throw new Error(task.error_message ?? 'Follower provider task failed.');
+    }
+    if (task.status !== 'succeeded') {
+      return NextResponse.json({
+        pending: true,
+        username: account.username,
+        message: 'The follower scan is still processing. Ask Hallie to check the scan again; it will resume the existing task instead of submitting another paid request.',
+      }, { status: 202 });
+    }
+
+    const rawItems = await readAllTaskResults(taskId, task);
+    const followers = [...new Map(rawItems
+      .filter(item => !item.relationship || item.relationship === 'follower')
+      .map(normalizeSocqFollower)
+      .filter(Boolean)
+      .map(item => [item.id, item])).values()]
+      .sort((a, b) => String(a.username ?? a.id).localeCompare(String(b.username ?? b.id)));
+
+    if (followers.length < account.followerCount) {
+      const redis = getRedis();
+      if (redis) await redis.del(pendingKey);
+      return NextResponse.json({
+        error: `The provider returned ${followers.length.toLocaleString()} profiles, while TikTok reports ${account.followerCount.toLocaleString()} followers. The list is incomplete, so Hallie discarded it and did not update the previous snapshot.`,
+        code: 'INCOMPLETE_FOLLOWER_LIST',
+        returned: followers.length,
+        follower_count: account.followerCount,
+      }, { status: 422 });
+    }
+
+    const previous = await redisJson(snapshotKey);
     const currentById = new Map(followers.map(item => [item.id, item]));
     const previousById = new Map((Array.isArray(previous?.followers) ? previous.followers : []).map(item => [String(item.id), item]));
-
     const firstScan = !previous;
+
     const newFollowers = firstScan ? [] : [...currentById.entries()]
       .filter(([id]) => !previousById.has(id))
-      .map(([, item]) => item)
-      .sort((a, b) => a.username.localeCompare(b.username));
+      .map(([, item]) => item);
     const unfollowed = firstScan ? [] : [...previousById.entries()]
       .filter(([id]) => !currentById.has(id))
-      .map(([, item]) => item)
-      .sort((a, b) => a.username.localeCompare(b.username));
+      .map(([, item]) => item);
 
     const scannedAt = new Date().toISOString();
-    const persistent = await writeSnapshot(key, {
+    await saveRedisJson(snapshotKey, {
       scanned_at: scannedAt,
-      username: accountUsername,
+      username: account.username,
       followers,
-    });
-    if (!persistent) {
-      return NextResponse.json({ error: 'Persistent snapshot storage is unavailable. No scan was recorded; connect the configured Redis database and retry.' }, { status: 503 });
-    }
+    }, SNAPSHOT_TTL_SECONDS);
+    const redis = getRedis();
+    if (redis) await redis.del(pendingKey);
 
+    const chargedCredits = Number(task.credits_amount ?? 0);
     return NextResponse.json({
-      username: accountUsername,
+      username: account.username,
       first_scan: firstScan,
       scanned_at: scannedAt,
       follower_count: followers.length,
       new_followers: newFollowers,
       unfollowed,
       changes_available: !firstScan,
-      snapshot_persistent: persistent,
-      source: 'configured follower-list provider',
+      estimated_cost_usd: Number((followers.length * COST_PER_RESULT_USD).toFixed(2)),
+      charged_credits: chargedCredits,
+      source: 'SocQ public TikTok follower-list API',
       note: firstScan
         ? 'This is the baseline snapshot. Run another scan later to identify accounts that followed or unfollowed since this scan.'
         : 'Changes are calculated against the previous completed scan.',
     });
   } catch (error) {
-    const message = String(error.message ?? 'Follower scan failed');
-    const status = message.startsWith('FOLLOWER_PROVIDER_ERROR:') ? 502 : 422;
-    return NextResponse.json({ error: message.replace(/^FOLLOWER_[A-Z_]+:\s*/, '') }, { status });
+    console.error('[system/follower-scan] scan failed:', error.message);
+    const status = error.status === 401 || error.status === 402 ? error.status : 502;
+    return NextResponse.json({ error: error.message ?? 'Follower scan failed.' }, { status });
   }
 }
