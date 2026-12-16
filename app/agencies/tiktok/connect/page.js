@@ -8,10 +8,10 @@ export default function ContactAgency() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const contacts = [
-    { name: 'Email Our TikTok Agency', href: 'mailto:support@tjbmanagementinc.com', icon: '✉️' },
-    { name: "Check Out Our TikTok Agency's TikTok Account", href: 'https://www.tiktok.com/@tjbmanagementinc?_r=1&_t=ZP-96UttEUm6TW', icon: '🎵' },
-    { name: "Check Out Our TikTok Agency's Instagram Account", href: 'https://www.instagram.com/tjbmanagementinc?igsh=MTNydjQ5cnF5cHBlOA==', icon: '📷' },
-    { name: 'Join Our TikTok Agency Discord', href: 'https://discord.gg/xznQZY7CeW', icon: '💬' },
+    { name: 'Email TJB Management Inc.', href: 'mailto:support@tjbmanagementinc.com', icon: '✉️' },
+    { name: "Follow TJB Management Inc. on TikTok", href: 'https://www.tiktok.com/@tjbmanagementinc?_r=1&_t=ZP-96UttEUm6TW', icon: '🎵' },
+    { name: "Follow TJB Management Inc. on Instagram", href: 'https://www.instagram.com/tjbmanagementinc?igsh=MTNydjQ5cnF5cHBlOA==', icon: '📷' },
+    { name: 'Join TJB Management Inc. on Discord', href: 'https://discord.gg/xznQZY7CeW', icon: '💬' },
   ];
 
   const internalLinks = ['Email Our TikTok Agency'];
@@ -54,7 +54,7 @@ export default function ContactAgency() {
 
       <main>
         <a href="/agencies/tiktok" className="back-link">← Back to TikTok Agency</a>
-        <h1>Connect with TJB Management's TikTok Agency</h1>
+        <h1>Connect with TJB Management Inc.</h1>
 
         <div className="contact-grid">
           {contacts.map((contact) => (
