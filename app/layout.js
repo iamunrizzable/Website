@@ -46,6 +46,7 @@ function isPublicPath(pathname) {
     '/agencies',
     '/system/status',
     '/legal',
+    '/T-Fam', // Public T-FAM community pages; private account/admin routes remain separately gated.
   ];
   // /hallie/account and any future authenticated hallie routes stay gated
   if (pathname.startsWith('/hallie/account') || pathname.startsWith('/hallie/writer')) return false;
