@@ -10,7 +10,6 @@ export const dynamic = 'force-dynamic';
 const SNAPSHOT_TTL_SECONDS = 365 * 24 * 60 * 60;
 const MAX_PAGES = 50;
 const MAX_FOLLOWERS = 5000;
-const memorySnapshots = new Map();
 
 function accountToken(cookieStore) {
   try {
@@ -48,30 +47,17 @@ function parseProviderUrl(value) {
 }
 
 async function readSnapshot(key) {
-  try {
-    const redis = getRedis();
-    if (redis) {
-      const value = await redis.get(key);
-      if (value) return typeof value === 'string' ? JSON.parse(value) : value;
-    }
-  } catch (error) {
-    console.error('[system/follower-scan] snapshot read failed:', error.message);
-  }
-  return memorySnapshots.get(key) ?? null;
+  const redis = getRedis();
+  if (!redis) throw new Error('SNAPSHOT_STORAGE_UNAVAILABLE');
+  const value = await redis.get(key);
+  return value ? (typeof value === 'string' ? JSON.parse(value) : value) : null;
 }
 
 async function writeSnapshot(key, snapshot) {
-  try {
-    const redis = getRedis();
-    if (redis) {
-      await redis.set(key, JSON.stringify(snapshot), { ex: SNAPSHOT_TTL_SECONDS });
-      return true;
-    }
-  } catch (error) {
-    console.error('[system/follower-scan] snapshot write failed:', error.message);
-  }
-  memorySnapshots.set(key, snapshot);
-  return false;
+  const redis = getRedis();
+  if (!redis) return false;
+  await redis.set(key, JSON.stringify(snapshot), { ex: SNAPSHOT_TTL_SECONDS });
+  return true;
 }
 
 async function fetchFollowerSnapshot(username, endpoint, apiToken) {
@@ -157,7 +143,7 @@ export async function POST() {
       .digest('hex')
       .slice(0, 32);
     const key = `tiktok:followers:identity-snapshot:${accountKey}`;
-    const previous = await readSnapshot(key);
+    let previous;\n    try { previous = await readSnapshot(key); } catch {\n      return NextResponse.json({ error: 'Persistent snapshot storage is unavailable. No scan was recorded; connect the configured Redis database and retry.' }, { status: 503 });\n    }
     const currentById = new Map(followers.map(item => [item.id, item]));
     const previousById = new Map((Array.isArray(previous?.followers) ? previous.followers : []).map(item => [String(item.id), item]));
 
