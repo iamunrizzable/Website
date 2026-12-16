@@ -6,9 +6,10 @@ import { useState, useEffect } from 'react';
 
 export default function Contact() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [phoneDialogOpen, setPhoneDialogOpen] = useState(false);
 
   const contacts = [
-    { name: 'Phone', href: 'tel:+14086696123', icon: '📱' },
+    { name: 'Call / Text Tyler', href: '#phone-options', icon: '📱', action: 'phone' },
     { name: 'Email', href: 'mailto:tyler@tjbmanagementinc.com', icon: '✉️' },
     { name: 'Follow Tyler’s Main TikTok Account', href: 'https://www.tiktok.com/@iamunrizzable?_r=1&_t=ZP-96V2zRaz8BS', icon: '🎵' },
     { name: 'Follow Tyler’s Random Thoughts TikTok Account', href: 'https://www.tiktok.com/@imteejaybee?_r=1&_t=ZP-9CH2j3aQkjm', icon: '💭' },
@@ -28,7 +29,7 @@ export default function Contact() {
     { name: 'Social Battery Recharge Playlist', href: 'https://music.apple.com/us/playlist/social-battery-recharge/pl.u-MDAWv8qTAK57EBN', icon: '🎵' },
   ];
 
-  const internalLinks = ['Email', 'Phone', 'Buy TikTok Coins (Cheaper)'];
+  const internalLinks = ['Email', 'Buy TikTok Coins (Cheaper)'];
 
   useEffect(() => {
 
@@ -73,21 +74,54 @@ export default function Contact() {
 
         <div className="contact-grid">
           {contacts.map((contact) => (
-            <a
-              key={contact.name}
-              href={contact.href}
-              target={!internalLinks.includes(contact.name) ? '_blank' : undefined}
-              rel={!internalLinks.includes(contact.name) ? 'noopener noreferrer' : undefined}
-              className={`contact-card ${contact.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
-            >
-              {contact.iconSrc
-                ? <img src={contact.iconSrc} alt={contact.name} className="contact-icon-img" />
-                : <span className="contact-icon">{contact.icon}</span>
-              }
-              <span className="contact-name">{contact.name}</span>
-            </a>
+            contact.action === 'phone' ? (
+              <button
+                key={contact.name}
+                type="button"
+                className={`contact-card ${contact.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+                onClick={() => setPhoneDialogOpen(true)}
+                aria-haspopup="dialog"
+              >
+                <span className="contact-icon">{contact.icon}</span>
+                <span className="contact-name">{contact.name}</span>
+              </button>
+            ) : (
+              <a
+                key={contact.name}
+                href={contact.href}
+                target={!internalLinks.includes(contact.name) ? '_blank' : undefined}
+                rel={!internalLinks.includes(contact.name) ? 'noopener noreferrer' : undefined}
+                className={`contact-card ${contact.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+              >
+                {contact.iconSrc
+                  ? <img src={contact.iconSrc} alt={contact.name} className="contact-icon-img" />
+                  : <span className="contact-icon">{contact.icon}</span>
+                }
+                <span className="contact-name">{contact.name}</span>
+              </a>
+            )
           ))}
         </div>
+
+        {phoneDialogOpen && (
+          <div className="phone-dialog-backdrop" onClick={() => setPhoneDialogOpen(false)}>
+            <section
+              className="phone-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="phone-dialog-title"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button className="phone-dialog-close" type="button" onClick={() => setPhoneDialogOpen(false)} aria-label="Close">×</button>
+              <h2 id="phone-dialog-title">Call or Text Tyler</h2>
+              <p className="phone-dialog-number">+1 (408)-669-6123</p>
+              <div className="phone-dialog-actions">
+                <a href="tel:+14086696123" className="phone-dialog-action">Call Tyler</a>
+                <a href="sms:+14086696123" className="phone-dialog-action">Text Tyler</a>
+              </div>
+            </section>
+          </div>
+        )}
 
         <div className="footer">
           <p>© 2026 TJB Management Inc. All rights reserved.</p>
