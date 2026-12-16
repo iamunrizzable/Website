@@ -54,6 +54,9 @@ body::before {
         }
         /* Grocery-list paper: the grid is the sheet, each card is one row */
         .contact-grid {
+          opacity: 0;
+          transform: translateY(20px);
+          transition: all 0.6s ease;
           display: block;
           max-width: 520px;
           margin: 0 auto 40px;
@@ -63,13 +66,12 @@ body::before {
           box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.3);
           font-family: "Bradley Hand", "Segoe Print", "Marker Felt", "Comic Sans MS", cursive;
         }
+        .contact-grid.visible {
+          opacity: 1;
+          transform: translateY(0);
+        }
         .contact-card {
           position: relative;
-          /* Extend the moving/touch highlight across the full paper width,
-             including the asymmetric left/right inner padding. */
-          box-sizing: border-box;
-          width: calc(100% + 72px);
-          margin-left: -56px;
           display: flex;
           flex-direction: row;
           align-items: center;
@@ -84,14 +86,7 @@ body::before {
           text-decoration: none;
           text-align: left;
           cursor: pointer;
-          opacity: 0;
-          transform: translateY(20px);
-          transition: opacity 0.5s ease, transform 0.5s ease, background-color 0.2s ease;
-        }
-        .contact-card.visible {
-          opacity: 1;
-          transform: translateY(0);
-          animation: none;
+          transition: background-color 0.2s ease;
         }
         .contact-card::before {
           content: '';
