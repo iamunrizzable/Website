@@ -11,6 +11,8 @@ export default function Contact() {
     { name: 'Phone', href: 'tel:+14086696123', icon: '📱' },
     { name: 'Email', href: 'mailto:tyler@tjbmanagementinc.com', icon: '✉️' },
     { name: 'Tyler’s Main TikTok', href: 'https://www.tiktok.com/@iamunrizzable?_r=1&_t=ZP-96V2zRaz8BS', icon: '🎵' },
+    { name: 'Follow Tyler’s Random Thoughts TikTok Account', href: 'https://www.tiktok.com/@imteejaybee?_r=1&_t=ZP-9CH2j3aQkjm', icon: '💭' },
+    { name: 'Follow the T-Fam Clips Account', href: 'https://www.tiktok.com/@t_fam_clips?_r=1&_t=ZP-9CH2txwplKI', icon: '🎬' },
     { name: 'Join the T-Fam group chat on TikTok', href: 'https://tiktok.me/group/ZP8fYhHqc/', icon: '💬' },
     { name: 'Discord', href: 'https://discord.com/users/1258165634294878208', icon: '💬' },
     { name: 'Instagram', href: 'https://instagram.com/iamunrizzable', icon: '📷' },
