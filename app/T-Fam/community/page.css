@@ -1,0 +1,107 @@
+html { background-color: #0f172a; }
+body { background: transparent; margin: 0; padding: 0; }
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100lvh;
+  background-image: linear-gradient(to bottom, #0f172a 0%, #0f172a 8%, rgba(15, 23, 42, 0.55) 20%, rgba(15, 23, 42, 0.55) 80%, #0f172a 92%, #0f172a 100%), url("/T-Fam-community-bg.jpeg");
+  background-position: center center, center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  z-index: -3;
+  pointer-events: none;
+}
+@keyframes glowPulse {
+  0%, 100% { text-shadow: 0 0 20px rgba(168, 85, 247, 0.6), 0 0 40px rgba(168, 85, 247, 0.3); }
+  50% { text-shadow: 0 0 40px rgba(168, 85, 247, 1), 0 0 60px rgba(236, 72, 153, 0.8), 0 0 80px rgba(59, 130, 246, 0.5); }
+}
+main {
+  max-width: 900px;
+  min-height: 100vh;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 40px 20px;
+  position: relative;
+  z-index: 10;
+}
+h1 {
+  color: #d4a5ff;
+  margin: 0 0 30px;
+  font-size: 32px;
+  animation: glowPulse 3s ease-in-out infinite;
+}
+.back-link {
+  display: inline-block;
+  margin-bottom: 30px;
+  color: #a855f7;
+  text-decoration: none;
+  font-weight: 500;
+}
+.back-link:hover { text-decoration: underline; }
+.contact-grid {
+  display: block;
+  max-width: 520px;
+  margin: 0 auto 40px;
+  padding: 12px 16px 12px 56px;
+  border-radius: 4px;
+  background-color: transparent;
+  font-family: "Bradley Hand", "Segoe Print", "Marker Felt", "Comic Sans MS", cursive;
+}
+.contact-card {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+.contact-card::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #a855f7;
+  border-radius: 3px;
+  background: transparent;
+}
+.contact-card:hover { transform: none; border: none; box-shadow: none; filter: none; background-color: rgba(250, 204, 21, 0.28); }
+.contact-card:hover .contact-name { text-decoration: underline; }
+.contact-icon { flex: 0 0 auto; font-size: 18px; line-height: 1; }
+.contact-name {
+  font-size: 18px;
+  line-height: 36px;
+  font-weight: 700;
+  color: #d4a5ff;
+  background: none;
+  -webkit-text-fill-color: #d4a5ff;
+}
+.contact-card:nth-child(5n+1) .contact-name { color: #d4a5ff; -webkit-text-fill-color: #d4a5ff; }
+.contact-card:nth-child(5n+2) .contact-name { color: #ec4899; -webkit-text-fill-color: #ec4899; }
+.contact-card:nth-child(5n+3) .contact-name { color: #06b6d4; -webkit-text-fill-color: #06b6d4; }
+.contact-card:nth-child(5n+4) .contact-name { color: #3b82f6; -webkit-text-fill-color: #3b82f6; }
+.contact-card:nth-child(5n+5) .contact-name { color: #a855f7; -webkit-text-fill-color: #a855f7; }
+.footer {
+  text-align: center;
+  border-top: 1px solid rgba(255,255,255,0.1);
+  padding-top: 30px;
+  font-size: 14px;
+  color: #ec4899;
+}
+.footer p { margin: 0 0 1.5em; line-height: 1.6; background: linear-gradient(90deg, #d946ef, #a855f7, #3b82f6, #06b6d4); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+@media (max-width: 640px) {
+  main { padding: 32px 16px; }
+  h1 { font-size: 28px; }
+  .contact-grid { padding-left: 24px; padding-right: 8px; }
+  .contact-name { font-size: 17px; overflow-wrap: anywhere; }
+}

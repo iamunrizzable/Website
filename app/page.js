@@ -68,6 +68,7 @@ export default function Home() {
         <div className="nav-buttons section">
           <a href="/tyler" className="nav-button"><span>Tyler</span></a>
           <a href="/hallie" className="nav-button"><span>Hallie</span></a>
+          <a href="/T-Fam/community/" className="nav-button"><span>Join the T-FAM Community</span></a>
           <a href="/news" className="nav-button"><span>Newsletters</span></a>
           <a href="/agencies" className="nav-button"><span>Creator Networks</span></a>
           <a href="/system/status" className="nav-button"><span>System Status</span></a>
