@@ -29,7 +29,7 @@ function utcDate(date) {
 
 function normalizeMetric(row) {
   if (!row || typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) return null;
-  const numberOrNull = (value) => Number.isFinite(Number(value)) ? Number(value) : null;
+  const numberOrNull = (value) => value == null || value === '' ? null : (Number.isFinite(Number(value)) ? Number(value) : null);
   return {
     date: row.date,
     followers_count: numberOrNull(row.followers_count),
@@ -40,19 +40,30 @@ function normalizeMetric(row) {
 }
 
 async function readHistory(key) {
-  const redis = getRedis();
-  if (redis) {
-    const raw = await redis.get(key);
-    if (raw) return typeof raw === 'string' ? JSON.parse(raw) : raw;
+  try {
+    const redis = getRedis();
+    if (redis) {
+      const raw = await redis.get(key);
+      if (raw) return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+  } catch (error) {
+    console.error('[system/followers] Redis history read failed:', error.message);
   }
   return memoryHistory.get(key) ?? [];
 }
 
 async function writeHistory(key, history) {
-  const redis = getRedis();
   const value = JSON.stringify(history);
-  if (redis) await redis.set(key, value, { ex: HISTORY_TTL_SECONDS });
-  else memoryHistory.set(key, history);
+  try {
+    const redis = getRedis();
+    if (redis) {
+      await redis.set(key, value, { ex: HISTORY_TTL_SECONDS });
+      return;
+    }
+  } catch (error) {
+    console.error('[system/followers] Redis history write failed:', error.message);
+  }
+  memoryHistory.set(key, history);
 }
 
 export async function GET() {
@@ -127,7 +138,7 @@ export async function GET() {
 
     return NextResponse.json({
       username: account.username ?? null,
-      followers_count: Number.isFinite(Number(account.followers_count)) ? Number(account.followers_count) : null,
+      followers_count: account.followers_count == null || account.followers_count === '' ? null : (Number.isFinite(Number(account.followers_count)) ? Number(account.followers_count) : null),
       metrics: history,
       refreshed_at: new Date().toISOString(),
       data_source: 'TikTok Business API',
