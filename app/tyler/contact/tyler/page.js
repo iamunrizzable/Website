@@ -8,7 +8,6 @@ export default function Contact() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const contacts = [
-    { name: 'TJB MGMT TIKTOK AGENCY', href: '/agencies/tiktok', icon: '⚡' },
     { name: 'Phone', href: 'tel:+14086696123', icon: '📱' },
     { name: 'Email', href: 'mailto:tyler@tjbmanagementinc.com', icon: '✉️' },
     { name: 'TikTok', href: 'https://www.tiktok.com/@iamunrizzable?_r=1&_t=ZP-96V2zRaz8BS', icon: '🎵' },
@@ -26,7 +25,7 @@ export default function Contact() {
     { name: 'Social Battery Recharge Playlist', href: 'https://music.apple.com/us/playlist/social-battery-recharge/pl.u-MDAWv8qTAK57EBN', icon: '🎵' },
   ];
 
-  const internalLinks = ['Email', 'Phone', 'Buy TikTok Coins (Cheaper)', 'TJB MGMT TIKTOK AGENCY'];
+  const internalLinks = ['Email', 'Phone', 'Buy TikTok Coins (Cheaper)'];
 
   useEffect(() => {
 
