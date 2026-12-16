@@ -48,7 +48,6 @@ export default function FollowerTrackingPanel() {
   useEffect(() => { refresh(); }, [refresh]);
 
   const metrics = data?.metrics ?? [];
-  const latest = metrics[metrics.length - 1];
   const totals = metrics.reduce((sum, row) => ({
     gained: sum.gained + (row.daily_new_followers ?? 0),
     lost: sum.lost + (row.daily_lost_followers ?? 0),
