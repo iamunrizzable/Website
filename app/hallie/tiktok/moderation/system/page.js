@@ -112,7 +112,6 @@ export default function SystemPage() {
             <>
               <ConnectPrompt />
               <LoginGate><AccountPanel /></LoginGate>
-              <LoginGate><FollowerTrackingPanel /></LoginGate>
               <LoginGate><VideosPanel /></LoginGate>
               <CommentFiltersPanel />
               <AutomatedRulesPanel />
@@ -125,6 +124,7 @@ export default function SystemPage() {
           ) : (
             <>
               <AccountPanel />
+              <FollowerTrackingPanel />
               <VideosPanel />
               <CommentFiltersPanel />
               <AutomatedRulesPanel />
