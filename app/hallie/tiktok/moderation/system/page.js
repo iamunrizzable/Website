@@ -2,6 +2,7 @@
 
 import { themedConfirm } from '@/lib/themedDialog';
 import './page.css';
+import FollowerTrackingPanel from './FollowerTrackingPanel';
 
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 
@@ -111,6 +112,7 @@ export default function SystemPage() {
             <>
               <ConnectPrompt />
               <LoginGate><AccountPanel /></LoginGate>
+              <LoginGate><FollowerTrackingPanel /></LoginGate>
               <LoginGate><VideosPanel /></LoginGate>
               <CommentFiltersPanel />
               <AutomatedRulesPanel />
