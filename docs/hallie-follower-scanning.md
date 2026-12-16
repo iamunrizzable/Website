@@ -1,49 +1,38 @@
 # Hallie manual TikTok follower scans
 
-Hallie exposes the `scan_followers` read tool to connected visitors. It runs only when a visitor asks who followed or unfollowed them, or asks for changes since the last scan. There is no scheduled or background polling.
+Hallie exposes the `scan_followers` tool to a visitor who has connected their own TikTok account. It runs only when the visitor asks who followed or unfollowed them, or asks what changed since the previous scan. There is no scheduled or background polling.
 
-## Data source requirement
+## Data source
 
-TikTok's documented Business API `/business/get/` exposes aggregate follower metrics; it does not return individual follower identities. Hallie therefore requires an approved follower-list provider. Do not point this integration at undocumented/private TikTok endpoints or forward a visitor's TikTok OAuth token to a third party.
+TikTok's documented Business API `/business/get/` exposes aggregate follower metrics, not individual follower identities. Hallie uses the third-party SocQ TikTok Followers List API for publicly visible follower profiles:
 
-Configure these server-side Vercel environment variables:
+- Endpoint: `POST https://api.socq.ai/v1/tiktok/followers-list`
+- Request body: `{ "usernames": ["connected_username"], "results_limit": 20..2000 }`
+- Authentication: server-only `SOCQ_API_KEY` bearer token.
+- Task flow: submit, poll `GET /v1/tasks/{task_id}`, then read every result page using `limit` and `cursor`.
+- Result identity: `related_actor.id`, with username/profile URL retained for display.
 
-- `TIKTOK_FOLLOWERS_API_URL`: HTTPS URL for the provider's follower-list endpoint.
-- `TIKTOK_FOLLOWERS_API_TOKEN`: provider API token. Keep it encrypted and server-only.
+Provider documentation: https://docs.socq.ai/api-manual/tiktok/followers-list
 
-The endpoint is called with a bearer token and query parameters:
+## Cost and consent
 
-- `username`: username of the connected TikTok account, without `@`.
-- `limit`: requested page size (100).
-- `cursor`: pagination cursor, omitted on the first request.
+SocQ lists the follower-list endpoint at 0.5 credits ($0.0025) per returned profile. Hallie first checks the connected account's follower count and shows an estimated maximum charge. It must obtain the visitor's explicit approval before submitting a paid task. The final charge is based on records returned.
 
-Expected JSON response:
+SocQ's documented per-task result limit is 2,000. Hallie refuses to submit a scan for accounts above that limit rather than save an incomplete snapshot and falsely label people as unfollowers.
 
-```json
-{
-  "data": {
-    "followers": [
-      {
-        "user_id": "stable-provider-user-id",
-        "username": "follower_handle",
-        "display_name": "Follower display name"
-      }
-    ],
-    "has_more": false,
-    "next_cursor": ""
-  }
-}
-```
+## Configuration
 
-The adapter also accepts `data.list`, `data.items`, or `data.users` in place of `data.followers`, and common ID/username aliases. The provider must return a stable identity per follower; username is only a fallback identity.
+Set `SOCQ_API_KEY` as an encrypted, server-only Vercel environment variable for Preview and Production. Do not expose it to the browser, iOS app, logs, or Git.
 
 ## Snapshot behavior
 
 - The first completed scan stores a baseline and reports no historical changes.
-- Each later manual scan compares the complete current list with the previous saved list.
-- New IDs are reported as new followers; IDs missing from the current list are reported as unfollowers.
-- Snapshots are isolated by the connected TikTok account and stored in Redis for one year.
-- Incomplete pagination, provider errors, or unavailable durable Redis storage fail the scan without replacing the previous snapshot.
+- Each later manual scan compares the complete current follower list with the previous saved snapshot.
+- New identities are reported as new followers; identities missing from the current list are reported as unfollowers.
+- Snapshots are isolated by connected TikTok account and stored in Redis for one year.
+- Pending provider task IDs are stored in Redis so repeated user requests resume the same paid task instead of submitting duplicates.
+- Incomplete lists, provider errors, or unavailable Redis storage do not replace the previous snapshot.
+- If provider results are fewer than TikTok's current aggregate follower count, Hallie rejects the scan as incomplete.
 - Hallie must not describe aggregate `daily_lost_followers` as a list of people.
 
-A provider must be approved for the intended data use and must support the account owner's authorized/public follower-list retrieval. The provider response contract above is an adapter contract, not a claim that TikTok offers this endpoint natively.
+Use only publicly accessible data returned by the provider, and review the provider's terms, privacy requirements, and applicable law before production use.
