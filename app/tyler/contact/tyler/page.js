@@ -28,7 +28,7 @@ export default function Contact() {
     { name: 'Listen to Tyler’s Social Battery Recharge Playlist', href: 'https://music.apple.com/us/playlist/social-battery-recharge/pl.u-MDAWv8qTAK57EBN', icon: '🎵' },
   ];
 
-  const internalLinks = ['Email', 'Buy TikTok Coins (Cheaper)'];
+  const internalLinks = ['Email Tyler', 'iMessage Tyler', 'Buy TikTok Coins at a Discount'];
 
   useEffect(() => {
 
