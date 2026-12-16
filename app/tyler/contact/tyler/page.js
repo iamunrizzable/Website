@@ -31,18 +31,21 @@ export default function Contact() {
   const internalLinks = ['Email Tyler', 'iMessage Tyler', 'Buy TikTok Coins at a Discount'];
 
   useEffect(() => {
-    const sections = document.querySelectorAll('.section');
+
+    const cards = Array.from(document.querySelectorAll('.contact-card'));
     const observer = new IntersectionObserver((entries) => {
       entries.forEach(entry => {
+        const idx = cards.indexOf(entry.target);
         if (entry.isIntersecting) {
+          entry.target.style.transitionDelay = `${idx * 0.05}s`;
           entry.target.classList.add('visible');
         } else {
+          entry.target.style.transitionDelay = '0s';
           entry.target.classList.remove('visible');
         }
       });
     }, { threshold: 0.1 });
-
-    sections.forEach(section => observer.observe(section));
+    cards.forEach(card => observer.observe(card));
     return () => observer.disconnect();
   }, []);
 
@@ -68,7 +71,7 @@ export default function Contact() {
         <a href="/" className="back-link">← Back to Home</a>
         <h1>Connect with Tyler</h1>
 
-        <div className="contact-grid section">
+        <div className="contact-grid">
           {contacts.map((contact) => (
             <a
               key={contact.name}
