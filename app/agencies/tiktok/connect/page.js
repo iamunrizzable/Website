@@ -14,7 +14,7 @@ export default function ContactAgency() {
     { name: 'Join TJB Management Inc. on Discord', href: 'https://discord.gg/xznQZY7CeW', icon: '💬' },
   ];
 
-  const internalLinks = ['Email Our TikTok Agency'];
+  const internalLinks = ['Email TJB Management Inc.'];
 
   useEffect(() => {
     const cards = Array.from(document.querySelectorAll('.contact-card'));
