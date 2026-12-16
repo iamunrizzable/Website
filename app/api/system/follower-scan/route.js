@@ -97,7 +97,7 @@ function usernameFromUrl(value) {
 function normalizeSocqFollower(item) {
   const actor = item?.related_actor ?? item?.actor ?? {};
   const username = String(actor.username ?? usernameFromUrl(actor.url ?? item?.url) ?? '').trim().replace(/^@/, '');
-  const id = String(actor.id ?? actor.username ?? username ?? actor.url ?? item?.url ?? '').trim();
+  const id = String(actor.id || actor.username || username || actor.url || item?.url || '').trim();
   if (!id) return null;
   return {
     id,
@@ -158,7 +158,7 @@ export async function POST(req) {
     }
 
     const body = await req.json().catch(() => ({}));
-    let taskId = await redisJson(pendingKey).catch(() => null);
+    const redis = getRedis();\n    if (!redis) return NextResponse.json({ error: 'Persistent snapshot storage is unavailable. No paid scan was started.' }, { status: 503 });\n    const pendingValue = await redis.get(pendingKey);\n    let taskId = pendingValue ? (typeof pendingValue === 'string' ? JSON.parse(pendingValue) : pendingValue) : null;
     if (!taskId) {
       if (body.authorize_paid_scan !== true) {
         return NextResponse.json({
