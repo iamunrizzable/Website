@@ -158,10 +158,7 @@ export async function POST(req) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const redis = getRedis();
-    if (!redis) return NextResponse.json({ error: 'Persistent snapshot storage is unavailable. No paid scan was started.' }, { status: 503 });
-    const pendingValue = await redis.get(pendingKey);
-    let taskId = pendingValue ? (typeof pendingValue === 'string' ? JSON.parse(pendingValue) : pendingValue) : null;
+    let taskId = await redisJson(pendingKey).catch(() => null);
     if (!taskId) {
       if (body.authorize_paid_scan !== true) {
         return NextResponse.json({
