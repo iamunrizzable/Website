@@ -136,9 +136,19 @@ export async function POST() {
   }
 
   try {
-    const accountUsername = String(token.username ?? token.display_name ?? '').replace(/^@/, '').trim();
+    const businessId = String(token.business_id ?? token.open_id);
+    const accountFields = encodeURIComponent(JSON.stringify(['username']));
+    const accountResponse = await fetch(
+      `https://business-api.tiktok.com/open_api/v1.3/business/get/?business_id=${encodeURIComponent(businessId)}&fields=${accountFields}`,
+      { headers: { 'Access-Token': token.access_token }, cache: 'no-store', signal: AbortSignal.timeout(15000) }
+    );
+    const accountPayload = await accountResponse.json().catch(() => null);
+    if (!accountResponse.ok || !accountPayload || (accountPayload.code !== undefined && accountPayload.code !== 0)) {
+      return NextResponse.json({ error: accountPayload?.message ?? 'TikTok could not identify the connected account.' }, { status: 502 });
+    }
+    const accountUsername = String(accountPayload.data?.username ?? '').replace(/^@/, '').trim();
     if (!accountUsername) {
-      return NextResponse.json({ error: 'Could not determine the connected TikTok username. Reconnect the account and try again.' }, { status: 422 });
+      return NextResponse.json({ error: 'TikTok did not return a username for the connected account.' }, { status: 422 });
     }
 
     const followers = await fetchFollowerSnapshot(accountUsername, endpoint, apiToken);
@@ -167,6 +177,9 @@ export async function POST() {
       username: accountUsername,
       followers,
     });
+    if (!persistent) {
+      return NextResponse.json({ error: 'Persistent snapshot storage is unavailable. No scan was recorded; connect the configured Redis database and retry.' }, { status: 503 });
+    }
 
     return NextResponse.json({
       username: accountUsername,
