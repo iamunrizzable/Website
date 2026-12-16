@@ -46,6 +46,7 @@ function isPublicPath(pathname) {
     '/agencies',
     '/system/status',
     '/legal',
+    '/links', // Public link hub listed with the marketing pages in docs/HANDBOOK.md.
     '/T-Fam', // Public T-FAM community pages; private account/admin routes remain separately gated.
   ];
   // /hallie/account and any future authenticated hallie routes stay gated
