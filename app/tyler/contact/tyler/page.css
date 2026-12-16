@@ -65,6 +65,11 @@ body::before {
         }
         .contact-card {
           position: relative;
+          /* Extend the moving/touch highlight across the full paper width,
+             including the asymmetric left/right inner padding. */
+          box-sizing: border-box;
+          width: calc(100% + 72px);
+          margin-left: -56px;
           display: flex;
           flex-direction: row;
           align-items: center;
