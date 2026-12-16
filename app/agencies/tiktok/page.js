@@ -76,20 +76,6 @@ export default function AgencyHub() {
             <span className="card-link">VIEW GUIDELINES →</span>
           </a>
 
-          <a href="/agencies/tiktok/merch" className="card section">
-            <span className="card-icon">👕</span>
-            <span className="card-title">Merch</span>
-            <span className="card-desc">Official TJB Management merchandise.</span>
-            <span className="card-link">SHOP MERCH →</span>
-          </a>
-
-          <a href="/agencies/tiktok/connect" className="card section">
-            <span className="card-icon">🤝</span>
-            <span className="card-title">Connect with TikTok Agency</span>
-            <span className="card-desc">Reach TJB Management on TikTok, Instagram, Discord, or email — and apply to join.</span>
-            <span className="card-link">CONNECT →</span>
-          </a>
-
         </div>
 
         <footer>
