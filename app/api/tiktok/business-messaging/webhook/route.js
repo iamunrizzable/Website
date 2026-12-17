@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { waitUntil } from '@vercel/functions';
-import { callHallieLLM, hallieLLMConfigured } from '@/lib/hallie-llm';
+import { callHallieTikTokLLM, hallieTikTokLLMConfigured } from '@/lib/hallie-llm';
 import { getRedis } from '@/lib/tokens';
 import {
   getConversationHistory,
@@ -78,6 +78,13 @@ async function processIncomingTikTokMessage(payload) {
     return;
   }
 
+  // Do not persist or forward TikTok message content until the dedicated
+  // US-only inference provider has been verified and explicitly enabled.
+  if (!hallieTikTokLLMConfigured()) {
+    console.warn('[tiktok-webhook] message processing disabled pending US-only provider verification');
+    return;
+  }
+
   // Global 10 QPS limit for messaging operations
   const qps = await checkQpsLimit();
   if (!qps.allowed) {
@@ -111,7 +118,7 @@ async function processIncomingTikTokMessage(payload) {
     return;
   }
 
-  if (!hallieLLMConfigured()) {
+  if (!hallieTikTokLLMConfigured()) {
     console.warn('[tiktok-webhook] no LLM configured');
     return;
   }
@@ -121,7 +128,7 @@ async function processIncomingTikTokMessage(payload) {
     ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
   ];
 
-  const reply = await callHallieLLM(messages, { maxTokens: 400, prefer: 'xai' });
+  const reply = await callHallieTikTokLLM(messages, { maxTokens: 400 });
   await appendToConversation(extracted.key, 'assistant', reply);
   console.log('[tiktok-webhook] generated reply');
   // TODO: POST reply back to TikTok messaging API once allowlisted.
@@ -144,6 +151,13 @@ export async function POST(request) {
 
   if (payload.challenge) {
     return Response.json({ challenge: payload.challenge });
+  }
+
+  // This Vercel-hosted route is not yet approved as a US-only processing
+  // boundary. Refuse message events until the webhook runtime and every
+  // downstream dependency have been verified and migrated.
+  if (payload?.event || payload?.data || payload?.message) {
+    return Response.json({ ok: false, error: 'Message processing is temporarily disabled pending US-only infrastructure verification' }, { status: 503 });
   }
 
   const redis = getRedis();
