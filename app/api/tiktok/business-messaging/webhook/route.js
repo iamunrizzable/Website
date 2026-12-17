@@ -19,7 +19,8 @@ Keep replies short, clear, and professional. Never invent account details. If th
 Do not promise specific outcomes on TikTok bans or payouts.`;
 
 function verifyTikTokSignature(rawBody, signatureHeader, clientSecret) {
-  if (!clientSecret) return true;
+  // Never accept unsigned webhooks when the application secret is missing.
+  if (!clientSecret || typeof clientSecret !== 'string' || !clientSecret.trim()) return false;
   if (!signatureHeader) return false;
 
   const parts = Object.fromEntries(
@@ -91,12 +92,12 @@ async function processIncomingTikTokMessage(payload) {
   const history = await getConversationHistory(extracted.key);
 
   if (!withinMessagingWindow(history)) {
-    console.log('[tiktok-webhook] outside 48h messaging window', extracted.key);
+    console.log('[tiktok-webhook] outside 48h messaging window');
     return;
   }
 
   if (!canSendAnotherReply(history)) {
-    console.log('[tiktok-webhook] 10 consecutive replies reached — waiting for user', extracted.key);
+    console.log('[tiktok-webhook] 10 consecutive replies reached — waiting for user');
     return;
   }
 
@@ -122,7 +123,7 @@ async function processIncomingTikTokMessage(payload) {
 
   const reply = await callHallieLLM(messages, { maxTokens: 400, prefer: 'xai' });
   await appendToConversation(extracted.key, 'assistant', reply);
-  console.log('[tiktok-webhook] generated reply for', extracted.key, reply.slice(0, 120));
+  console.log('[tiktok-webhook] generated reply');
   // TODO: POST reply back to TikTok messaging API once allowlisted.
 }
 
@@ -153,7 +154,7 @@ export async function POST(request) {
 
   waitUntil(
     processIncomingTikTokMessage(payload).catch((err) => {
-      console.error('[Hallie TikTok Webhook Error]', err);
+      console.error('[Hallie TikTok Webhook Error]', err?.name || 'ProcessingError');
     })
   );
 
