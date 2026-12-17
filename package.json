@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "node scripts/copy-wllama.mjs && NODE_OPTIONS='-r @aikidosec/firewall/instrument' next dev",
     "build": "node scripts/copy-wllama.mjs && node scripts/build-site-knowledge.mjs && next build",
-    "start": "NODE_OPTIONS='-r @aikidosec/firewall/instrument' next start"
+    "start": "NODE_OPTIONS='-r @aikidosec/firewall/instrument' next start",
+    "verify:us": "node scripts/verify-us-residency.mjs",
+    "test:us": "node --test tests/us-residency.test.mjs"
   },
   "dependencies": {
     "@aikidosec/firewall": "1.9.3",

@@ -1,0 +1,20 @@
+{
+  "_note": "A host may only appear in US_ONLY_VERIFIED_HOSTS if it has an entry here with status 'verified' and document references. Empty by design until the owner supplies evidence.",
+  "runtime": {
+    "vercel_function_region": { "value": "iad1", "status": "observed-in-deployment", "evidence": ["Vercel deployment dpl_DCdjSN9LVPjpStS68MJPddGuowpv regions=[iad1]"], "todo": ["Project Settings > Functions region screenshot", "Disable function failover to non-US regions"] }
+  },
+  "services": {
+    "redis":        { "status": "unverified", "evidence": [], "needs": "console region + replica settings" },
+    "blob_backups": { "status": "unverified", "evidence": [], "needs": "store region" },
+    "logs_drains":  { "status": "unverified", "evidence": [], "needs": "retention + sink locations" },
+    "email":        { "status": "unverified", "evidence": [], "needs": "US-region provider + DPA" },
+    "relay_vm":     { "status": "unverified", "evidence": [], "needs": "hosting location, tunnel removal or US-only proof" }
+  },
+  "ai_provider": {
+    "host": null,
+    "status": "unselected",
+    "required_documents": ["US-only processing commitment", "support-access commitment", "subprocessor list", "no-training/retention terms"],
+    "evidence": []
+  },
+  "verified_hosts": {}
+}

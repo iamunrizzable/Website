@@ -7,6 +7,17 @@
 **Production status:** TikTok Business Messaging webhook remains paused on the boundary branch. No PR has been opened and no changes have been merged to `main`.  
 **Evidence standard:** “Verified” means supported by an inspectable artifact identified below. A code guard, configured region, vendor marketing statement, or owner recollection alone does not prove the full US-only requirement.
 
+## 0. Target architecture status (owner-defined 2026-12-17)
+
+| Layer | Requirement | Status |
+|---|---|---|
+| 1. Runtime | Vercel functions pinned to a verified US region; non-US deployments and access paths blocked | Pinned `iad1` (observed in deployment); `assertUsRuntime()` rejects non-US regions. TODO owner: dashboard region setting, failover off, confirm no non-US preview/edge paths |
+| 2. Data services | Redis, backups, files, logs, queues, email, relay: documented US processing and storage | All unverified; tracked in `docs/us-residency-evidence.json` |
+| 3. AI | One approved provider and endpoint; written US processing, support-access and subprocessor commitments; no fallbacks | Provider not selected. Fallback chain still exists for general Hallie chat (gated by `US_ONLY_VERIFIED_HOSTS`); collapse to one endpoint after selection |
+| 4. Egress | Deny by default; allowlist alone is not proof of residency | `US_ONLY_VERIFIED_HOSTS` deny-by-default; `npm run verify:us` rejects any host without an evidence entry. TODO: single guarded fetch wrapper for TikTok API, OAuth, email; platform-level egress control if plan allows |
+| 5. Access | Owner + Hallie scoped machine access; coding assistants synthetic data and source only | Assistant sessions used source only (no production data or env values read). TODO: formal access list, revoke broad tokens, add rule to AGENTS.md |
+| 6. Evidence | Docs, region settings, access controls, inventory, tests, deploy checks before enabling TikTok messaging | `npm run verify:us`, `npm run test:us` (synthetic data); `npm run verify:us -- --enable-tiktok` fails until every service and the AI provider are verified |
+
 ## 1. Executive assessment
 
 **Result: NOT READY to attest to US-only handling or submit a completed USDS VAQ.**
