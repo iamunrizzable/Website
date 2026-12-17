@@ -36,7 +36,7 @@ export async function POST(request) {
   }
 
   if (!hallieLLMConfigured()) {
-    return NextResponse.json({ error: 'No LLM configured — set GROQ_API_KEY (or HALLIE_LLM_KEY) in Vercel' }, { status: 500 });
+    return NextResponse.json({ error: 'No approved LLM endpoint configured (HALLIE_LLM_URL / HALLIE_LLM_KEY / HALLIE_LLM_MODEL)' }, { status: 500 });
   }
 
   let body;

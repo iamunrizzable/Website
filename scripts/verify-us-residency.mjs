@@ -16,8 +16,8 @@ for (const h of hosts) {
 
 // Source must not hardcode non-approved PII-bearing LLM endpoints outside the gated module.
 const src = fs.readFileSync('lib/hallie-llm.js', 'utf8');
-check(/\.filter\(\(c\) => isVerifiedUsHost\(c\.url\)\)/.test(src), 'LLM candidates filtered by verified hosts');
-check(/openrouter:/.test(src) && /!c\.name\.startsWith\('openrouter:'\)/.test(src), 'OpenRouter excluded from candidates');
+check(/assertPiiEgressAllowed\(url\)/.test(src), 'LLM calls pass the US egress guard');
+check(!/api\.x\.ai|openrouter\.ai|api\.groq\.com|XAI_API_KEY|OPENROUTER_API_KEY|GROQ_API_KEY/.test(src), 'no non-approved provider endpoints or keys in LLM module');
 
 if (process.argv.includes('--enable-tiktok')) {
   for (const k of ['redis', 'blob_backups', 'logs_drains', 'email', 'relay_vm']) {
