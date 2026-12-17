@@ -156,10 +156,12 @@ export async function POST(request) {
   // This Vercel-hosted route is not yet approved as a US-only processing
   // boundary. Refuse message events until the webhook runtime and every
   // downstream dependency have been verified and migrated.
-  if (payload?.event || payload?.data || payload?.message) {
-    return Response.json({ ok: false, error: 'Message processing is temporarily disabled pending US-only infrastructure verification' }, { status: 503 });
-  }
+  return Response.json({
+    ok: false,
+    error: 'TikTok message processing is temporarily disabled pending US-only infrastructure verification',
+  }, { status: 503 });
 
+  // Retained below for the controlled reactivation after infrastructure review.
   const redis = getRedis();
   const messageId = payload?.event?.message_id || payload?.message_id;
   if (await isDuplicateMessage(redis, messageId)) {
