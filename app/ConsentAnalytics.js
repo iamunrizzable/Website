@@ -17,6 +17,9 @@ export default function ConsentAnalytics() {
     return () => window.removeEventListener(CONSENT_EVENT, onGranted);
   }, []);
 
+  // US-only PII: Vercel Analytics/Speed Insights are third-party processors with
+  // no verified US-only guarantee, so they stay off unless explicitly enabled.
+  if (process.env.NEXT_PUBLIC_ALLOW_VENDOR_ANALYTICS !== 'true') return null;
   if (!granted) return null;
   return (
     <>
