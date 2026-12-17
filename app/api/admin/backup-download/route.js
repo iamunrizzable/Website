@@ -36,7 +36,8 @@ export async function GET(request) {
     res.headers.set('Cache-Control', 'no-store');
     return res;
   } catch (err) {
-    return NextResponse.json({ error: 'Backup download is unavailable: ' + (err?.message ?? 'unknown error') }, { status: 500 });
+    console.error('[backup-download] Backup URL generation failed:', err?.name ?? 'UnknownError');
+    return NextResponse.json({ error: 'Backup download is unavailable.' }, { status: 500 });
   }
 }
 
