@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getRedis } from '@/lib/tokens';
 import {
-  SESSION_COOKIE, sessionCookieOptions, connectProvider, applySessionCookie, clearSessionCookie, readLogin, connectionSubject,
+  SESSION_COOKIE, sessionCookieOptions, connectProvider, applySessionCookie, clearSessionCookie, clearAllLoginCookies, readLogin, connectionSubject,
 } from '@/lib/hallie-identity';
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
@@ -207,7 +207,7 @@ export async function POST(request) {
 
     if (action === 'logout') {
       const res = NextResponse.json({ ok: true });
-      clearSessionCookie(res);
+      clearAllLoginCookies(res);
       return res;
     }
 
@@ -258,7 +258,7 @@ export async function POST(request) {
       const out = await requestAccountDeletion(accountId);
       if (out.error) return bad(out.error);
       const res = NextResponse.json({ ok: true, deleteAfter: out.deleteAfter });
-      clearSessionCookie(res);
+      clearAllLoginCookies(res);
       return res;
     }
     if (action === 'restore-account') {

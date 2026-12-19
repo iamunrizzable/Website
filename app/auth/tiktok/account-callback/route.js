@@ -5,7 +5,7 @@ import crypto from 'crypto';
 import { verifyState, getStateType } from '@/lib/oauth-state';
 import { knownPageUrl, sameOriginUrl } from '@/lib/site-url';
 import { safeReturnPath } from '@/lib/return-path';
-import { SESSION_COOKIE, connectProvider, applySessionCookie } from '@/lib/hallie-identity';
+import { SESSION_COOKIE, connectProvider, applySessionCookie, clearAccountTokenCookie } from '@/lib/hallie-identity';
 
 const ALLOWED_PATHS = ['/admin/internal/hallie/tiktok/moderation/system', '/hallie/tiktok/moderation/system', '/hallie/chat'];
 
@@ -123,7 +123,12 @@ export async function GET(request) {
           });
           applySessionCookie(response, sessionId);
         } catch (err) {
+          // Don't leave a half-finished login behind (TikTok cookie set, no Hallie
+          // session): that looks like "login did nothing". Drop it and say so.
           console.error('[account-callback] could not attach TikTok to the Hallie login:', err.message);
+          const failed = safeRedirect(`${errorDest}?error=${encodeURIComponent("TikTok sign-in worked, but we couldn't start your Hallie session. Please try again in a minute.")}`);
+          clearAccountTokenCookie(failed);
+          return failed;
         }
       }
     }

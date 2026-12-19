@@ -26,6 +26,18 @@ const LOGIN_PROVIDERS = [
   { id: 'tiktok', name: 'TikTok' },
 ];
 
+// Turns a saved localStorage chat into messages. Buttons that can't work any
+// more are dropped: confirmations expire, and the connect / admin-login
+// buttons are stale once the visitor has logged in.
+function restoreSaved(saved) {
+  if (!saved || !Array.isArray(saved.messages) || Date.now() - saved.savedAt >= CHAT_STORAGE_TTL_MS) return [];
+  return saved.messages
+    .filter(m => m && typeof m.text === 'string' && (m.sender === 'user' || m.sender === 'hallie'))
+    .map(({ pending, pendingState, connect, connectPrompt, adminLogin, reloadModel: _rm, ...m }) => (
+      pending && pendingState === 'done' ? { ...m, pending, pendingState } : m
+    ));
+}
+
 function bubbleParts(text) {
   const lines = String(text ?? '').split('\n');
   return lines.map((line, lineIndex) => {
@@ -283,12 +295,12 @@ export default function ChatWidget({ fullPage = false }) {
     if (hidden) return;
     try {
       const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) ?? 'null');
-      if (saved && Date.now() - saved.savedAt < CHAT_STORAGE_TTL_MS && Array.isArray(saved.messages)) {
-        let msgs = saved.messages
-          .filter(m => m && typeof m.text === 'string' && (m.sender === 'user' || m.sender === 'hallie'))
-          .map(({ pending, pendingState, connect, connectPrompt, adminLogin, reloadModel: _rm, ...m }) => (
-            pending && pendingState === 'done' ? { ...m, pending, pendingState } : m
-          ));
+      // A chat saved while logged in (it carries an account tag) is NOT painted
+      // from this browser's storage: the server has to confirm the login first
+      // (see the /api/hallie/chats effect below). Only a guest chat is restored
+      // before the first paint.
+      if (saved && !saved.tag && Date.now() - saved.savedAt < CHAT_STORAGE_TTL_MS && Array.isArray(saved.messages)) {
+        let msgs = restoreSaved(saved);
         // Admin login re-sends the last ask on return; drop its first copy.
         const ask = sessionStorage.getItem('hallie:resume');
         if (ask) {
@@ -296,8 +308,8 @@ export default function ChatWidget({ fullPage = false }) {
           if (at !== -1) msgs = msgs.slice(0, at);
         }
         if (msgs.length) setMessages(msgs);
-      } else if (saved) {
-        localStorage.removeItem(CHAT_STORAGE_KEY);
+      } else if (saved && !(Date.now() - saved.savedAt < CHAT_STORAGE_TTL_MS)) {
+        localStorage.removeItem(CHAT_STORAGE_KEY); // expired
       }
     } catch { /* storage blocked or unreadable: start blank */ }
     setRestored(true);
@@ -339,8 +351,22 @@ export default function ChatWidget({ fullPage = false }) {
           setMessages(data.messages);
         } else if (sameAccount && data.messages?.length && (data.savedAt || 0) >= (local?.savedAt || 0)) {
           setMessages(data.messages);
+        } else if (sameAccount) {
+          // Login confirmed and this browser's copy is the newer one.
+          const mine = restoreSaved(local);
+          if (mine.length) setMessages(mine);
         }
-      } catch { /* offline: the copy in this browser still works */ }
+      } catch {
+        // Could not reach the server, so the login can't be confirmed: fail closed.
+        // A chat saved under an account is dropped from the screen; a guest chat can stay.
+        try {
+          const kept = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) ?? 'null');
+          if (kept?.tag) {
+            localStorage.removeItem(CHAT_STORAGE_KEY);
+            setMessages([]);
+          }
+        } catch { /* ignore */ }
+      }
       finally { if (!cancel) setCloudReady(true); }
     })();
     return () => { cancel = true; };
