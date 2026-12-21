@@ -1,5 +1,5 @@
 export const metadata = {
   title: 'Tyler | TJB Management Inc.',
-  description: 'Tyler — creator manager, agency founder, 5 years in the TikTok LIVE ecosystem.',
+  description: 'Tyler is the founder of TJB Management Inc., a technology company providing creator-network services and digital tools.'
 };
 export default function Layout({ children }) { return children; }
