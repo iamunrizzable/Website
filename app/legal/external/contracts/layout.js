@@ -1,5 +1,5 @@
 export const metadata = {
   title: 'External Contracts | TJB Management Inc.',
-  description: "The underlying contracts governing TJB Management Inc.'s agency relationships — the TikTok Agency contract and C2 Capital Group Inc.'s Live Streamer Agency Agreement.",
+  description: 'Legal agreements and contractual documents published by TJB Management Inc., including creator-platform and third-party service agreements.',
 };
 export default function Layout({ children }) { return children; }
