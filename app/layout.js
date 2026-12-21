@@ -29,9 +29,16 @@ export const metadata = {
     description: 'TJB Management Inc. is a technology company founded by Tyler.',
     url: 'https://tjbmanagementinc.com',
     type: 'website',
+    images: [{
+      url: 'https://tjbmanagementinc.com/T-Fam-community-bg.jpeg',
+      width: 1200,
+      height: 630,
+      alt: 'TJB Management Inc.',
+    }],
   },
   twitter: {
     card: 'summary_large_image',
+    images: ['https://tjbmanagementinc.com/T-Fam-community-bg.jpeg'],
     title: 'TJB Management Inc. | Creator Network & Tools Provider',
     description: 'TJB Management Inc. is a technology company founded by Tyler.',
   },
