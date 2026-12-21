@@ -23,12 +23,17 @@ export const viewport = {
 
 export const metadata = {
   title: 'TJB Management Inc. | Creator Network & Tools Provider',
-  description: 'TJB Management Inc. is a TikTok LIVE creator agency founded by Tyler. Free to join — RTMP access, ban appeals, growth strategy, and more.',
+  description: 'TJB Management Inc. is a technology company founded by Tyler.',
   openGraph: {
     title: 'TJB Management Inc. | Creator Network & Tools Provider',
-    description: 'TJB Management Inc. is a TikTok LIVE creator agency founded by Tyler.',
+    description: 'TJB Management Inc. is a technology company founded by Tyler.',
     url: 'https://tjbmanagementinc.com',
     type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'TJB Management Inc. | Creator Network & Tools Provider',
+    description: 'TJB Management Inc. is a technology company founded by Tyler.',
   },
 };
 
