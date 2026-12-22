@@ -57,7 +57,9 @@ export default function CopyrightPolicy() {
           <h2>3. Genuine reporting, commentary, reviews &amp; interviews</h2>
           <p>We welcome journalists, creators, reviewers, researchers, and members of the public who want to publish genuine content about TJB Management Inc., Tyler Beasley, or products we build. You may identify our company, products, and public-facing accounts by name and may link to our public website or profiles. You may also contact us with questions, request an interview, ask Tyler for comment, or share your thoughts about our products.</p>
           <p>We do not require advance permission merely to ask questions, request an interview, publish an independently produced article, provide an honest review, or offer good-faith commentary. Where you want to reproduce substantial TJB-owned material beyond what applicable law permits, contact us first. Please do not imply that TJB Management Inc. has sponsored, approved, or endorsed your content unless we have expressly agreed in writing.</p>
-          <p>We ask that coverage be presented honestly, not materially edited to misrepresent what happened, and not use our name, logo, or likeness to impersonate us or create a misleading impression of affiliation. This section does not restrict lawful criticism or opinions.</p>
+          <p>We ask that coverage be presented honestly and not materially edited to misrepresent what happened. We distinguish verifiable factual claims from opinion, interpretation, satire, and good-faith criticism. We will not seek removal simply because we disagree with an opinion, an unfavorable review, or fair criticism.</p>
+          <p>If an article or other publication contains a materially false or misleading statement presented as fact, we may request a correction or retraction and, where appropriate, seek removal. We will take that step only when we have reliable, documented evidence demonstrating that the specific factual statement is false or materially misleading. Disagreement, speculation, an unflattering characterization, or an unsupported allegation by itself is not proof. We will identify the specific statement and the evidence supporting our position when making a request. Nothing here is intended to restrict lawful reporting, opinion, or commentary.</p>
+          <p>Use of our name, logo, or likeness to impersonate TJB Management Inc. or falsely imply sponsorship, approval, or affiliation is different from identifying us in genuine reporting or commentary. We welcome the latter.</p>
           <h2>4. The one exception: your gift reactions</h2>
           <p>If you send a gift during a LIVE on one of the TJB Accounts, on TikTok or any other platform, you may post a short clip of the on-stream reaction to <strong>your own gift</strong> without asking first, as long as:</p>
           <ul>
@@ -82,7 +84,7 @@ export default function CopyrightPolicy() {
 
         <div className="section">
           <h2>7. Enforcement</h2>
-          <p>TJB Management Inc. may file takedown requests (including under the DMCA or the intellectual property tools of TikTok or any other platform) and take any other action available to it against content that breaks this policy.</p>
+          <p>For alleged false or misleading reporting, TJB Management Inc. will seek a takedown or removal only when reliable, documented evidence demonstrates that a material factual statement is false or materially misleading. We will not use takedown procedures to suppress opinions, lawful criticism, unfavorable reviews, genuine questions, or good-faith reporting. Where appropriate, we may first request a correction, clarification, or retraction and provide the evidence supporting that request. Any intellectual-property complaint, including a DMCA notice, will be limited to a genuine, good-faith claim concerning rights we own or are authorized to enforce; it will not be used as a substitute for disputing an article's viewpoint.</p>
         </div>
 
         <div className="section">
@@ -92,7 +94,7 @@ export default function CopyrightPolicy() {
 
         <footer>
           <p>© 2026 TJB Management Inc. All rights reserved.</p>
-          <p>The TJB Management Inc. name, logo, website, and Hallie™ are the property of TJB Management Inc. and may not be copied, reproduced, or reused without prior written permission.</p>
+          <p>The TJB Management Inc. name, logo, website, and Hallie™ are protected by applicable intellectual-property laws. This does not prohibit fair or otherwise lawful use to identify the company or its products in genuine news reporting, reviews, commentary, criticism, or other editorial content, or uses permitted by applicable law. Do not use these marks to impersonate us or falsely imply endorsement or affiliation.</p>
         </footer>
       </main>
     </>
