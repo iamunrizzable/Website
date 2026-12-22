@@ -45,16 +45,20 @@ export default function CopyrightPolicy() {
 
         <div className="section">
           <h2>1. Ownership</h2>
-          <p>This policy covers the @imteejaybee, @tjbmanagementinc, @hallie and @iamunrizzable accounts on TikTok and on every other app or platform (the &ldquo;TJB Accounts&rdquo;). As a general rule, it applies the same way on every app. All LIVE streams, videos, audio, images and other content published on the TJB Accounts (together, &ldquo;TJB Content&rdquo;) are owned by TJB Management Inc. or its licensors and are protected by copyright and other laws. All rights not expressly granted in this policy are reserved.</p>
+          <p>This policy covers the @imteejaybee, @tjbmanagementinc, @hallie and @iamunrizzable accounts on TikTok and on every other app or platform (the &ldquo;TJB Accounts&rdquo;). As a general rule, it applies the same way on every app. All LIVE streams, videos, audio, images and other content published on the TJB Accounts (together, &ldquo;TJB Content&rdquo;) are owned by TJB Management Inc. or its licensors and are protected by copyright and other laws. Those rights do not prevent people from identifying TJB Management Inc., discussing our work, asking questions, conducting interviews, or publishing genuine reporting, reviews, criticism, or commentary. This policy is intended to protect against misuse of our content and brand, not to discourage legitimate public discussion. All rights not expressly granted in this policy or by applicable law are reserved.</p>
         </div>
 
         <div className="section">
           <h2>2. What&apos;s not allowed without written permission</h2>
-          <p>You may not record, screen-capture, download, re-upload, stream, clip, edit, compile or otherwise post or share any TJB Content, in whole or in part, on any platform without the express written permission of TJB Management Inc. This includes reaction videos, highlight clips, compilations, duets, stitches and re-streams.</p>
+          <p>Except as permitted by applicable law or expressly allowed below, you may not reproduce or redistribute entire TJB videos, LIVE streams, audio, or other substantial portions of TJB Content, or present our content as your own, without permission. This restriction is not a blanket ban on discussing TJB Management Inc. or using limited material where legally permitted for genuine news reporting, criticism, commentary, review, education, or other lawful editorial purposes. Nothing in this policy is intended to limit rights provided by fair use or other applicable law.</p>
         </div>
 
         <div className="section">
-          <h2>3. The one exception: your gift reactions</h2>
+          <h2>3. Genuine reporting, commentary, reviews &amp; interviews</h2>
+          <p>We welcome journalists, creators, reviewers, researchers, and members of the public who want to publish genuine content about TJB Management Inc., Tyler Beasley, or products we build. You may identify our company, products, and public-facing accounts by name and may link to our public website or profiles. You may also contact us with questions, request an interview, ask Tyler for comment, or share your thoughts about our products.</p>
+          <p>We do not require advance permission merely to ask questions, request an interview, publish an independently produced article, provide an honest review, or offer good-faith commentary. Where you want to reproduce substantial TJB-owned material beyond what applicable law permits, contact us first. Please do not imply that TJB Management Inc. has sponsored, approved, or endorsed your content unless we have expressly agreed in writing.</p>
+          <p>We ask that coverage be presented honestly, not materially edited to misrepresent what happened, and not use our name, logo, or likeness to impersonate us or create a misleading impression of affiliation. This section does not restrict lawful criticism or opinions.</p>
+          <h2>4. The one exception: your gift reactions</h2>
           <p>If you send a gift during a LIVE on one of the TJB Accounts, on TikTok or any other platform, you may post a short clip of the on-stream reaction to <strong>your own gift</strong> without asking first, as long as:</p>
           <ul>
             <li>the clip shows only the reaction to the gift you sent;</li>
@@ -67,22 +71,22 @@ export default function CopyrightPolicy() {
         </div>
 
         <div className="section">
-          <h2>4. Hallie&trade; TikTok Moderation System</h2>
+          <h2>5. Hallie&trade; TikTok Moderation System</h2>
           <p>You may post your own interactions with the Hallie&trade; TikTok Moderation System, such as screenshots or recordings of how you use it. You may not copy, reproduce or reuse the copyrighted material of TJB Management Inc. that makes up the system, including its code, design, text, graphics and the Hallie&trade; name and likeness.</p>
         </div>
 
         <div className="section">
-          <h2>5. Asking for permission and reporting violations</h2>
-          <p>To request permission for any other use, or to report content that breaks this policy, email <a href="mailto:Copyright@Tjbmanagementinc.com">Copyright@Tjbmanagementinc.com</a>. When requesting permission, describe what you want to post and where. Permission is valid only if it is given in writing by TJB Management Inc.</p>
+          <h2>6. Asking for permission and reporting violations</h2>
+          <p>For permission to reproduce substantial TJB-owned material, or to report a specific misuse, email <a href="mailto:Copyright@Tjbmanagementinc.com">Copyright@Tjbmanagementinc.com</a>. For general questions, product feedback, interview requests, or media inquiries, email <a href="mailto:tyler@tjbmanagementinc.com">tyler@tjbmanagementinc.com</a> or use our <a href="/tyler/contact/tyler">Connect with Tyler</a> page. When requesting a license, describe the material, intended use, and where it will appear. Any additional license must be confirmed in writing by TJB Management Inc.</p>
         </div>
 
         <div className="section">
-          <h2>6. Enforcement</h2>
+          <h2>7. Enforcement</h2>
           <p>TJB Management Inc. may file takedown requests (including under the DMCA or the intellectual property tools of TikTok or any other platform) and take any other action available to it against content that breaks this policy.</p>
         </div>
 
         <div className="section">
-          <h2>7. Changes</h2>
+          <h2>8. Changes</h2>
           <p>We may update this policy at any time. The current version is always at this page.</p>
         </div>
 
