@@ -65,6 +65,7 @@ export default function Contact() {
       <main>
         <a href="/" className="back-link">← Back to Home</a>
         <h1>Connect with Tyler</h1>
+        <p className="subtitle">Have a question about TJB Management Inc.? Want to discuss or review one of our products, share feedback, request an interview, or talk with Tyler? We welcome genuine questions, conversations, media inquiries, and thoughtful feedback about the products we build. Reach out directly using any of the options below.</p>
 
         <div className="contact-grid section">
           {contacts.map((contact) => (
