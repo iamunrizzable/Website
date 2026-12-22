@@ -44,7 +44,7 @@ export default function PrivacyPolicy() {
         <h1>Privacy Policy</h1>
         <p className="subtitle">
           TJB Management Inc. · Privacy Policy for tjbmanagementinc.com<br />
-          Effective Date: July 24, 2026 · Last Updated: December 14, 2026
+          Effective Date: July 24, 2026 · Last Updated: December 22, 2026
         </p>
 
         <p className="disclaimer disclaimer--intro">
@@ -116,13 +116,13 @@ export default function PrivacyPolicy() {
             This Website is hosted on Vercel, which provides TJB Management with <strong>Vercel Analytics</strong> — a built-in traffic dashboard that shows a visitor's IP address and the time of each visit. This data remains visible to TJB Management for approximately 24 hours following a visit and is used only to understand site traffic; it is not sold, shared with advertisers, or used for cross-site tracking.
           </p>
           <p>
-            The Website also computes a <strong>device identifier</strong> for security purposes — specifically, to detect and permanently block a device from accessing TJB Management's Website, social media accounts, and systems following a policy violation or abuse, independent of the visitor's IP address (which can change or be shared across devices). This identifier is computed entirely by TJB Management's own systems; it is not provided by, and this data is not shared with, any third-party identification service.
+            The Website also computes a <strong>device identifier</strong> for website security and abuse prevention. It may help TJB Management identify a device associated with a substantiated security issue or serious policy violation and apply an appropriate access restriction. This measure is not intended to identify, monitor, restrict, or penalize people simply because they mention TJB Management Inc. or Tyler Beasley, use our name or logo to identify us in genuine content, publish good-faith reporting, reviews, criticism or commentary, ask questions, or request an interview. The identifier is computed by TJB Management's own systems and is not provided by a third-party identification service.
           </p>
           <p>
             To build a device identifier, the Website examines signals including, without limitation: browser and operating system, user agent string, screen resolution and color depth, installed fonts, timezone and language settings, canvas, WebGL, and audio fingerprints, CPU, memory, and touch-input characteristics, and a small number of browser-capability checks (for example, whether certain automation-related browser properties are present, and whether certain browser storage APIs are available) used only to help assess whether a visit may be automated or originating from a privacy-focused browsing mode.
           </p>
           <p>
-            The Website also stores a randomly generated marker in multiple browser storage mechanisms (including local storage, IndexedDB, and the Cache API) so that a blocked device remains identifiable even if some, but not all, of that stored data is later cleared. This marker is used solely to enforce blocks against devices that have violated TJB Management's policies; it is not used for advertising, cross-site tracking, or any purpose beyond the security purpose described in this section.
+            The Website may store a randomly generated marker in multiple browser storage mechanisms (including local storage, IndexedDB, and the Cache API) so that a device subject to an access restriction can remain identifiable if some, but not all, of that stored data is later cleared. This marker is used for security and enforcement of appropriate access restrictions, not to suppress legitimate discussion, reporting, reviews, criticism, interviews, or ordinary inquiries about TJB Management Inc. It is not used for advertising or cross-site tracking.
           </p>
           <p>
             The Website also computes a one-way hash of general browser and device characteristics (such as screen size, time zone, language, and graphics rendering) directly in your browser; the characteristics themselves are never sent or stored. TJB Management uses that hash, together with your network address, only to flag a new stored marker as a possible returning device for manual review. It never blocks anyone automatically, and it is not used for advertising or cross-site tracking.
@@ -241,7 +241,7 @@ export default function PrivacyPolicy() {
         <div className="section" id="privacy-contact">
           <h2>7. Contact Us</h2>
           <p>
-            For any questions about this Privacy Policy or our data practices, please contact us at <a href="mailto:support@tjbmanagementinc.com">support@tjbmanagementinc.com</a>.
+            For questions about this Privacy Policy or our data practices, contact <a href="mailto:support@tjbmanagementinc.com">support@tjbmanagementinc.com</a>. For general questions about TJB Management Inc., our products, interview requests, media inquiries, or requests to speak with Tyler, we welcome you to reach out through our <a href="/tyler/contact/tyler">Connect with Tyler</a> page or email <a href="mailto:tyler@tjbmanagementinc.com">tyler@tjbmanagementinc.com</a>. Good-faith questions, reporting, reviews, and commentary about our company or products are welcome.
           </p>
         </div>
 
@@ -250,7 +250,7 @@ export default function PrivacyPolicy() {
         <p><em>Full Part II content from the previous version is retained (About the Platform through Contact & Requests). The new section 2a was added to Part I to address TikTok Business Messaging API requirements.</em></p>
 
         <footer>
-          <p>Last Updated: December 14, 2026</p>
+          <p>Last Updated: December 22, 2026</p>
           <p>© 2026 TJB Management Inc. All rights reserved.</p>
           <p>The TJB Management Inc. name, logo, website, and Hallie™ are the property of TJB Management Inc. and may not be copied, reproduced, or reused without prior written permission.</p>
           <p>All other logos and trademarks are the property of their respective owners and are not affiliated with or endorsed by TJB Management Inc.</p>
