@@ -14,7 +14,6 @@ import {
   beginAuthentication, finishAuthentication,
 } from '@/lib/webauthn';
 import { signStage, openStage } from '@/lib/stage';
-import { clearTikTokUserToken } from '@/lib/tiktok/user-tokens';
 
 // Hallie accounts. Every action is POST. The sign-in chain is
 //   password → passkey → email code → authenticator code
@@ -41,17 +40,10 @@ const FAIL = 'That did not check out.';
 async function disconnectTikTokForSession(cookieStore) {
   const sessionId = cookieStore.get(SESSION_COOKIE)?.value ?? null;
   if (!sessionId) return;
-  const subject = await connectionSubject(sessionId, 'tiktok');
-  if (subject) {
-    await clearTikTokUserToken(subject).catch((error) => {
-      console.error('[hallie-account] TikTok revocation failed during logout:', error?.message ?? error);
-    });
-  }
   await unlinkProvider(sessionId, 'tiktok').catch((error) => {
     console.error('[hallie-account] TikTok unlink failed during logout:', error?.message ?? error);
   });
 }
-
 async function signedInAccountId() {
   const cookieStore = await cookies();
   const sessionId = cookieStore.get(SESSION_COOKIE)?.value ?? null;
