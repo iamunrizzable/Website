@@ -1,6 +1,5 @@
 import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 
 // Extract the [A-Za-z0-9] share code from a TikTok short link. Returns null
