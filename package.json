@@ -11,7 +11,7 @@
     "@aikidosec/firewall": "1.9.3",
     "@mlc-ai/web-llm": "^0.2.89",
     "@simplewebauthn/browser": "^14.2.0",
-    "@simplewebauthn/server": "^13.3.3",
+    "@simplewebauthn/server": "^14.2.1",
     "@sparticuz/chromium": "^153.0.0",
     "@upstash/redis": "^1.41.1",
     "@vercel/analytics": "^2.0.1",
