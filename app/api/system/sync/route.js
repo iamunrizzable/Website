@@ -1,6 +1,7 @@
 import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 import { scoreContent } from '@/lib/moderation/scorer';
 
 const BASE = 'https://business-api.tiktok.com/open_api/v1.3';
@@ -29,11 +30,7 @@ async function parseSafe(res) {
   try { return JSON.parse(text.replace(/:\s*(\d{16,})(?=\s*[,}\]])/g, ': "$1"')); } catch { return { code: -1, message: `Unreadable reply (HTTP ${res.status})` }; }
 }
 
-function getToken(cookieStore) {
-  const raw = cookieStore.get('acct_token')?.value;
-  if (!raw) return null;
-  try { return JSON.parse(raw); } catch { return null; }
-}
+
 
 function getCustomRules(cookieStore) {
   const raw = cookieStore.get('custom_rules')?.value;
@@ -50,7 +47,7 @@ function getCategoryFilters(cookieStore) {
 export async function POST(request) {
   if (!(await hasTjbAccess())) return needAccountResponse();
   const cookieStore = await cookies();
-  const token = getToken(cookieStore);
+  const token = await getTikTokUserToken();
   if (!token) return NextResponse.json({ error: 'Not connected' }, { status: 401 });
   const customRules = getCustomRules(cookieStore);
   const categoryFilters = getCategoryFilters(cookieStore);
