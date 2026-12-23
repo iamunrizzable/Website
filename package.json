@@ -24,7 +24,7 @@
     "mailparser": "^3.14.2",
     "next": "^16.5.2",
     "nodemailer": "^10.6.5",
-    "puppeteer-core": "^25.11.0",
+    "puppeteer-core": "^26.3.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
