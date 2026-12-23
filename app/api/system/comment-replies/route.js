@@ -1,6 +1,5 @@
 import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 
 const BASE = 'https://business-api.tiktok.com/open_api/v1.3';
@@ -10,7 +9,6 @@ const BASE = 'https://business-api.tiktok.com/open_api/v1.3';
 // Replies under one comment: /business/comment/reply/list/ (approved endpoint).
 export async function GET(request) {
   if (!(await hasTjbAccess())) return needAccountResponse();
-  const cookieStore = await cookies();
   const token = await getTikTokUserToken();
   if (!token) return NextResponse.json({ error: 'Not connected' }, { status: 401 });
 
