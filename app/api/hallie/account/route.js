@@ -14,6 +14,7 @@ import {
   beginAuthentication, finishAuthentication,
 } from '@/lib/webauthn';
 import { signStage, openStage } from '@/lib/stage';
+import { getTikTokUserTokenForSubject } from '@/lib/tiktok/user-tokens';
 
 // Hallie accounts. Every action is POST. The sign-in chain is
 //   password → passkey → email code → authenticator code
@@ -77,6 +78,24 @@ async function finish(request, accountId, marker) {
   const sessionId = await connectProvider({ currentId: current, provider: 'account', subject: accountId, label: acct.username });
   const res = NextResponse.json({ ok: true, complete: true, username: acct.username });
   applySessionCookie(res, sessionId);
+  const tiktokSubject = await connectionSubject(sessionId, 'tiktok');
+  if (tiktokSubject) {
+    const token = await getTikTokUserTokenForSubject(tiktokSubject);
+    if (token) {
+      res.cookies.set('acct_token', JSON.stringify({
+        open_id: token.open_id,
+        business_id: token.business_id,
+        scope: token.scope,
+        token_ref: true,
+      }), {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 60 * 60 * 24 * 90,
+        path: '/',
+      });
+    }
+  }
   const deviceId = await createDeviceSession(accountId, request.headers.get('user-agent'), marker).catch(() => null);
   if (deviceId) res.cookies.set(DEVICE_COOKIE, deviceId, sessionCookieOptions());
   await clearFails(`acct:${accountId}`, `ip:${clientIp(request)}`);
