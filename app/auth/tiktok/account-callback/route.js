@@ -65,7 +65,7 @@ export async function GET(request) {
         business_id: tokenData.business_id ?? inner.business_id ?? inner.open_id ?? null,
         scope: inner.scope ?? null,
         expires_at: Date.now() + Number(inner.expires_in ?? 86400) * 1000,
-        refresh_expires_at: (inner.refresh_expires_in ?? inner.refresh_token_expires_in)
+        refresh_expires_at: (inner.refresh_expires_in ?? inner.refresh_token_expires_in) != null
           ? Date.now() + Number(inner.refresh_expires_in ?? inner.refresh_token_expires_in) * 1000
           : null,
         stored_at: Date.now(),
