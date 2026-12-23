@@ -70,7 +70,7 @@ export async function GET(request) {
           : null,
         stored_at: Date.now(),
       };
-      stored = await storeTikTokUserToken(appToken, authCode ? 'business_portal' : 'login_kit');
+      stored = appToken;
     } else {
       stored = await storeTikTokAccountToken(tokenData);
       appToken = stored;
@@ -86,12 +86,15 @@ export async function GET(request) {
         const bizJson = await bizRes.json();
         if (bizJson.code === 0 && bizJson.data?.business_id) {
           stored.business_id = bizJson.data.business_id;
-          if (!isSystem) stored = await storeTikTokAccountToken({ ...tokenData, business_id: bizJson.data.business_id });
+          if (isSystem) appToken.business_id = bizJson.data.business_id;
+          else stored = await storeTikTokAccountToken({ ...tokenData, business_id: bizJson.data.business_id });
         }
       } catch (e) {
         console.error('[account-callback] business/get failed:', e.message);
       }
     }
+
+    if (isSystem) stored = await storeTikTokUserToken(appToken, authCode ? 'business_portal' : 'login_kit');
 
     // A login started in the Hallie iPhone app: park the login under a one-time
     // code and send the browser back to the app (fixed scheme + host, only the
