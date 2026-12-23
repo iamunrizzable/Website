@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getRedis } from '@/lib/tokens';
 import {
-  SESSION_COOKIE, sessionCookieOptions, connectProvider, applySessionCookie, clearSessionCookie, readLogin, connectionSubject,
+  SESSION_COOKIE, sessionCookieOptions, connectProvider, applySessionCookie, clearSessionCookie, readLogin, connectionSubject, unlinkProvider,
 } from '@/lib/hallie-identity';
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
@@ -14,6 +14,7 @@ import {
   beginAuthentication, finishAuthentication,
 } from '@/lib/webauthn';
 import { signStage, openStage } from '@/lib/stage';
+import { clearTikTokUserToken } from '@/lib/tiktok/user-tokens';
 
 // Hallie accounts. Every action is POST. The sign-in chain is
 //   password → passkey → email code → authenticator code
@@ -36,6 +37,14 @@ async function tooMany(key, max, seconds) {
 
 const bad = (error, status = 400) => NextResponse.json({ error }, { status });
 const FAIL = 'That did not check out.';
+
+async function disconnectTikTokForSession(cookieStore) {
+  const sessionId = cookieStore.get(SESSION_COOKIE)?.value ?? null;
+  if (!sessionId) return;
+  const subject = await connectionSubject(sessionId, 'tiktok');
+  if (subject) await clearTikTokUserToken(subject);
+  await unlinkProvider(sessionId, 'tiktok');
+}
 
 async function signedInAccountId() {
   const cookieStore = await cookies();
@@ -206,7 +215,10 @@ export async function POST(request) {
     }
 
     if (action === 'logout') {
+      const cookieStore = await cookies();
+      await disconnectTikTokForSession(cookieStore);
       const res = NextResponse.json({ ok: true });
+      res.cookies.set('acct_token', '', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 0, path: '/' });
       clearSessionCookie(res);
       return res;
     }
@@ -257,7 +269,10 @@ export async function POST(request) {
       await clearFails(`acct:${accountId}`);
       const out = await requestAccountDeletion(accountId);
       if (out.error) return bad(out.error);
+      const cookieStore = await cookies();
+      await disconnectTikTokForSession(cookieStore);
       const res = NextResponse.json({ ok: true, deleteAfter: out.deleteAfter });
+      res.cookies.set('acct_token', '', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 0, path: '/' });
       clearSessionCookie(res);
       return res;
     }
