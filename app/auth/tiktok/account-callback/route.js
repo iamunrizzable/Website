@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { exchangeBusinessPortalAccountCode, exchangeTikTokAccountCode } from '@/lib/tiktok/business-oauth';
 import { storeTikTokAccountToken, putAppLoginCode } from '@/lib/tokens';
+import { storeTikTokUserToken } from '@/lib/tiktok/user-tokens';
 import crypto from 'crypto';
 import { verifyState, getStateType } from '@/lib/oauth-state';
 import { knownPageUrl, sameOriginUrl } from '@/lib/site-url';
@@ -52,22 +53,28 @@ export async function GET(request) {
       }
     }
 
-    // For system flow: store cookie only (not shared Redis) to preserve per-user isolation
+    // For system flow: store credentials encrypted in Redis by TikTok identity;
+    // the browser receives only a non-secret reference cookie.
     let stored;
+    let appToken;
     if (isSystem) {
       const inner = tokenData.data ?? tokenData;
-      const expiresIn = inner.expires_in ?? 86400;
-      stored = {
+      appToken = {
         access_token: inner.access_token,
         refresh_token: inner.refresh_token ?? null,
         open_id: inner.open_id ?? null,
         business_id: tokenData.business_id ?? inner.business_id ?? inner.open_id ?? null,
         scope: inner.scope ?? null,
-        expires_at: Date.now() + expiresIn * 1000,
+        expires_at: Date.now() + Number(inner.expires_in ?? 86400) * 1000,
+        refresh_expires_at: (inner.refresh_expires_in ?? inner.refresh_token_expires_in) != null
+          ? Date.now() + Number(inner.refresh_expires_in ?? inner.refresh_token_expires_in) * 1000
+          : null,
         stored_at: Date.now(),
       };
+      stored = appToken;
     } else {
       stored = await storeTikTokAccountToken(tokenData);
+      appToken = stored;
     }
 
     // For Login Kit flow only: try /business/get/ to get numeric business_id
@@ -80,12 +87,15 @@ export async function GET(request) {
         const bizJson = await bizRes.json();
         if (bizJson.code === 0 && bizJson.data?.business_id) {
           stored.business_id = bizJson.data.business_id;
-          if (!isSystem) stored = await storeTikTokAccountToken({ ...tokenData, business_id: bizJson.data.business_id });
+          if (isSystem) appToken.business_id = bizJson.data.business_id;
+          else stored = await storeTikTokAccountToken({ ...tokenData, business_id: bizJson.data.business_id });
         }
       } catch (e) {
         console.error('[account-callback] business/get failed:', e.message);
       }
     }
+
+    if (isSystem) stored = await storeTikTokUserToken(appToken, authCode ? 'business_portal' : 'login_kit');
 
     // A login started in the Hallie iPhone app: park the login under a one-time
     // code and send the browser back to the app (fixed scheme + host, only the
@@ -93,7 +103,7 @@ export async function GET(request) {
     const appChallenge = isSystem ? request.cookies.get('hallie_app_login')?.value : null;
     if (appChallenge && /^[a-f0-9]{64}$/.test(appChallenge)) {
       const appCode = crypto.randomBytes(16).toString('hex');
-      await putAppLoginCode(appCode, { challenge: appChallenge, token: stored });
+      await putAppLoginCode(appCode, { challenge: appChallenge, token: appToken });
       const back = NextResponse.redirect(`hallie://tiktok?code=${appCode}`);
       back.cookies.set('hallie_app_login', '', { maxAge: 0, path: '/' });
       return back;
@@ -104,11 +114,14 @@ export async function GET(request) {
     const dest = isSystem ? '/hallie/chat' : '/admin/internal/hallie/tiktok/moderation/system?account_connected=1';
     const response = returnTo ? NextResponse.redirect(sameOriginUrl(returnTo)) : safeRedirect(dest);
     if (isSystem) response.cookies.set('hallie_return', '', { maxAge: 0, path: '/' });
-    response.cookies.set('acct_token', JSON.stringify(stored), {
+    const browserToken = isSystem
+      ? { open_id: stored.open_id, business_id: stored.business_id, scope: stored.scope, token_ref: true }
+      : stored;
+    response.cookies.set('acct_token', JSON.stringify(browserToken), {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 60 * 60 * 24 * 30,
+      maxAge: 60 * 60 * 24 * 90,
       path: '/',
     });
     if (isSystem) {

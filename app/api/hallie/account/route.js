@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getRedis } from '@/lib/tokens';
 import {
-  SESSION_COOKIE, sessionCookieOptions, connectProvider, applySessionCookie, clearSessionCookie, readLogin, connectionSubject,
+  SESSION_COOKIE, sessionCookieOptions, connectProvider, applySessionCookie, clearSessionCookie, readLogin, connectionSubject, unlinkProvider,
 } from '@/lib/hallie-identity';
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
@@ -14,6 +14,7 @@ import {
   beginAuthentication, finishAuthentication,
 } from '@/lib/webauthn';
 import { signStage, openStage } from '@/lib/stage';
+import { getTikTokUserTokenForSubject } from '@/lib/tiktok/user-tokens';
 
 // Hallie accounts. Every action is POST. The sign-in chain is
 //   password → passkey → email code → authenticator code
@@ -37,6 +38,13 @@ async function tooMany(key, max, seconds) {
 const bad = (error, status = 400) => NextResponse.json({ error }, { status });
 const FAIL = 'That did not check out.';
 
+async function disconnectTikTokForSession(cookieStore) {
+  const sessionId = cookieStore.get(SESSION_COOKIE)?.value ?? null;
+  if (!sessionId) return;
+  await unlinkProvider(sessionId, 'tiktok').catch((error) => {
+    console.error('[hallie-account] TikTok unlink failed during logout:', error?.message ?? error);
+  });
+}
 async function signedInAccountId() {
   const cookieStore = await cookies();
   const sessionId = cookieStore.get(SESSION_COOKIE)?.value ?? null;
@@ -70,6 +78,24 @@ async function finish(request, accountId, marker) {
   const sessionId = await connectProvider({ currentId: current, provider: 'account', subject: accountId, label: acct.username });
   const res = NextResponse.json({ ok: true, complete: true, username: acct.username });
   applySessionCookie(res, sessionId);
+  const tiktokSubject = await connectionSubject(sessionId, 'tiktok');
+  if (tiktokSubject) {
+    const token = await getTikTokUserTokenForSubject(tiktokSubject);
+    if (token) {
+      res.cookies.set('acct_token', JSON.stringify({
+        open_id: token.open_id,
+        business_id: token.business_id,
+        scope: token.scope,
+        token_ref: true,
+      }), {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 60 * 60 * 24 * 90,
+        path: '/',
+      });
+    }
+  }
   const deviceId = await createDeviceSession(accountId, request.headers.get('user-agent'), marker).catch(() => null);
   if (deviceId) res.cookies.set(DEVICE_COOKIE, deviceId, sessionCookieOptions());
   await clearFails(`acct:${accountId}`, `ip:${clientIp(request)}`);
@@ -206,7 +232,10 @@ export async function POST(request) {
     }
 
     if (action === 'logout') {
+      const cookieStore = await cookies();
+      await disconnectTikTokForSession(cookieStore);
       const res = NextResponse.json({ ok: true });
+      res.cookies.set('acct_token', '', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 0, path: '/' });
       clearSessionCookie(res);
       return res;
     }
@@ -255,9 +284,12 @@ export async function POST(request) {
         return bad('That password is not right.', 401);
       }
       await clearFails(`acct:${accountId}`);
+      const cookieStore = await cookies();
+      await disconnectTikTokForSession(cookieStore);
       const out = await requestAccountDeletion(accountId);
       if (out.error) return bad(out.error);
       const res = NextResponse.json({ ok: true, deleteAfter: out.deleteAfter });
+      res.cookies.set('acct_token', '', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 0, path: '/' });
       clearSessionCookie(res);
       return res;
     }

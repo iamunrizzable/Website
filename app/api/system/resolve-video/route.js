@@ -1,6 +1,6 @@
 import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 
 // Extract the [A-Za-z0-9] share code from a TikTok short link. Returns null
 // for anything that isn't a recognized tiktok.com short-link shape.
@@ -26,8 +26,8 @@ function shareCode(raw) {
 
 export async function GET(request) {
   if (!(await hasTjbAccess())) return needAccountResponse();
-  const cookieStore = await cookies();
-  if (!cookieStore.get('acct_token')?.value) {
+  const token = await getTikTokUserToken();
+  if (!token) {
     return NextResponse.json({ error: 'Not connected' }, { status: 401 });
   }
 

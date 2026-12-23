@@ -1,12 +1,7 @@
 import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 
-function getToken(cookieStore) {
-  const raw = cookieStore.get('acct_token')?.value;
-  if (!raw) return null;
-  try { return JSON.parse(raw); } catch { return null; }
-}
 
 // One call returns a single page (TikTok's default size), so walk the cursor
 // like /api/system/sync does. MAX_PAGES bounds the loop for the function timeout.
@@ -15,8 +10,7 @@ const MAX_PAGES = 50;
 
 export async function GET() {
   if (!(await hasTjbAccess())) return needAccountResponse();
-  const cookieStore = await cookies();
-  const token = getToken(cookieStore);
+  const token = await getTikTokUserToken();
   if (!token) return NextResponse.json({ error: 'Not connected' }, { status: 401 });
 
   const businessId = token.business_id ?? token.open_id;
