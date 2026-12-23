@@ -42,8 +42,14 @@ async function disconnectTikTokForSession(cookieStore) {
   const sessionId = cookieStore.get(SESSION_COOKIE)?.value ?? null;
   if (!sessionId) return;
   const subject = await connectionSubject(sessionId, 'tiktok');
-  if (subject) await clearTikTokUserToken(subject);
-  await unlinkProvider(sessionId, 'tiktok');
+  if (subject) {
+    await clearTikTokUserToken(subject).catch((error) => {
+      console.error('[hallie-account] TikTok revocation failed during logout:', error?.message ?? error);
+    });
+  }
+  await unlinkProvider(sessionId, 'tiktok').catch((error) => {
+    console.error('[hallie-account] TikTok unlink failed during logout:', error?.message ?? error);
+  });
 }
 
 async function signedInAccountId() {
