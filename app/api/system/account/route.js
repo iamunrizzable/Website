@@ -1,12 +1,10 @@
 import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 
 
 export async function GET() {
   if (!(await hasTjbAccess())) return needAccountResponse();
-  const cookieStore = await cookies();
   const token = await getTikTokUserToken();
   if (!token) return NextResponse.json({ error: 'Not connected' }, { status: 401 });
 
