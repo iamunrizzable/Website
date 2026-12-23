@@ -10,6 +10,7 @@ import { deleteHallieChat } from '@/lib/hallie-chats';
 import { isChatWipe } from '@/lib/chat-wipe';
 import { auditChatMessage } from '@/lib/hallie-audit';
 import { hasTjbAccess } from '@/lib/tjb-gate';
+import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 
 const FALLBACK_REPLY = "I've received your message! I'll get back to you soon. You can also email me directly at hallie@tjbmanagementinc.com.";
 const ERROR_REPLY = 'Connection error. Please try emailing us at support@tjbmanagementinc.com instead.';
@@ -54,15 +55,11 @@ async function runConfirmed(verified, tools) {
 async function connection() {
   const raw = (await cookies()).get('acct_token')?.value;
   if (!raw) return { state: 'none' };
-  try {
-    const token = JSON.parse(raw);
-    const expired = token.expires_at && Date.now() > token.expires_at;
-    const identity = String(token.open_id ?? token.business_id ?? '');
-    if (expired || !identity) return { state: 'expired' };
-    return { state: 'connected', identity };
-  } catch {
-    return { state: 'expired' };
-  }
+  const token = await getTikTokUserToken();
+  if (!token) return { state: 'expired' };
+  const identity = String(token.open_id ?? token.business_id ?? '');
+  if (!identity) return { state: 'expired' };
+  return { state: 'connected', identity };
 }
 
 function withCookies(response, setCookies = []) {
