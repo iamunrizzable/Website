@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 import { getRedis } from '@/lib/tokens';
 import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 
@@ -10,18 +10,7 @@ export const dynamic = 'force-dynamic';
 const HISTORY_TTL_SECONDS = 180 * 24 * 60 * 60;
 const memoryHistory = new Map();
 
-function parseAccountToken(cookieStore) {
-  const raw = cookieStore.get('acct_token')?.value;
-  if (!raw) return null;
-  try {
-    const token = JSON.parse(raw);
-    if (!token?.access_token || (!token.open_id && !token.business_id)) return null;
-    if (token.expires_at && Date.now() >= token.expires_at) return null;
-    return token;
-  } catch {
-    return null;
-  }
-}
+
 
 function utcDate(date) {
   return date.toISOString().slice(0, 10);
@@ -69,8 +58,7 @@ async function writeHistory(key, history) {
 export async function GET() {
   if (!(await hasTjbAccess())) return needAccountResponse();
 
-  const cookieStore = await cookies();
-  const token = parseAccountToken(cookieStore);
+  const token = await getTikTokUserToken();
   if (!token) {
     return NextResponse.json({ error: 'TikTok account is not connected or its session expired.' }, { status: 401 });
   }
