@@ -273,10 +273,10 @@ export async function POST(request) {
         return bad('That password is not right.', 401);
       }
       await clearFails(`acct:${accountId}`);
-      const out = await requestAccountDeletion(accountId);
-      if (out.error) return bad(out.error);
       const cookieStore = await cookies();
       await disconnectTikTokForSession(cookieStore);
+      const out = await requestAccountDeletion(accountId);
+      if (out.error) return bad(out.error);
       const res = NextResponse.json({ ok: true, deleteAfter: out.deleteAfter });
       res.cookies.set('acct_token', '', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 0, path: '/' });
       clearSessionCookie(res);
