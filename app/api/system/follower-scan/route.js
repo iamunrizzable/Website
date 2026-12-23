@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 import { getRedis } from '@/lib/tokens';
 import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 
@@ -14,16 +15,7 @@ const TASK_TTL_SECONDS = 60 * 60;
 const SNAPSHOT_TTL_SECONDS = 365 * 24 * 60 * 60;
 const COST_PER_RESULT_USD = 0.0025;
 
-function accountToken(cookieStore) {
-  try {
-    const token = JSON.parse(cookieStore.get('acct_token')?.value ?? 'null');
-    if (!token?.access_token || (!token.open_id && !token.business_id)) return null;
-    if (token.expires_at && Date.now() >= token.expires_at) return null;
-    return token;
-  } catch {
-    return null;
-  }
-}
+
 
 async function redisJson(key) {
   const redis = getRedis();
@@ -128,7 +120,7 @@ async function readAllTaskResults(taskId, initialTask) {
 export async function POST(req) {
   if (!(await hasTjbAccess())) return needAccountResponse();
 
-  const token = accountToken(await cookies());
+  const token = await getTikTokUserToken();
   if (!token) {
     return NextResponse.json({ error: 'TikTok account is not connected or its session expired.' }, { status: 401 });
   }
