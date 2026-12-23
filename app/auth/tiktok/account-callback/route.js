@@ -53,7 +53,8 @@ export async function GET(request) {
       }
     }
 
-    // For system flow: store cookie only (not shared Redis) to preserve per-user isolation
+    // For system flow: store credentials encrypted in Redis by TikTok identity;
+    // the browser receives only a non-secret reference cookie.
     let stored;
     let appToken;
     if (isSystem) {
