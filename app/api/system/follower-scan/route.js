@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 import { getRedis } from '@/lib/tokens';
 import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
