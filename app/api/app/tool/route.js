@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 import { isAdminSessionValid } from '@/lib/auth';
 import { signPendingAction, verifyPendingAction } from '@/lib/hallie-chat-actions';
 import { ADMIN_TOOLS, ADMIN_IDENTITY, logAdminAction, adminPrefetchPlan } from '@/lib/hallie-admin-tools';
@@ -34,15 +35,8 @@ const TIKTOK_SET = Object.fromEntries(Object.entries(TOOLS).filter(([n]) => !VIS
 
 // The TikTok login the app sends (the same cookie the website keeps).
 async function tiktokIdentity() {
-  const raw = (await cookies()).get('acct_token')?.value;
-  if (!raw) return null;
-  try {
-    const token = JSON.parse(raw);
-    if (token.expires_at && Date.now() > token.expires_at) return null;
-    return String(token.open_id ?? token.business_id ?? '') || null;
-  } catch {
-    return null;
-  }
+  const token = await getTikTokUserToken();
+  return token ? String(token.open_id ?? token.business_id ?? '') || null : null;
 }
 
 const ACTION_WORDS = /\b(turn|set|switch|enable|disable|toggle|shut|put|take|ban|unban|delete|remove|lift|clear|run|create|hide|pin|reply|like|post|publish|add|block|authorize|update|bind)\b/i;
