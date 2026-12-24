@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { timingSafeEqual, createAdminSession, adminSessionCookieOptions } from '@/lib/auth';
+import { createAdminSession, adminSessionCookieOptions } from '@/lib/auth';
 import { verifyAdminPassword, verifyAdminTotp, setAdminPassword, getAdminTotpSecret, clearAdminTotp, beginAdminTotpSetup, finishAdminTotpSetup } from '@/lib/admin-account';
 import { listPasskeys, beginAuthentication, finishAuthentication, beginRegistration, finishRegistration } from '@/lib/webauthn';
 import { signStage, openStage } from '@/lib/stage';
@@ -38,7 +38,7 @@ async function plan(done) {
   const wantEmail = process.env.ADMIN_EMAIL_CODE_REQUIRED !== 'false';
   if (wantEmail && !done.includes('email')) return 'email';
   const totpSecret = await getAdminTotpSecret();
-  if (totpSecret && !done.includes('totp')) return 'totp';
+  if (totpSecret && !done.includes('totp') && !done.includes('enroll-totp')) return 'totp';
   if (!totpSecret && !done.includes('enroll-totp')) return 'enroll-totp';
   // The passkey is the LAST step. With none yet, create one now, after the
   // password and both codes, so a password alone can never attach a passkey.
