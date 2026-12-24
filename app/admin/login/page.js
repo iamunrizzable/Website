@@ -167,12 +167,12 @@ export default function AdminLogin() {
                 </div>}
                 <div className="field-group">
                   <label className="field-label">Emailed recovery code</label>
-                  <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.email} onChange={(e) => setResetProofs((p) => ({ ...p, email: e.target.value.replace(/\\D/g, '').slice(0, 6) }))} autoComplete="one-time-code" />
+                  <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.email} onChange={(e) => setResetProofs((p) => ({ ...p, email: e.target.value.replace(/\D/g, '').slice(0, 6) }))} autoComplete="one-time-code" />
                   <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} disabled={loading} onClick={sendResetCode}>Email me a code</button>
                 </div>
                 {resetTarget !== 'authenticator' && <div className="field-group">
                   <label className="field-label">Authenticator code</label>
-                  <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.totp} onChange={(e) => setResetProofs((p) => ({ ...p, totp: e.target.value.replace(/\\D/g, '').slice(0, 6) }))} />
+                  <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.totp} onChange={(e) => setResetProofs((p) => ({ ...p, totp: e.target.value.replace(/\D/g, '').slice(0, 6) }))} />
                 </div>}
                 {resetTarget !== 'passkey' && <div className="field-group">
                   <button type="button" className="sign-in-btn" disabled={loading} onClick={proveResetPasskey}>{resetProofs.passkey ? 'Passkey proof added' : 'Prove it with my passkey'}</button>
@@ -212,7 +212,7 @@ export default function AdminLogin() {
                   <div className="field-group field-group-password">
                     <label className="field-label">{stage.next === 'email' ? 'Code we emailed you' : 'Authenticator code'}</label>
                     <input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code}
-                      onChange={e => setCode(e.target.value.replace(/\\D/g, '').slice(0, 6))}
+                      onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       autoComplete="one-time-code" placeholder="6-digit code" required className="field-input" />
                   </div>
                 )}
@@ -226,12 +226,9 @@ export default function AdminLogin() {
                 {!stage && <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} onClick={() => { setResetMode(true); setError(''); }}>Reset admin account</button>}
               </form>
             )}
-</form>
           </div>
         </div>
       </div>
     </>
   );
 }
-            </form>
-          </div>
