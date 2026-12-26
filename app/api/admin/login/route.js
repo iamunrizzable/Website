@@ -80,11 +80,23 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
 
   try {
+    if (body.action === 'reset-options') {
+      const keys = await listPasskeys('admin');
+      const methods = {
+        password: true,
+        email: process.env.ADMIN_EMAIL_CODE_REQUIRED !== 'false',
+        authenticator: !!(await getAdminTotpSecret()),
+        passkey: process.env.ADMIN_PASSKEY_REQUIRED !== 'false' && keys.length > 0,
+      };
+      return NextResponse.json({ ok: true, methods });
+    }
     if (body.action === 'reset-start') {
       if (await tooMany(`admin:reset:start:${ip}`)) return NextResponse.json({ error: 'Too many tries. Try again later.' }, { status: 429 });
-      const code = await issueEmailCode('admin:reset');
-      if (!code) return NextResponse.json({ error: 'Too many codes sent. Try again later.' }, { status: 429 });
-      await sendCode(ADMIN_EMAIL(), 'TJB admin recovery', code);
+      if (process.env.ADMIN_EMAIL_CODE_REQUIRED !== 'false') {
+        const code = await issueEmailCode('admin:reset');
+        if (!code) return NextResponse.json({ error: 'Too many codes sent. Try again later.' }, { status: 429 });
+        await sendCode(ADMIN_EMAIL(), 'TJB admin recovery', code);
+      }
       return NextResponse.json({ ok: true });
     }
     if (body.action === 'reset-passkey-options') {
@@ -98,14 +110,27 @@ export async function POST(request) {
       if (await tooMany(`admin:reset:finish:${ip}`)) return NextResponse.json({ error: 'Too many tries. Try again later.' }, { status: 429 });
       const target = body.target;
       if (!['password', 'authenticator', 'passkey'].includes(target)) return NextResponse.json(FAIL, { status: 400 });
+      const keys = await listPasskeys('admin');
+      const enabled = {
+        password: true,
+        email: process.env.ADMIN_EMAIL_CODE_REQUIRED !== 'false',
+        authenticator: !!(await getAdminTotpSecret()),
+        passkey: process.env.ADMIN_PASSKEY_REQUIRED !== 'false' && keys.length > 0,
+      };
+      if (!enabled[target]) return NextResponse.json({ error: 'That recovery method is not enabled.' }, { status: 400 });
       const proofs = body.proofs || {};
-      let valid = 0;
-      if (target !== 'password' && proofs.password && await verifyAdminPassword(proofs.password)) valid += 1;
-      if (target !== 'passkey' && proofs.passkey?.response
-        && await finishAuthentication(request, 'admin', { token: proofs.passkey.token, response: proofs.passkey.response })) valid += 1;
-      if (proofs.email && await checkEmailCode('admin:reset', proofs.email)) valid += 1;
-      if (target !== 'authenticator' && proofs.totp && await verifyAdminTotp(proofs.totp)) valid += 1;
-      if (valid < 2) return NextResponse.json({ error: 'Not enough of the ways checked out. You need two.' }, { status: 401 });
+      const required = Object.keys(enabled).filter((method) => enabled[method] && method !== target);
+      const checks = {
+        password: () => verifyAdminPassword(proofs.password),
+        email: () => checkEmailCode('admin:reset', proofs.email),
+        authenticator: () => verifyAdminTotp(proofs.totp),
+        passkey: () => proofs.passkey?.response
+          ? finishAuthentication(request, 'admin', { token: proofs.passkey.token, response: proofs.passkey.response })
+          : false,
+      };
+      for (const method of required) {
+        if (!await checks[method]()) return NextResponse.json({ error: 'Every other enabled recovery method must be verified.' }, { status: 401 });
+      }
       if (target === 'password') {
         const out = await setAdminPassword(body.newPassword);
         if (out.error) return NextResponse.json(out, { status: 400 });

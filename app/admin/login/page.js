@@ -29,6 +29,7 @@ export default function AdminLogin() {
   const [resetProofs, setResetProofs] = useState({ password: '', email: '', totp: '', passkey: null });
   const [resetNewPassword, setResetNewPassword] = useState('');
   const [resetMessage, setResetMessage] = useState('');
+  const [resetMethods, setResetMethods] = useState(null);
 
   async function post(payload) {
     const res = await fetch('/api/admin/login', {
@@ -73,6 +74,18 @@ export default function AdminLogin() {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Recovery failed.');
     return data;
+  }
+
+  async function loadResetMethods() {
+    setLoading(true); setError('');
+    try {
+      const data = await resetPost({ action: 'reset-options' });
+      setResetMethods(data.methods);
+      const first = ['password', 'authenticator', 'passkey'].find((key) => data.methods?.[key]);
+      if (first) setResetTarget(first);
+      setResetMessage('Enabled recovery methods loaded. Every enabled method other than the selected target is required.');
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
   }
 
   async function sendResetCode() {
@@ -152,31 +165,34 @@ export default function AdminLogin() {
               <form onSubmit={finishReset}>
                 {error && <div className="login-error">{error}</div>}
                 {resetMessage && <p style={{ color: '#a5f3fc', fontSize: 13 }}>{resetMessage}</p>}
-                <p style={{ color: '#a5f3fc', fontSize: 13, lineHeight: 1.5 }}>Reset using any two of these four proofs: password, emailed code, authenticator, or passkey. The factor being reset cannot prove your identity.</p>
-                <div className="field-group">
-                  <label className="field-label">What do you need to reset?</label>
-                  <select className="field-input" value={resetTarget} onChange={(e) => setResetTarget(e.target.value)}>
-                    <option value="password">Admin password</option>
-                    <option value="authenticator">Authenticator app</option>
-                    <option value="passkey">Passkey</option>
-                  </select>
-                </div>
-                {resetTarget !== 'password' && <div className="field-group">
-                  <label className="field-label">Current admin password</label>
-                  <input className="field-input" type="password" value={resetProofs.password} onChange={(e) => setResetProofs((p) => ({ ...p, password: e.target.value }))} autoComplete="current-password" />
-                </div>}
-                <div className="field-group">
-                  <label className="field-label">Emailed recovery code</label>
-                  <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.email} onChange={(e) => setResetProofs((p) => ({ ...p, email: e.target.value.replace(/\D/g, '').slice(0, 6) }))} autoComplete="one-time-code" />
-                  <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} disabled={loading} onClick={sendResetCode}>Email me a code</button>
-                </div>
-                {resetTarget !== 'authenticator' && <div className="field-group">
-                  <label className="field-label">Authenticator code</label>
-                  <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.totp} onChange={(e) => setResetProofs((p) => ({ ...p, totp: e.target.value.replace(/\D/g, '').slice(0, 6) }))} />
-                </div>}
-                {resetTarget !== 'passkey' && <div className="field-group">
-                  <button type="button" className="sign-in-btn" disabled={loading} onClick={proveResetPasskey}>{resetProofs.passkey ? 'Passkey proof added' : 'Prove it with my passkey'}</button>
-                </div>}
+                <p style={{ color: '#a5f3fc', fontSize: 13, lineHeight: 1.5 }}>Choose the recovery method to reset. Every other enabled method is required; disabled methods are not required.</p>
+                <button type="button" className="sign-in-btn" disabled={loading} onClick={loadResetMethods}>Load enabled recovery methods</button>
+                {resetMethods && <>
+                  <div className="field-group">
+                    <label className="field-label">What do you need to reset?</label>
+                    <select className="field-input" value={resetTarget} onChange={(e) => setResetTarget(e.target.value)}>
+                      {resetMethods.password && <option value="password">Admin password</option>}
+                      {resetMethods.authenticator && <option value="authenticator">Authenticator app</option>}
+                      {resetMethods.passkey && <option value="passkey">Passkey</option>}
+                    </select>
+                  </div>
+                  {resetTarget !== 'password' && resetMethods.password && <div className="field-group">
+                    <label className="field-label">Current admin password</label>
+                    <input className="field-input" type="password" value={resetProofs.password} onChange={(e) => setResetProofs((p) => ({ ...p, password: e.target.value }))} autoComplete="current-password" />
+                  </div>}
+                  {resetTarget !== 'email' && resetMethods.email && <div className="field-group">
+                    <label className="field-label">Emailed recovery code</label>
+                    <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.email} onChange={(e) => setResetProofs((p) => ({ ...p, email: e.target.value.replace(/\D/g, '').slice(0, 6) }))} autoComplete="one-time-code" />
+                    <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} disabled={loading} onClick={sendResetCode}>Email me a code</button>
+                  </div>}
+                  {resetTarget !== 'authenticator' && resetMethods.authenticator && <div className="field-group">
+                    <label className="field-label">Authenticator code</label>
+                    <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.totp} onChange={(e) => setResetProofs((p) => ({ ...p, totp: e.target.value.replace(/\D/g, '').slice(0, 6) }))} />
+                  </div>}
+                  {resetTarget !== 'passkey' && resetMethods.passkey && <div className="field-group">
+                    <button type="button" className="sign-in-btn" disabled={loading} onClick={proveResetPasskey}>{resetProofs.passkey ? 'Passkey proof added' : 'Prove it with my passkey'}</button>
+                  </div>}
+                </>}
                 {resetTarget === 'password' && <div className="field-group">
                   <label className="field-label">New admin password (10+ characters)</label>
                   <input className="field-input" type="password" minLength={10} maxLength={128} value={resetNewPassword} onChange={(e) => setResetNewPassword(e.target.value)} autoComplete="new-password" required />
