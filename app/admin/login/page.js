@@ -5,6 +5,7 @@ import './page.css';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import QRCode from 'qrcode';
 
 export default function AdminLogin() {
   const [username, setUsername] = useState('');
@@ -22,6 +23,12 @@ export default function AdminLogin() {
   }
 
   const [stage, setStage] = useState(null); // { next, stageToken, options, token }
+  const [totpQr, setTotpQr] = useState('');
+  const [resetMode, setResetMode] = useState(false);
+  const [resetTarget, setResetTarget] = useState('password');
+  const [resetProofs, setResetProofs] = useState({ password: '', email: '', totp: '', passkey: null });
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetMessage, setResetMessage] = useState('');
 
   async function post(payload) {
     const res = await fetch('/api/admin/login', {
@@ -38,6 +45,7 @@ export default function AdminLogin() {
     if (data.complete) { goNext(); return; }
     setStage(data);
     setCode('');
+    setTotpQr(data.next === 'enroll-totp' && data.uri ? await QRCode.toDataURL(data.uri, { margin: 1, width: 220 }) : '');
   }
 
   async function handleSubmit(e) {
@@ -56,6 +64,48 @@ export default function AdminLogin() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function resetPost(payload) {
+    const res = await fetch('/api/admin/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Recovery failed.');
+    return data;
+  }
+
+  async function sendResetCode() {
+    setLoading(true); setError(''); setResetMessage('');
+    try {
+      await resetPost({ action: 'reset-start' });
+      setResetMessage('If the admin account is eligible, a recovery code has been sent to the admin email address.');
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }
+
+  async function proveResetPasskey() {
+    setLoading(true); setError('');
+    try {
+      const start = await resetPost({ action: 'reset-passkey-options' });
+      if (!start.options) throw new Error('No admin passkey is registered.');
+      const response = await startAuthentication({ optionsJSON: start.options });
+      setResetProofs((p) => ({ ...p, passkey: { token: start.token, response } }));
+      setResetMessage('Passkey proof added.');
+    } catch (err) { setError(err?.name === 'NotAllowedError' ? 'Passkey was cancelled.' : err.message); }
+    finally { setLoading(false); }
+  }
+
+  async function finishReset(e) {
+    e.preventDefault(); setLoading(true); setError(''); setResetMessage('');
+    try {
+      await resetPost({ action: 'reset-finish', target: resetTarget, proofs: resetProofs, newPassword: resetNewPassword });
+      setResetMessage(`Admin ${resetTarget} reset. Return to sign in; the reset factor will be enrolled again if needed.`);
+      setResetProofs({ password: '', email: '', totp: '', passkey: null });
+      setResetNewPassword('');
+      setResetMode(false);
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
   }
 
   async function handleEnroll() {
@@ -98,54 +148,84 @@ export default function AdminLogin() {
           </p>
 
           <div className="login-card">
-            <form onSubmit={handleSubmit}>
-              {error && (
-                <div className="login-error">
-                  {error}
-                </div>
-              )}
-
-              {!stage && (
-                <>
-                  <div className="field-group">
-                    <label className="field-label">Username</label>
-                    <input type="text" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" required className="field-input" />
-                  </div>
-                  <div className="field-group">
-                    <label className="field-label">Password</label>
-                    <input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required className="field-input" />
-                  </div>
-                </>
-              )}
-              {stage && stage.next === 'passkey' && (
+            {resetMode ? (
+              <form onSubmit={finishReset}>
+                {error && <div className="login-error">{error}</div>}
+                {resetMessage && <p style={{ color: '#a5f3fc', fontSize: 13 }}>{resetMessage}</p>}
+                <p style={{ color: '#a5f3fc', fontSize: 13, lineHeight: 1.5 }}>Reset using any two of these four proofs: password, emailed code, authenticator, or passkey. The factor being reset cannot prove your identity.</p>
                 <div className="field-group">
-                  <label className="field-label">Last step: use Face ID, Touch ID or your screen lock to unlock your passkey</label>
+                  <label className="field-label">What do you need to reset?</label>
+                  <select className="field-input" value={resetTarget} onChange={(e) => setResetTarget(e.target.value)}>
+                    <option value="password">Admin password</option>
+                    <option value="authenticator">Authenticator app</option>
+                    <option value="passkey">Passkey</option>
+                  </select>
                 </div>
-              )}
-              {stage && stage.next === 'enroll-passkey' && (
+                {resetTarget !== 'password' && <div className="field-group">
+                  <label className="field-label">Current admin password</label>
+                  <input className="field-input" type="password" value={resetProofs.password} onChange={(e) => setResetProofs((p) => ({ ...p, password: e.target.value }))} autoComplete="current-password" />
+                </div>}
                 <div className="field-group">
-                  <label className="field-label">Last step: create your passkey. Your phone will ask for Face ID, Touch ID or your screen lock, and keep it safe in your Apple ID.</label>
+                  <label className="field-label">Emailed recovery code</label>
+                  <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.email} onChange={(e) => setResetProofs((p) => ({ ...p, email: e.target.value.replace(/\D/g, '').slice(0, 6) }))} autoComplete="one-time-code" />
+                  <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} disabled={loading} onClick={sendResetCode}>Email me a code</button>
                 </div>
-              )}
-              {stage && (stage.next === 'email' || stage.next === 'totp') && (
-                <div className="field-group field-group-password">
-                  <label className="field-label">{stage.next === 'email' ? 'Code we emailed you' : 'Authenticator code'}</label>
-                  <input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code}
-                    onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    autoComplete="one-time-code" placeholder="6-digit code" required className="field-input" />
-                </div>
-              )}
-
-              {stage && (stage.next === 'passkey' || stage.next === 'enroll-passkey') ? (
-                <button type="button" className="sign-in-btn" disabled={loading} onClick={stage.next === 'passkey' ? handlePasskey : handleEnroll}>
-                  {loading ? 'Waiting…' : stage.next === 'passkey' ? 'Use passkey' : 'Create passkey'}
-                </button>
-              ) : (
-                <button type="submit" className="sign-in-btn" disabled={loading}>
-                  {loading ? 'Signing in…' : stage ? 'Continue' : 'Sign In'}
-                </button>
-              )}
-            </form>
+                {resetTarget !== 'authenticator' && <div className="field-group">
+                  <label className="field-label">Authenticator code</label>
+                  <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.totp} onChange={(e) => setResetProofs((p) => ({ ...p, totp: e.target.value.replace(/\D/g, '').slice(0, 6) }))} />
+                </div>}
+                {resetTarget !== 'passkey' && <div className="field-group">
+                  <button type="button" className="sign-in-btn" disabled={loading} onClick={proveResetPasskey}>{resetProofs.passkey ? 'Passkey proof added' : 'Prove it with my passkey'}</button>
+                </div>}
+                {resetTarget === 'password' && <div className="field-group">
+                  <label className="field-label">New admin password (10+ characters)</label>
+                  <input className="field-input" type="password" minLength={10} maxLength={128} value={resetNewPassword} onChange={(e) => setResetNewPassword(e.target.value)} autoComplete="new-password" required />
+                </div>}
+                <button type="submit" className="sign-in-btn" disabled={loading}>{loading ? 'Verifying…' : 'Reset'}</button>
+                <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} disabled={loading} onClick={() => { setResetMode(false); setError(''); setResetMessage(''); }}>Back to sign in</button>
+              </form>
+            ) : (
+              <form onSubmit={handleSubmit}>
+                {error && <div className="login-error">{error}</div>}
+                {!stage && (
+                  <>
+                    <div className="field-group">
+                      <label className="field-label">Username</label>
+                      <input type="text" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" required className="field-input" />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label">Password</label>
+                      <input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required className="field-input" />
+                    </div>
+                  </>
+                )}
+                {stage && stage.next === 'passkey' && <div className="field-group"><label className="field-label">Last step: use Face ID, Touch ID or your screen lock to unlock your passkey</label></div>}
+                {stage && stage.next === 'enroll-passkey' && <div className="field-group"><label className="field-label">Create your passkey. Your phone will ask for Face ID, Touch ID or your screen lock.</label></div>}
+                {stage && stage.next === 'enroll-totp' && (
+                  <div className="field-group">
+                    <label className="field-label">Scan this QR code with your authenticator app, then enter its 6-digit code</label>
+                    {totpQr && <img src={totpQr} alt="Admin authenticator QR code" width="220" height="220" style={{ display: 'block', margin: '12px auto', borderRadius: 8 }} />}
+                    <p style={{ color: '#a5f3fc', fontSize: 12, wordBreak: 'break-all' }}>Manual key: {stage.secret}</p>
+                  </div>
+                )}
+                {stage && (stage.next === 'email' || stage.next === 'totp' || stage.next === 'enroll-totp') && (
+                  <div className="field-group field-group-password">
+                    <label className="field-label">{stage.next === 'email' ? 'Code we emailed you' : 'Authenticator code'}</label>
+                    <input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code}
+                      onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      autoComplete="one-time-code" placeholder="6-digit code" required className="field-input" />
+                  </div>
+                )}
+                {stage && (stage.next === 'passkey' || stage.next === 'enroll-passkey') ? (
+                  <button type="button" className="sign-in-btn" disabled={loading} onClick={stage.next === 'passkey' ? handlePasskey : handleEnroll}>
+                    {loading ? 'Waiting…' : stage.next === 'passkey' ? 'Use passkey' : 'Create passkey'}
+                  </button>
+                ) : (
+                  <button type="submit" className="sign-in-btn" disabled={loading}>{loading ? 'Signing in…' : stage ? 'Continue' : 'Sign In'}</button>
+                )}
+                {!stage && <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} onClick={() => { setResetMode(true); setError(''); }}>Reset admin account</button>}
+              </form>
+            )}
           </div>
         </div>
       </div>

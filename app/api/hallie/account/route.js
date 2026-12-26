@@ -6,7 +6,7 @@ import {
 } from '@/lib/hallie-identity';
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
-  security, nextStage, sendLoginEmailCode, checkLoginEmailCode, beginTotpSetup, confirmTotpSetup,
+  security, nextStage, sendLoginEmailCode, checkLoginEmailCode, beginTotpSetup, confirmTotpSetup, beginEmailChange, confirmEmailChange,
   checkAccountTotp, setRequirement, requestAccountDeletion, restoreAccount, createDeviceSession, deviceAllowed, DEVICE_COOKIE, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
 } from '@/lib/hallie-accounts';
 import {
@@ -254,6 +254,26 @@ export async function POST(request) {
     if (!accountId) return bad('Sign in first.', 401);
     const acct = await accountForLogin(accountId);
     if (!acct || acct.banned) return bad('Sign in first.', 401);
+
+    if (action === 'email-change-start') {
+      if (await tooMany(`hallie:acct:rl:email-change:${accountId}:${ip}`, 5, 3600)) return bad('Too many tries. Try again later.', 429);
+      if (!(await passwordMatches(accountId, String(body.password ?? '')))) {
+        await recordFail(`acct:${accountId}`, `ip:${ip}`);
+        return bad('That password is not right.', 401);
+      }
+      await clearFails(`acct:${accountId}`);
+      const out = await beginEmailChange(accountId, body.email);
+      return out.error ? bad(out.error) : NextResponse.json({ ok: true });
+    }
+    if (action === 'email-change-finish') {
+      if (await tooMany(`hallie:acct:rl:email-change-finish:${accountId}:${ip}`, 8, 3600)) return bad('Too many tries. Try again later.', 429);
+      const out = await confirmEmailChange(accountId, body.code);
+      if (out.error) return bad(out.error, 400);
+      const res = NextResponse.json({ ok: true });
+      res.cookies.set('acct_token', '', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 0, path: '/' });
+      clearSessionCookie(res);
+      return res;
+    }
 
     // Account settings: switch a sign-in step on or off. Turning one off
     // needs the password again.

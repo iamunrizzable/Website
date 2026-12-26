@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { timingSafeEqual, createAdminSession, adminSessionCookieOptions } from '@/lib/auth';
-import { verifyTotp } from '@/lib/totp';
+import { createAdminSession, adminSessionCookieOptions } from '@/lib/auth';
+import { verifyAdminPassword, verifyAdminTotp, setAdminPassword, getAdminTotpSecret, clearAdminTotp, beginAdminTotpSetup, finishAdminTotpSetup } from '@/lib/admin-account';
 import { listPasskeys, beginAuthentication, finishAuthentication, beginRegistration, finishRegistration } from '@/lib/webauthn';
 import { signStage, openStage } from '@/lib/stage';
 import { issueEmailCode, checkEmailCode } from '@/lib/email-codes';
 import { sendCode } from '@/lib/email/account';
-import { isLoginRateLimited, recordFailedLogin, clearLoginAttempts } from '@/lib/tokens';
+import { isLoginRateLimited, recordFailedLogin, clearLoginAttempts, getRedis } from '@/lib/tokens';
 
 // Admin sign-in is a chain, in this order:
 //   username + password → emailed 6-digit code → authenticator code → passkey
@@ -23,13 +23,23 @@ function clientIp(request) {
 const ADMIN_EMAIL = () => process.env.ADMIN_EMAIL || 'tyler@tjbmanagementinc.com';
 const FAIL = { error: 'Invalid credentials' };
 
+async function tooMany(key, max = 10) {
+  const redis = getRedis();
+  if (!redis) throw new Error('Recovery is unavailable right now.');
+  const n = await redis.incr(key);
+  if (n === 1) await redis.expire(key, 3600);
+  return n > max;
+}
+
 async function plan(done) {
   const passkeyOn = process.env.ADMIN_PASSKEY_REQUIRED !== 'false';
   const haveKeys = passkeyOn && (await listPasskeys('admin')).length > 0;
   const wantPasskey = haveKeys;
   const wantEmail = process.env.ADMIN_EMAIL_CODE_REQUIRED !== 'false';
   if (wantEmail && !done.includes('email')) return 'email';
-  if (!done.includes('totp')) return 'totp';
+  const totpSecret = await getAdminTotpSecret();
+  if (totpSecret && !done.includes('totp') && !done.includes('enroll-totp')) return 'totp';
+  if (!totpSecret && !done.includes('enroll-totp')) return 'enroll-totp';
   // The passkey is the LAST step. With none yet, create one now, after the
   // password and both codes, so a password alone can never attach a passkey.
   if (wantPasskey && !done.includes('passkey')) return 'passkey';
@@ -54,6 +64,11 @@ async function respond(request, done) {
     if (!code) return NextResponse.json({ error: 'Too many codes sent. Try again later.' }, { status: 429 });
     await sendCode(ADMIN_EMAIL(), 'TJB admin sign-in', code);
   }
+  if (next === 'enroll-totp') {
+    const setup = await beginAdminTotpSetup();
+    out.secret = setup.secret;
+    out.uri = setup.uri;
+  }
   return NextResponse.json(out);
 }
 
@@ -65,6 +80,42 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
 
   try {
+    if (body.action === 'reset-start') {
+      if (await tooMany(`admin:reset:start:${ip}`)) return NextResponse.json({ error: 'Too many tries. Try again later.' }, { status: 429 });
+      const code = await issueEmailCode('admin:reset');
+      if (!code) return NextResponse.json({ error: 'Too many codes sent. Try again later.' }, { status: 429 });
+      await sendCode(ADMIN_EMAIL(), 'TJB admin recovery', code);
+      return NextResponse.json({ ok: true });
+    }
+    if (body.action === 'reset-passkey-options') {
+      if (await tooMany(`admin:reset:start:${ip}`)) return NextResponse.json({ error: 'Too many tries. Try again later.' }, { status: 429 });
+      const keys = await listPasskeys('admin');
+      if (!keys.length) return NextResponse.json({ ok: true, options: null });
+      const { options, token } = await beginAuthentication(request, 'admin');
+      return NextResponse.json({ ok: true, options, token });
+    }
+    if (body.action === 'reset-finish') {
+      if (await tooMany(`admin:reset:finish:${ip}`)) return NextResponse.json({ error: 'Too many tries. Try again later.' }, { status: 429 });
+      const target = body.target;
+      if (!['password', 'authenticator', 'passkey'].includes(target)) return NextResponse.json(FAIL, { status: 400 });
+      const proofs = body.proofs || {};
+      let valid = 0;
+      if (target !== 'password' && proofs.password && await verifyAdminPassword(proofs.password)) valid += 1;
+      if (target !== 'passkey' && proofs.passkey?.response
+        && await finishAuthentication(request, 'admin', { token: proofs.passkey.token, response: proofs.passkey.response })) valid += 1;
+      if (proofs.email && await checkEmailCode('admin:reset', proofs.email)) valid += 1;
+      if (target !== 'authenticator' && proofs.totp && await verifyAdminTotp(proofs.totp)) valid += 1;
+      if (valid < 2) return NextResponse.json({ error: 'Not enough of the ways checked out. You need two.' }, { status: 401 });
+      if (target === 'password') {
+        const out = await setAdminPassword(body.newPassword);
+        if (out.error) return NextResponse.json(out, { status: 400 });
+      } else if (target === 'authenticator') {
+        await clearAdminTotp();
+      } else {
+        for (const key of await listPasskeys('admin')) await removePasskey('admin', key.id, 'admin');
+      }
+      return NextResponse.json({ ok: true });
+    }
     // Step 1: username + password.
     if (!body.stageToken) {
       const { username, password } = body;
@@ -73,7 +124,7 @@ export async function POST(request) {
       const validUsername = !process.env.ADMIN_USERNAME
         || (typeof username === 'string' && /^[A-Za-z0-9]+$/.test(username)
           && username.toLowerCase() === process.env.ADMIN_USERNAME.toLowerCase());
-      const validPassword = typeof password === 'string' && !!process.env.ADMIN_SECRET && timingSafeEqual(password, process.env.ADMIN_SECRET);
+      const validPassword = await verifyAdminPassword(password);
       if (!validUsername || !validPassword) {
         await recordFailedLogin(ip);
         return NextResponse.json(FAIL, { status: 401 });
@@ -86,6 +137,11 @@ export async function POST(request) {
     if (!opened || !opened.done.includes('password')) return NextResponse.json({ error: 'That took too long. Start again.' }, { status: 401 });
     const next = await plan(opened.done);
     if (body.stage !== next) return NextResponse.json({ error: 'Start again.' }, { status: 400 });
+
+    if (next === 'enroll-totp') {
+      if (!(await finishAdminTotpSetup(typeof body.code === 'string' ? body.code : ''))) return NextResponse.json(FAIL, { status: 401 });
+      return await respond(request, [...opened.done, 'enroll-totp']);
+    }
 
     if (next === 'enroll-passkey') {
       if (body.phase === 'options') {
@@ -102,7 +158,7 @@ export async function POST(request) {
     let ok = false;
     if (next === 'passkey') ok = !!(await finishAuthentication(request, 'admin', { token: body.token, response: body.response }));
     else if (next === 'email') ok = await checkEmailCode('admin:login', body.code);
-    else if (next === 'totp') ok = verifyTotp(typeof body.code === 'string' ? body.code : '');
+    else if (next === 'totp') ok = await verifyAdminTotp(typeof body.code === 'string' ? body.code : '');
     if (!ok) {
       await recordFailedLogin(ip);
       return NextResponse.json(FAIL, { status: 401 });
