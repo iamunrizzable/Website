@@ -342,9 +342,9 @@ export default function HallieAccount() {
                 </select></div>
               {rTarget !== 'password' && <div><label className="acct-label">Password (one way)</label>
                 <input className="acct-input" type="password" value={rProofs.password} onChange={(e) => setRProofs({ ...rProofs, password: e.target.value })} /></div>}
-              <div><label className="acct-label">Emailed code (another way)</label>
+              {rTarget !== 'email' && <div><label className="acct-label">Emailed code (another way)</label>
                 <input className="acct-input" inputMode="numeric" maxLength={6} value={rProofs.email} onChange={(e) => setRProofs({ ...rProofs, email: e.target.value.replace(/\D/g, '') })} />
-                <button type="button" className="acct-link" disabled={busy || !identifier} onClick={resetSendEmail}>Email me a code</button></div>
+                <button type="button" className="acct-link" disabled={busy || !identifier} onClick={resetSendEmail}>Email me a code</button></div>}
               {rTarget !== 'authenticator' && <div><label className="acct-label">Authenticator code (another way)</label>
                 <input className="acct-input" inputMode="numeric" maxLength={6} value={rProofs.totp} onChange={(e) => setRProofs({ ...rProofs, totp: e.target.value.replace(/\D/g, '') })} /></div>}
               {rTarget !== 'passkey' && <div>
