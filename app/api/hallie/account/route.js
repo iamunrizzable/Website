@@ -241,7 +241,7 @@ export async function POST(request) {
       };
       if (!enabled[target]) return bad('That recovery method is not enabled.', 400);
       const p = body.proofs || {};
-      const required = Object.keys(enabled).filter((method) => enabled[method] && method !== target);
+      const required = Object.keys(enabled).filter((method) => enabled[method] && method !== target && !(target === 'email' && method === 'email'));
       const checks = {
         password: () => passwordMatches(id, p.password),
         email: () => checkLoginEmailCode(id, p.email, 'TJB reset'),
