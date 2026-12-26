@@ -77,6 +77,8 @@ export default function HallieAccount() {
   const [rNewEmail, setRNewEmail] = useState('');
   const [rEmailCode, setREmailCode] = useState('');
   const [rEmailPending, setREmailPending] = useState(false);
+  const [rStep, setRStep] = useState('target');
+  const [rMethods, setRMethods] = useState(null);
   const [connections, setConnections] = useState([]);
   const [setPw, setSetPw] = useState('');
   const [setMsg, setSetMsg] = useState('');
@@ -215,32 +217,65 @@ export default function HallieAccount() {
     run(async () => { await call({ action: 'forgot-username', email: forgotEmail.trim() }); setRMsg('If an account uses that email, we sent the username to it.'); });
   };
 
-  // Reset
-  const resetSendEmail = () => run(async () => { await call({ action: 'reset-start', identifier }); setRMsg('If that account exists, we emailed a code.'); });
-  const resetFinish = (e) => {
+  // Reset: one page per item. Proofs are collected page by page and checked
+  // together by the server at the end.
+  const resetSteps = () => {
+    const m = rMethods || {};
+    return ['target', 'who',
+      ...(rTarget !== 'password' && m.password ? ['password'] : []),
+      ...(rTarget !== 'email' && m.email ? ['email-code'] : []),
+      ...(rTarget !== 'authenticator' && m.authenticator ? ['authenticator'] : []),
+      ...(rTarget === 'password' ? ['new-password'] : []),
+      ...(rTarget === 'email' ? ['new-email'] : []),
+      'confirm'];
+  };
+  const needsPasskey = rTarget !== 'passkey' && !!rMethods?.passkey;
+  const resetSendEmail = () => run(async () => { await call({ action: 'reset-start', identifier: identifier.trim() }); setRMsg('We emailed you a code.'); });
+  const openReset = () => {
+    setError(''); setRMsg(''); setRStep('target'); setRMethods(null);
+    setRProofs({ password: '', email: '', totp: '', passkey: null });
+    setRNewPw(''); setRNewEmail(''); setREmailCode(''); setMode('reset');
+  };
+  const resetBack = () => {
+    setError(''); setRMsg('');
+    const steps = resetSteps();
+    const i = steps.indexOf(rStep);
+    if (i <= 0 || rStep === 'new-email-code' || rStep === 'done') { setMode('login'); return; }
+    setRStep(steps[i - 1]);
+  };
+  const resetNext = (e) => {
     e.preventDefault();
     run(async () => {
-      if (rTarget === 'email' && rEmailPending) {
-        await call({ action: 'reset-email-finish', identifier, code: rEmailCode });
-        setRMsg('Email changed. Sign in again using your new email address.');
-        setREmailPending(false);
-        setREmailCode('');
+      setRMsg('');
+      if (rStep === 'who') {
+        const lookup = await call({ action: 'reset-options', identifier: identifier.trim() });
+        if (!lookup.methods) throw new Error('We could not find that account.');
+        if (!lookup.methods[rTarget]) throw new Error('That is not turned on for this account.');
+        setRMethods(lookup.methods);
+        const m = lookup.methods;
+        if (rTarget !== 'password') setRStep('password');
+        else if (m.email) setRStep('email-code');
+        else if (m.authenticator) setRStep('authenticator');
+        else setRStep('new-password');
         return;
       }
-
-      // Look up the account's enabled recovery methods only after the user
-      // submits the completed form. If a passkey is enabled and is required,
-      // invoke the native passkey prompt as part of this same Reset action.
-      const lookup = await call({ action: 'reset-options', identifier: identifier.trim() });
-      if (!lookup.methods) throw new Error('We could not find that account.');
-      let proofs = { ...rProofs };
-      if (rTarget !== 'passkey' && lookup.methods.passkey && !proofs.passkey) {
+      if (rStep === 'new-email-code') {
+        await call({ action: 'reset-email-finish', identifier: identifier.trim(), code: rEmailCode });
+        setRStep('done');
+        setRMsg('Email changed. Sign in again using your new email address.');
+        return;
+      }
+      if (rStep !== 'confirm') {
+        const steps = resetSteps();
+        setRStep(steps[steps.indexOf(rStep) + 1]);
+        return;
+      }
+      const proofs = { ...rProofs };
+      if (needsPasskey) {
         const start = await call({ action: 'reset-passkey-options', identifier: identifier.trim() });
         if (!start.options || !start.token) throw new Error('A passkey is enabled, but a passkey challenge could not be started.');
-        const response = await startAuthentication({ optionsJSON: start.options });
-        proofs.passkey = { token: start.token, response };
+        proofs.passkey = { token: start.token, response: await startAuthentication({ optionsJSON: start.options }) };
       }
-
       const result = await call({
         action: 'reset-finish',
         identifier: identifier.trim(),
@@ -249,16 +284,28 @@ export default function HallieAccount() {
         newPassword: rNewPw,
         newEmail: rTarget === 'email' ? rNewEmail : undefined,
       });
-      if (rTarget === 'email' && result.emailChangePending) {
-        setREmailPending(true);
-        setRMsg('A verification code was sent to the new email address.');
-      } else {
-        setRMsg('Done. Log in again. You will be asked to set up anything you reset.');
-      }
       setRProofs({ password: '', email: '', totp: '', passkey: null });
       setRNewPw('');
+      if (result.emailChangePending) {
+        setRStep('new-email-code');
+        setRMsg('A verification code was sent to the new email address.');
+      } else {
+        setRStep('done');
+        setRMsg('Done. Log in again. You will be asked to set up anything you reset.');
+      }
     });
   };
+
+  // Each screen has its own address. Progress lives in this page, so opening
+  // one of these addresses directly starts from the log-in page.
+  const path = mode === 'login' || mode === 'profile' ? ''
+    : mode === 'chain' ? `/sign-in/${stage?.next ?? ''}`
+      : mode === 'reset' ? `/reset/${rStep}`
+        : mode === 'forgot' ? '/forgot-username' : `/${mode}`;
+  useEffect(() => {
+    const url = `/hallie/account${path}`;
+    if (window.location.pathname !== url) window.history.replaceState(null, '', url + window.location.search);
+  }, [path]);
 
   const needs = stage ? STAGE_TEXT[stage.next] : '';
   const isCode = stage && (stage.next === 'email' || stage.next === 'totp' || stage.next === 'enroll-totp');
@@ -283,7 +330,7 @@ export default function HallieAccount() {
             </form>
             <div className="acct-form">
               <button className="acct-link" onClick={() => { setError(''); setMode('signup'); }}>Create an account</button>
-              <button className="acct-link" onClick={() => { setError(''); setRMsg(''); setMode('reset'); }}>Reset something</button>
+              <button className="acct-link" onClick={openReset}>Reset something</button>
               <button className="acct-link" onClick={() => { setError(''); setRMsg(''); setMode('forgot'); }}>Forgot username?</button>
             </div>
           </>
@@ -362,39 +409,37 @@ export default function HallieAccount() {
 
         {mode === 'reset' && (
           <>
-            <p className="login-note">Choose what to reset. For an email reset, verify with your passkey, authenticator code, and password when those methods are enabled on your account. The new email address is confirmed separately.</p>
             {rMsg && <p className="login-note">{rMsg}</p>}
-            <form className="acct-form" onSubmit={resetFinish}>
-              <div><label className="acct-label">Username or email</label>
-                <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
-                {hasSymbol(identifier) && <p className="login-note">{SYMBOL_NOTE}</p>}</div>
-              <div><label className="acct-label">What do you want to reset?</label>
-                <select className="acct-input" value={rTarget} onChange={(e) => setRTarget(e.target.value)}>
-                  <option value="password">My password</option>
-                  <option value="authenticator">My authenticator app</option>
-                  <option value="passkey">My passkey</option>
-                  <option value="email">My email address</option>
-                </select></div>
-              {rTarget === 'email' && <div><label className="acct-label">New email address</label>
-                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" /></div>}
-              {rTarget !== 'password' && <div><label className="acct-label">Password</label>
-                <input className="acct-input" type="password" value={rProofs.password} onChange={(e) => setRProofs({ ...rProofs, password: e.target.value })} />
-                <small className="login-note">If enabled on your account.</small></div>}
-              {rTarget !== 'email' && <div><label className="acct-label">Emailed code</label>
-                <input className="acct-input" inputMode="numeric" maxLength={6} value={rProofs.email} onChange={(e) => setRProofs({ ...rProofs, email: e.target.value.replace(/\D/g, '') })} />
-                <small className="login-note">If enabled on your account.</small>
-                <button type="button" className="acct-link" disabled={busy || !identifier} onClick={resetSendEmail}>Email me a code</button></div>}
-              {rTarget !== 'authenticator' && <div><label className="acct-label">Authenticator code</label>
-                <input className="acct-input" inputMode="numeric" maxLength={6} value={rProofs.totp} onChange={(e) => setRProofs({ ...rProofs, totp: e.target.value.replace(/\D/g, '') })} />
-                <small className="login-note">If enabled on your account.</small></div>}
-              {rTarget !== 'passkey' && <small className="login-note">Passkey verification will start automatically when you select Reset, if enabled on your account.</small>}
-              {rTarget === 'email' && rEmailPending && <div><label className="acct-label">Email verification code</label>
-                <input className="acct-input" inputMode="numeric" maxLength={6} value={rEmailCode} onChange={(e) => setREmailCode(e.target.value.replace(/\D/g, ''))} /></div>}
-              {rTarget === 'password' && <div><label className="acct-label">New password (10 or more characters)</label>
-                <input className="acct-input" type="password" minLength={10} value={rNewPw} onChange={(e) => setRNewPw(e.target.value)} autoComplete="new-password" /></div>}
-              <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Reset'}</button>
-            </form>
-            <button className="acct-link" onClick={() => { setError(''); setMode('login'); }}>Back to log in</button>
+            {rStep !== 'done' && (
+              <form className="acct-form" onSubmit={resetNext} key={rStep}>
+                {rStep === 'target' && <div><label className="acct-label">What do you want to reset?</label>
+                  <select className="acct-input" value={rTarget} onChange={(e) => { setRTarget(e.target.value); setRMethods(null); }}>
+                    <option value="password">My password</option>
+                    <option value="authenticator">My authenticator app</option>
+                    <option value="passkey">My passkey</option>
+                    <option value="email">My email address</option>
+                  </select></div>}
+                {rStep === 'who' && <div><label className="acct-label">Username or email</label>
+                  <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" required />
+                  {hasSymbol(identifier) && <p className="login-note">{SYMBOL_NOTE}</p>}</div>}
+                {rStep === 'password' && <div><label className="acct-label">Password</label>
+                  <input className="acct-input" type="password" value={rProofs.password} onChange={(e) => setRProofs({ ...rProofs, password: e.target.value })} autoComplete="current-password" required /></div>}
+                {rStep === 'email-code' && <div><label className="acct-label">Emailed code</label>
+                  <input className="acct-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={rProofs.email} onChange={(e) => setRProofs({ ...rProofs, email: e.target.value.replace(/\D/g, '') })} autoComplete="one-time-code" required />
+                  <button type="button" className="acct-link" disabled={busy} onClick={resetSendEmail}>Email me a code</button></div>}
+                {rStep === 'authenticator' && <div><label className="acct-label">Authenticator code</label>
+                  <input className="acct-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={rProofs.totp} onChange={(e) => setRProofs({ ...rProofs, totp: e.target.value.replace(/\D/g, '') })} required /></div>}
+                {rStep === 'new-password' && <div><label className="acct-label">New password (10 or more characters)</label>
+                  <input className="acct-input" type="password" minLength={10} value={rNewPw} onChange={(e) => setRNewPw(e.target.value)} autoComplete="new-password" required /></div>}
+                {rStep === 'new-email' && <div><label className="acct-label">New email address</label>
+                  <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" required /></div>}
+                {rStep === 'confirm' && <p className="login-note">{needsPasskey ? 'Last step: use Face ID, Touch ID or your screen lock to unlock your passkey.' : 'Last step: confirm the reset.'}</p>}
+                {rStep === 'new-email-code' && <div><label className="acct-label">Code sent to your new email</label>
+                  <input className="acct-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={rEmailCode} onChange={(e) => setREmailCode(e.target.value.replace(/\D/g, ''))} autoComplete="one-time-code" required /></div>}
+                <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : rStep === 'confirm' ? (needsPasskey ? 'Use passkey and reset' : 'Reset') : 'Continue'}</button>
+              </form>
+            )}
+            <button className="acct-link" onClick={resetBack}>{rStep === 'target' || rStep === 'done' || rStep === 'new-email-code' ? 'Back to log in' : 'Back'}</button>
           </>
         )}
 
