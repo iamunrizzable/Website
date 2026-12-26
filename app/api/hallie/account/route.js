@@ -7,7 +7,7 @@ import {
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
   security, nextStage, sendLoginEmailCode, checkLoginEmailCode, beginTotpSetup, confirmTotpSetup, beginEmailChange, confirmEmailChange,
-  checkAccountTotp, setRequirement, requestAccountDeletion, restoreAccount, createDeviceSession, deviceAllowed, DEVICE_COOKIE, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
+  checkAccountTotp, setRequirement, requirementsOf, beginResetEmailChange, finishResetEmailChange, requestAccountDeletion, restoreAccount, createDeviceSession, deviceAllowed, DEVICE_COOKIE, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
 } from '@/lib/hallie-accounts';
 import {
   listPasskeys, publicPasskey, beginRegistration, finishRegistration, removePasskey,
@@ -210,25 +210,44 @@ export async function POST(request) {
       const { options, token } = await beginAuthentication(request, 'hallie', id);
       return NextResponse.json({ ok: true, options, token });
     }
-    if (action === 'reset-finish') {
+    if (action === 'reset-finish' || action === 'reset-email-start') {
       const ident = String(body.identifier ?? '').trim().toLowerCase().slice(0, 254);
       if (await tooMany(`hallie:acct:rl:resetfin:${ip}`, 10, 3600) || await tooMany(`hallie:acct:rl:resetname:${ident}`, 10, 3600)) {
         return bad('Too many tries. Try again later.', 429);
       }
       const target = body.target;
-      if (!['password', 'authenticator', 'passkey'].includes(target)) return bad(FAIL);
+      if (!['password', 'authenticator', 'passkey', 'email'].includes(target)) return bad(FAIL);
       const id = await findAccountId(body.identifier);
       if (!id) return bad('Not enough of the ways checked out.', 401);
+      const sec = await security(id);
+      const need = requirementsOf(sec.acct);
       const p = body.proofs || {};
-      let valid = 0;
-      // The thing being reset cannot be used to prove it is you.
-      if (target !== 'password' && p.password && await passwordMatches(id, p.password)) valid += 1;
-      if (target !== 'passkey' && p.passkey?.response && await finishAuthentication(request, 'hallie', { token: p.passkey.token, response: p.passkey.response, owner: id })) valid += 1;
-      if (p.email && await checkLoginEmailCode(id, p.email, 'TJB reset')) valid += 1;
-      if (target !== 'authenticator' && p.totp && await checkAccountTotp(id, p.totp)) valid += 1;
-      if (valid < 2) return bad('Not enough of the ways checked out. You need two.', 401);
+      const required = [];
+      if (target !== 'password') required.push(['password', !!p.password && await passwordMatches(id, p.password)]);
+      if (target !== 'email' && need.email) required.push(['email', !!p.email && await checkLoginEmailCode(id, p.email, 'TJB reset')]);
+      if (target !== 'authenticator' && need.totp) required.push(['totp', !!p.totp && await checkAccountTotp(id, p.totp)]);
+      if (target !== 'passkey' && need.passkey) {
+        required.push(['passkey', !!(sec.hasPasskey && p.passkey?.response
+          && await finishAuthentication(request, 'hallie', { token: p.passkey.token, response: p.passkey.response, owner: id }))]);
+      }
+      if (required.some(([, ok]) => !ok)) {
+        const missing = required.filter(([, ok]) => !ok).map(([name]) => name);
+        return bad(`Verify every enabled recovery method except the one being reset. Missing: ${missing.join(', ')}.`, 401);
+      }
+      if (action === 'reset-email-start') {
+        const out = await beginResetEmailChange(id, body.newEmail);
+        return out.error ? bad(out.error) : NextResponse.json({ ok: true });
+      }
+      if (target === 'email') return bad('Use the email verification step to finish this change.', 400);
       const out = await applyReset(id, target, body.newPassword);
       return out.error ? bad(out.error) : NextResponse.json({ ok: true });
+    }
+    if (action === 'reset-email-finish') {
+      const id = await findAccountId(body.identifier);
+      if (!id) return bad('That email change expired. Start again.', 400);
+      const out = await finishResetEmailChange(id, body.code);
+      if (out.error) return bad(out.error, 400);
+      return NextResponse.json({ ok: true });
     }
 
     if (action === 'logout') {
