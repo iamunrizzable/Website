@@ -7,7 +7,7 @@ import {
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
   security, nextStage, sendLoginEmailCode, checkLoginEmailCode, beginTotpSetup, confirmTotpSetup, beginEmailChange, confirmEmailChange,
-  checkAccountTotp, setRequirement, requestAccountDeletion, restoreAccount, createDeviceSession, deviceAllowed, DEVICE_COOKIE, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
+  checkAccountTotp, setRequirement, sendForgottenUsername, requestAccountDeletion, restoreAccount, createDeviceSession, deviceAllowed, DEVICE_COOKIE, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
 } from '@/lib/hallie-accounts';
 import {
   listPasskeys, publicPasskey, beginRegistration, finishRegistration, removePasskey,
@@ -64,7 +64,12 @@ async function stageResponse(request, accountId, done, extra = {}) {
     out.options = options; out.token = token;
   }
   if (next === 'email' && !done.includes('email-sent')) {
-    await sendLoginEmailCode(accountId).catch(() => {});
+    const sent = await sendLoginEmailCode(accountId).catch((error) => {
+      console.error('[hallie-account] sign-in code email failed:', error?.message ?? error);
+      return null;
+    });
+    if (sent === null) out.emailError = 'We could not send the code email. Start again in a few minutes.';
+    else if (!sent) out.emailError = 'Too many codes sent. Try again in an hour.';
   }
   return out;
 }
@@ -117,14 +122,14 @@ export async function POST(request) {
 
   try {
     if (action === 'signup') {
-      if (await tooMany(`hallie:acct:rl:signup:${ip}`, 5, 3600)) return bad('Too many sign-ups from here. Try again later.', 429);
+      if (await tooMany(`hallie:acct:rl2:signup:${ip}`, 5, 3600)) return bad('Too many sign-ups from here. Try again later.', 429);
       const out = await signUp(body);
       return out.error ? bad(out.error) : NextResponse.json({ ok: true, pendingId: out.pendingId });
     }
 
     // Confirms the email from sign-up. Passkey and authenticator come next.
     if (action === 'verify') {
-      if (await tooMany(`hallie:acct:rl:verify:${ip}`, 20, 3600)) return bad('Too many tries. Try again later.', 429);
+      if (await tooMany(`hallie:acct:rl2:verify:${ip}`, 20, 3600)) return bad('Too many tries. Try again later.', 429);
       const out = await verifyEmail(String(body.pendingId ?? ''), body.code);
       if (out.error) return bad(out.error);
       return NextResponse.json(await stageResponse(request, out.accountId, ['password', 'email', 'email-sent'], { username: out.username }));
@@ -194,6 +199,15 @@ export async function POST(request) {
       return NextResponse.json(await stageResponse(request, accountId, done));
     }
 
+    // Same answer whether or not the email has an account.
+    if (action === 'forgot-username') {
+      if (await tooMany(`hallie:acct:rl2:username:${ip}`, 5, 3600)) return bad('Too many tries. Try again later.', 429);
+      await sendForgottenUsername(body.email).catch((error) => {
+        console.error('[hallie-account] username email failed:', error?.message ?? error);
+      });
+      return NextResponse.json({ ok: true });
+    }
+
     // ── Reset: any two of the four ways ───────────────────────────────────
     if (action === 'reset-options') {
       const id = await findAccountId(body.identifier);
@@ -207,16 +221,18 @@ export async function POST(request) {
       } });
     }
     if (action === 'reset-start') {
-      if (await tooMany(`hallie:acct:rl:reset:${ip}`, 10, 3600)) return bad('Too many tries. Try again later.', 429);
+      if (await tooMany(`hallie:acct:rl2:reset:${ip}`, 10, 3600)) return bad('Too many tries. Try again later.', 429);
       const id = await findAccountId(body.identifier);
       if (id) {
         const sec = await security(id);
-        if (sec?.need?.email) await sendLoginEmailCode(id, 'TJB reset').catch(() => {});
+        if (sec?.need?.email) await sendLoginEmailCode(id, 'TJB reset').catch((error) => {
+          console.error('[hallie-account] reset code email failed:', error?.message ?? error);
+        });
       }
       return NextResponse.json({ ok: true });
     }
     if (action === 'reset-passkey-options') {
-      if (await tooMany(`hallie:acct:rl:reset:${ip}`, 10, 3600)) return bad('Too many tries. Try again later.', 429);
+      if (await tooMany(`hallie:acct:rl2:reset-passkey:${ip}`, 10, 3600)) return bad('Too many tries. Try again later.', 429);
       const id = await findAccountId(body.identifier);
       const keys = id ? await listPasskeys('hallie', id) : [];
       if (!keys.length) return NextResponse.json({ ok: true, options: null });
@@ -225,7 +241,7 @@ export async function POST(request) {
     }
     if (action === 'reset-finish') {
       const ident = String(body.identifier ?? '').trim().toLowerCase().slice(0, 254);
-      if (await tooMany(`hallie:acct:rl:resetfin:${ip}`, 10, 3600) || await tooMany(`hallie:acct:rl:resetname:${ident}`, 10, 3600)) {
+      if (await tooMany(`hallie:acct:rl2:resetfin:${ip}`, 10, 3600) || await tooMany(`hallie:acct:rl2:resetname:${ident}`, 10, 3600)) {
         return bad('Too many tries. Try again later.', 429);
       }
       const target = body.target;
@@ -262,7 +278,7 @@ export async function POST(request) {
     }
 
     if (action === 'reset-email-finish') {
-      if (await tooMany(`hallie:acct:rl:reset-email-finish:${ip}`, 8, 3600)) return bad('Too many tries. Try again later.', 429);
+      if (await tooMany(`hallie:acct:rl2:reset-email-finish:${ip}`, 8, 3600)) return bad('Too many tries. Try again later.', 429);
       const id = await findAccountId(body.identifier);
       if (!id) return bad('That email change expired. Start again.', 400);
       const out = await confirmEmailChange(id, body.code);
@@ -294,7 +310,7 @@ export async function POST(request) {
     if (!acct || acct.banned) return bad('Sign in first.', 401);
 
     if (action === 'email-change-start') {
-      if (await tooMany(`hallie:acct:rl:email-change:${accountId}:${ip}`, 5, 3600)) return bad('Too many tries. Try again later.', 429);
+      if (await tooMany(`hallie:acct:rl2:email-change:${accountId}:${ip}`, 5, 3600)) return bad('Too many tries. Try again later.', 429);
       if (!(await passwordMatches(accountId, String(body.password ?? '')))) {
         await recordFail(`acct:${accountId}`, `ip:${ip}`);
         return bad('That password is not right.', 401);
@@ -304,7 +320,7 @@ export async function POST(request) {
       return out.error ? bad(out.error) : NextResponse.json({ ok: true });
     }
     if (action === 'email-change-finish') {
-      if (await tooMany(`hallie:acct:rl:email-change-finish:${accountId}:${ip}`, 8, 3600)) return bad('Too many tries. Try again later.', 429);
+      if (await tooMany(`hallie:acct:rl2:email-change-finish:${accountId}:${ip}`, 8, 3600)) return bad('Too many tries. Try again later.', 429);
       const out = await confirmEmailChange(accountId, body.code);
       if (out.error) return bad(out.error, 400);
       const res = NextResponse.json({ ok: true });

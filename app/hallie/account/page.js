@@ -60,6 +60,7 @@ export default function HallieAccount() {
   const [identifier, setIdentifier] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
+  const [forgotEmail, setForgotEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pendingId, setPendingId] = useState('');
   const [code, setCode] = useState('');
@@ -128,6 +129,7 @@ export default function HallieAccount() {
     setCode('');
     setTotpSetup(null);
     setMode('chain');
+    if (data.emailError) setError(data.emailError);
     if (data.next === 'enroll-totp') {
       const t = await call({ action: 'step', stage: 'enroll-totp', phase: 'options', stageToken: data.stageToken });
       setTotpSetup({ secret: t.secret, uri: t.uri, qr: await QRCode.toDataURL(t.uri, { margin: 1, width: 220 }) });
@@ -208,6 +210,11 @@ export default function HallieAccount() {
   const removePasskey = (id) => run(async () => { await call({ action: 'passkey-remove', id }); await refresh(); });
   const logout = () => run(async () => { await call({ action: 'logout' }); try { localStorage.removeItem('hallie:chat:v1'); } catch { /* ignore */ } setMe(null); setMode('login'); });
 
+  const sendUsername = (e) => {
+    e.preventDefault();
+    run(async () => { await call({ action: 'forgot-username', email: forgotEmail.trim() }); setRMsg('If an account uses that email, we sent the username to it.'); });
+  };
+
   // Reset
   const resetSendEmail = () => run(async () => { await call({ action: 'reset-start', identifier }); setRMsg('If that account exists, we emailed a code.'); });
   const resetFinish = (e) => {
@@ -277,6 +284,7 @@ export default function HallieAccount() {
             <div className="acct-form">
               <button className="acct-link" onClick={() => { setError(''); setMode('signup'); }}>Create an account</button>
               <button className="acct-link" onClick={() => { setError(''); setRMsg(''); setMode('reset'); }}>Reset something</button>
+              <button className="acct-link" onClick={() => { setError(''); setRMsg(''); setMode('forgot'); }}>Forgot username?</button>
             </div>
           </>
         )}
@@ -339,6 +347,19 @@ export default function HallieAccount() {
           </>
         )}
 
+        {mode === 'forgot' && (
+          <>
+            <p className="login-note">Enter your account email and we will send you your username.</p>
+            {rMsg && <p className="login-note">{rMsg}</p>}
+            <form className="acct-form" onSubmit={sendUsername}>
+              <div><label className="acct-label">Email address</label>
+                <input className="acct-input" type="email" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} autoComplete="email" required /></div>
+              <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Email my username'}</button>
+            </form>
+            <button className="acct-link" onClick={() => { setError(''); setRMsg(''); setMode('login'); }}>Back to log in</button>
+          </>
+        )}
+
         {mode === 'reset' && (
           <>
             <p className="login-note">Choose what to reset. For an email reset, verify with your passkey, authenticator code, and password when those methods are enabled on your account. The new email address is confirmed separately.</p>
@@ -347,8 +368,6 @@ export default function HallieAccount() {
               <div><label className="acct-label">Username or email</label>
                 <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
                 {hasSymbol(identifier) && <p className="login-note">{SYMBOL_NOTE}</p>}</div>
-              {rTarget === 'email' && <div><label className="acct-label">New email address</label>
-                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" /></div>}
               <div><label className="acct-label">What do you want to reset?</label>
                 <select className="acct-input" value={rTarget} onChange={(e) => setRTarget(e.target.value)}>
                   <option value="password">My password</option>
@@ -356,6 +375,8 @@ export default function HallieAccount() {
                   <option value="passkey">My passkey</option>
                   <option value="email">My email address</option>
                 </select></div>
+              {rTarget === 'email' && <div><label className="acct-label">New email address</label>
+                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" /></div>}
               {rTarget !== 'password' && <div><label className="acct-label">Password</label>
                 <input className="acct-input" type="password" value={rProofs.password} onChange={(e) => setRProofs({ ...rProofs, password: e.target.value })} />
                 <small className="login-note">If enabled on your account.</small></div>}
