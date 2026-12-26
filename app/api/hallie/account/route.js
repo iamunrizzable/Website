@@ -7,7 +7,7 @@ import {
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
   security, nextStage, sendLoginEmailCode, checkLoginEmailCode, beginTotpSetup, confirmTotpSetup, beginEmailChange, confirmEmailChange,
-  checkAccountTotp, setRequirement, requestAccountDeletion, restoreAccount, createDeviceSession, deviceAllowed, DEVICE_COOKIE, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
+  checkAccountTotp, setRequirement, sendForgottenUsername, requestAccountDeletion, restoreAccount, createDeviceSession, deviceAllowed, DEVICE_COOKIE, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
 } from '@/lib/hallie-accounts';
 import {
   listPasskeys, publicPasskey, beginRegistration, finishRegistration, removePasskey,
@@ -197,6 +197,15 @@ export async function POST(request) {
       const sec2 = await security(accountId);
       if (nextStage(sec2, done) === 'complete') return finish(request, accountId, marker);
       return NextResponse.json(await stageResponse(request, accountId, done));
+    }
+
+    // Same answer whether or not the email has an account.
+    if (action === 'forgot-username') {
+      if (await tooMany(`hallie:acct:rl2:username:${ip}`, 5, 3600)) return bad('Too many tries. Try again later.', 429);
+      await sendForgottenUsername(body.email).catch((error) => {
+        console.error('[hallie-account] username email failed:', error?.message ?? error);
+      });
+      return NextResponse.json({ ok: true });
     }
 
     // ── Reset: any two of the four ways ───────────────────────────────────
