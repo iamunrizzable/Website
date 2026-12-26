@@ -38,6 +38,14 @@ async function tooMany(key, max, seconds) {
 const bad = (error, status = 400) => NextResponse.json({ error }, { status });
 const FAIL = 'That did not check out.';
 
+// The emailed code counts for recovery when it is switched on, and also when no
+// authenticator or passkey is active: otherwise a password reset would need no
+// proof at all, only the username.
+function emailRecovery(sec) {
+  return !!sec?.need?.email
+    || !((sec?.need?.totp && sec?.hasTotp) || (sec?.need?.passkey && sec?.hasPasskey));
+}
+
 async function disconnectTikTokForSession(cookieStore) {
   const sessionId = cookieStore.get(SESSION_COOKIE)?.value ?? null;
   if (!sessionId) return;
@@ -215,7 +223,7 @@ export async function POST(request) {
       const sec = await security(id);
       return NextResponse.json({ ok: true, methods: {
         password: true,
-        email: !!sec?.need?.email,
+        email: emailRecovery(sec),
         authenticator: !!sec?.need?.totp && !!sec?.hasTotp,
         passkey: !!sec?.need?.passkey && !!sec?.hasPasskey,
       } });
@@ -225,7 +233,7 @@ export async function POST(request) {
       const id = await findAccountId(body.identifier);
       if (id) {
         const sec = await security(id);
-        if (sec?.need?.email) await sendLoginEmailCode(id, 'TJB reset').catch((error) => {
+        if (emailRecovery(sec)) await sendLoginEmailCode(id, 'TJB reset').catch((error) => {
           console.error('[hallie-account] reset code email failed:', error?.message ?? error);
         });
       }
@@ -251,7 +259,7 @@ export async function POST(request) {
       const sec = await security(id);
       const enabled = {
         password: true,
-        email: !!sec?.need?.email,
+        email: emailRecovery(sec),
         authenticator: !!sec?.need?.totp && !!sec?.hasTotp,
         passkey: !!sec?.need?.passkey && !!sec?.hasPasskey,
       };
