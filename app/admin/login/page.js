@@ -166,16 +166,15 @@ export default function AdminLogin() {
                 {error && <div className="login-error">{error}</div>}
                 {resetMessage && <p style={{ color: '#a5f3fc', fontSize: 13 }}>{resetMessage}</p>}
                 <p style={{ color: '#a5f3fc', fontSize: 13, lineHeight: 1.5 }}>Choose the recovery method to reset. Every other enabled method is required; disabled methods are not required.</p>
-                <button type="button" className="sign-in-btn" disabled={loading} onClick={loadResetMethods}>Load enabled recovery methods</button>
+                <div className="field-group">
+                  <label className="field-label">What do you need to reset?</label>
+                  <select className="field-input" value={resetTarget} onChange={(e) => setResetTarget(e.target.value)}>
+                    {(!resetMethods || resetMethods.password) && <option value="password">Admin password</option>}
+                    {(!resetMethods || resetMethods.authenticator) && <option value="authenticator">Authenticator app</option>}
+                    {(!resetMethods || resetMethods.passkey) && <option value="passkey">Passkey</option>}
+                  </select>
+                </div>
                 {resetMethods && <>
-                  <div className="field-group">
-                    <label className="field-label">What do you need to reset?</label>
-                    <select className="field-input" value={resetTarget} onChange={(e) => setResetTarget(e.target.value)}>
-                      {resetMethods.password && <option value="password">Admin password</option>}
-                      {resetMethods.authenticator && <option value="authenticator">Authenticator app</option>}
-                      {resetMethods.passkey && <option value="passkey">Passkey</option>}
-                    </select>
-                  </div>
                   {resetTarget !== 'password' && resetMethods.password && <div className="field-group">
                     <label className="field-label">Current admin password</label>
                     <input className="field-input" type="password" value={resetProofs.password} onChange={(e) => setResetProofs((p) => ({ ...p, password: e.target.value }))} autoComplete="current-password" />
@@ -239,7 +238,7 @@ export default function AdminLogin() {
                 ) : (
                   <button type="submit" className="sign-in-btn" disabled={loading}>{loading ? 'Signing in…' : stage ? 'Continue' : 'Sign In'}</button>
                 )}
-                {!stage && <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} onClick={() => { setResetMode(true); setError(''); }}>Reset admin account</button>}
+                {!stage && <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} onClick={() => { setResetMode(true); loadResetMethods(); }}>Reset admin account</button>}
               </form>
             )}
           </div>
