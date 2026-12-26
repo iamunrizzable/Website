@@ -210,14 +210,6 @@ export default function HallieAccount() {
 
   // Reset
   const resetSendEmail = () => run(async () => { await call({ action: 'reset-start', identifier }); setRMsg('If that account exists, we emailed a code.'); });
-  const resetPasskey = () => run(async () => {
-    if (!identifier.trim()) throw new Error('Enter your username or email first.');
-    const o = await call({ action: 'reset-passkey-options', identifier: identifier.trim() });
-    if (!o.options) throw new Error('No passkey is registered for that account, or the account could not be found.');
-    const response = await startAuthentication({ optionsJSON: o.options });
-    setRProofs((p) => ({ ...p, passkey: { token: o.token, response } }));
-    setRMsg('Passkey verified.');
-  });
   const resetFinish = (e) => {
     e.preventDefault();
     run(async () => {
@@ -226,17 +218,38 @@ export default function HallieAccount() {
         setRMsg('Email changed. Sign in again using your new email address.');
         setREmailPending(false);
         setREmailCode('');
-      } else {
-        const result = await call({ action: 'reset-finish', identifier, target: rTarget, proofs: rProofs, newPassword: rNewPw, newEmail: rTarget === 'email' ? rNewEmail : undefined });
-        if (rTarget === 'email' && result.emailChangePending) {
-          setREmailPending(true);
-          setRMsg('A verification code was sent to the new email address.');
-        } else {
-          setRMsg('Done. Log in again. You will be asked to set up anything you reset.');
-        }
-        setRProofs({ password: '', email: '', totp: '', passkey: null });
-        setRNewPw('');
+        return;
       }
+
+      // Look up the account's enabled recovery methods only after the user
+      // submits the completed form. If a passkey is enabled and is required,
+      // invoke the native passkey prompt as part of this same Reset action.
+      const lookup = await call({ action: 'reset-options', identifier: identifier.trim() });
+      if (!lookup.methods) throw new Error('We could not find that account.');
+      let proofs = { ...rProofs };
+      if (rTarget !== 'passkey' && lookup.methods.passkey && !proofs.passkey) {
+        const start = await call({ action: 'reset-passkey-options', identifier: identifier.trim() });
+        if (!start.options || !start.token) throw new Error('A passkey is enabled, but a passkey challenge could not be started.');
+        const response = await startAuthentication({ optionsJSON: start.options });
+        proofs.passkey = { token: start.token, response };
+      }
+
+      const result = await call({
+        action: 'reset-finish',
+        identifier: identifier.trim(),
+        target: rTarget,
+        proofs,
+        newPassword: rNewPw,
+        newEmail: rTarget === 'email' ? rNewEmail : undefined,
+      });
+      if (rTarget === 'email' && result.emailChangePending) {
+        setREmailPending(true);
+        setRMsg('A verification code was sent to the new email address.');
+      } else {
+        setRMsg('Done. Log in again. You will be asked to set up anything you reset.');
+      }
+      setRProofs({ password: '', email: '', totp: '', passkey: null });
+      setRNewPw('');
     });
   };
 
@@ -331,11 +344,11 @@ export default function HallieAccount() {
             <p className="login-note">Choose what to reset. For an email reset, verify with your passkey, authenticator code, and password when those methods are enabled on your account. The new email address is confirmed separately.</p>
             {rMsg && <p className="login-note">{rMsg}</p>}
             <form className="acct-form" onSubmit={resetFinish}>
-              {rTarget === 'email' && <div><label className="acct-label">New email address</label>
-                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" /></div>}
               <div><label className="acct-label">Username or email</label>
                 <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
                 {hasSymbol(identifier) && <p className="login-note">{SYMBOL_NOTE}</p>}</div>
+              {rTarget === 'email' && <div><label className="acct-label">New email address</label>
+                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" /></div>}
               <div><label className="acct-label">What do you want to reset?</label>
                 <select className="acct-input" value={rTarget} onChange={(e) => setRTarget(e.target.value)}>
                   <option value="password">My password</option>
@@ -353,9 +366,7 @@ export default function HallieAccount() {
               {rTarget !== 'authenticator' && <div><label className="acct-label">Authenticator code</label>
                 <input className="acct-input" inputMode="numeric" maxLength={6} value={rProofs.totp} onChange={(e) => setRProofs({ ...rProofs, totp: e.target.value.replace(/\D/g, '') })} />
                 <small className="login-note">If enabled on your account.</small></div>}
-              {rTarget !== 'passkey' && <div>
-                <button type="button" className="acct-link" disabled={busy} onClick={resetPasskey}>{rProofs.passkey ? 'Passkey verified ✓' : 'Verify with passkey'}</button>
-                <small className="login-note">If enabled on your account.</small></div>}
+              {rTarget !== 'passkey' && <small className="login-note">Passkey verification will start automatically when you select Reset, if enabled on your account.</small>}
               {rTarget === 'email' && rEmailPending && <div><label className="acct-label">Email verification code</label>
                 <input className="acct-input" inputMode="numeric" maxLength={6} value={rEmailCode} onChange={(e) => setREmailCode(e.target.value.replace(/\D/g, ''))} /></div>}
               {rTarget === 'password' && <div><label className="acct-label">New password (10 or more characters)</label>
