@@ -331,6 +331,8 @@ export default function HallieAccount() {
             <p className="login-note">Choose what to reset. For an email reset, verify with your passkey, authenticator code, and password when those methods are enabled on your account. The new email address is confirmed separately.</p>
             {rMsg && <p className="login-note">{rMsg}</p>}
             <form className="acct-form" onSubmit={resetFinish}>
+              {rTarget === 'email' && <div><label className="acct-label">New email address</label>
+                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" /></div>}
               <div><label className="acct-label">Username or email</label>
                 <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
                 {hasSymbol(identifier) && <p className="login-note">{SYMBOL_NOTE}</p>}</div>
@@ -354,8 +356,6 @@ export default function HallieAccount() {
               {rTarget !== 'passkey' && <div>
                 <button type="button" className="acct-link" disabled={busy} onClick={resetPasskey}>{rProofs.passkey ? 'Passkey verified ✓' : 'Verify with passkey'}</button>
                 <small className="login-note">If enabled on your account.</small></div>}
-              {rTarget === 'email' && <div><label className="acct-label">New email address</label>
-                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" /></div>}
               {rTarget === 'email' && rEmailPending && <div><label className="acct-label">Email verification code</label>
                 <input className="acct-input" inputMode="numeric" maxLength={6} value={rEmailCode} onChange={(e) => setREmailCode(e.target.value.replace(/\D/g, ''))} /></div>}
               {rTarget === 'password' && <div><label className="acct-label">New password (10 or more characters)</label>
