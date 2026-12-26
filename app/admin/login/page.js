@@ -152,7 +152,7 @@ export default function AdminLogin() {
               <form onSubmit={finishReset}>
                 {error && <div className="login-error">{error}</div>}
                 {resetMessage && <p style={{ color: '#a5f3fc', fontSize: 13 }}>{resetMessage}</p>}
-                <p style={{ color: '#a5f3fc', fontSize: 13, lineHeight: 1.5 }}>Reset using any two of these four proofs: password, emailed code, authenticator, or passkey. The factor being reset cannot prove your identity.</p>
+                <p style={{ color: '#a5f3fc', fontSize: 13, lineHeight: 1.5 }}>Verify every enabled recovery method other than the one being reset: password, emailed code, authenticator, and passkey.</p>
                 <div className="field-group">
                   <label className="field-label">What do you need to reset?</label>
                   <select className="field-input" value={resetTarget} onChange={(e) => setResetTarget(e.target.value)}>
