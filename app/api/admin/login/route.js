@@ -108,7 +108,7 @@ export async function POST(request) {
       return NextResponse.json({ ok: true });
     }
     if (body.action === 'reset-passkey-options') {
-      if (await tooMany(`admin:reset:start:${ip}`)) return NextResponse.json({ error: 'Too many tries. Try again later.' }, { status: 429 });
+      if (await tooMany(`admin:reset:passkey:${ip}`)) return NextResponse.json({ error: 'Too many tries. Try again later.' }, { status: 429 });
       const keys = await listPasskeys('admin');
       if (!keys.length) return NextResponse.json({ ok: true, options: null });
       const { options, token } = await beginAuthentication(request, 'admin');
