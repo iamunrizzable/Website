@@ -211,11 +211,12 @@ export default function HallieAccount() {
   // Reset
   const resetSendEmail = () => run(async () => { await call({ action: 'reset-start', identifier }); setRMsg('If that account exists, we emailed a code.'); });
   const resetPasskey = () => run(async () => {
-    const o = await call({ action: 'reset-passkey-options', identifier });
-    if (!o.options) throw new Error('No passkey found for that account.');
+    if (!identifier.trim()) throw new Error('Enter your username or email first.');
+    const o = await call({ action: 'reset-passkey-options', identifier: identifier.trim() });
+    if (!o.options) throw new Error('No passkey is registered for that account, or the account could not be found.');
     const response = await startAuthentication({ optionsJSON: o.options });
     setRProofs((p) => ({ ...p, passkey: { token: o.token, response } }));
-    setRMsg('Passkey proof added.');
+    setRMsg('Passkey verified.');
   });
   const resetFinish = (e) => {
     e.preventDefault();
@@ -330,6 +331,8 @@ export default function HallieAccount() {
             <p className="login-note">Choose what to reset. For an email reset, verify with your passkey, authenticator code, and password when those methods are enabled on your account. The new email address is confirmed separately.</p>
             {rMsg && <p className="login-note">{rMsg}</p>}
             <form className="acct-form" onSubmit={resetFinish}>
+              {rTarget === 'email' && <div><label className="acct-label">New email address</label>
+                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" /></div>}
               <div><label className="acct-label">Username or email</label>
                 <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
                 {hasSymbol(identifier) && <p className="login-note">{SYMBOL_NOTE}</p>}</div>
@@ -351,10 +354,8 @@ export default function HallieAccount() {
                 <input className="acct-input" inputMode="numeric" maxLength={6} value={rProofs.totp} onChange={(e) => setRProofs({ ...rProofs, totp: e.target.value.replace(/\D/g, '') })} />
                 <small className="login-note">If enabled on your account.</small></div>}
               {rTarget !== 'passkey' && <div>
-                <button type="button" className="acct-link" disabled={busy || !identifier} onClick={resetPasskey}>{rProofs.passkey ? 'Passkey proof added ✓' : 'Verify with passkey'}</button>
+                <button type="button" className="acct-link" disabled={busy} onClick={resetPasskey}>{rProofs.passkey ? 'Passkey verified ✓' : 'Verify with passkey'}</button>
                 <small className="login-note">If enabled on your account.</small></div>}
-              {rTarget === 'email' && <div><label className="acct-label">New email address</label>
-                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" /></div>}
               {rTarget === 'email' && rEmailPending && <div><label className="acct-label">Email verification code</label>
                 <input className="acct-input" inputMode="numeric" maxLength={6} value={rEmailCode} onChange={(e) => setREmailCode(e.target.value.replace(/\D/g, ''))} /></div>}
               {rTarget === 'password' && <div><label className="acct-label">New password (10 or more characters)</label>
