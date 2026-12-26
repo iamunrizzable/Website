@@ -327,11 +327,11 @@ export default function HallieAccount() {
 
         {mode === 'reset' && (
           <>
-            <p className="login-note">To reset anything, prove it is you with any two of these four: password, passkey, emailed code, authenticator code. The thing you are resetting cannot count.</p>
+            <p className="login-note">Choose what to reset. For an email reset, verify with your passkey, authenticator code, and password when those methods are enabled on your account. The new email address is confirmed separately.</p>
             {rMsg && <p className="login-note">{rMsg}</p>}
             <form className="acct-form" onSubmit={resetFinish}>
               <div><label className="acct-label">Username or email</label>
-                <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
+                <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
                 {hasSymbol(identifier) && <p className="login-note">{SYMBOL_NOTE}</p>}</div>
               <div><label className="acct-label">What do you want to reset?</label>
                 <select className="acct-input" value={rTarget} onChange={(e) => setRTarget(e.target.value)}>
@@ -340,21 +340,25 @@ export default function HallieAccount() {
                   <option value="passkey">My passkey</option>
                   <option value="email">My email address</option>
                 </select></div>
-              {rTarget !== 'password' && <div><label className="acct-label">Password (one way)</label>
-                <input className="acct-input" type="password" value={rProofs.password} onChange={(e) => setRProofs({ ...rProofs, password: e.target.value })} /></div>}
-              {rTarget !== 'email' && <div><label className="acct-label">Emailed code (another way)</label>
+              {rTarget !== 'password' && <div><label className="acct-label">Password</label>
+                <input className="acct-input" type="password" value={rProofs.password} onChange={(e) => setRProofs({ ...rProofs, password: e.target.value })} />
+                <small className="login-note">If enabled on your account.</small></div>}
+              {rTarget !== 'email' && <div><label className="acct-label">Emailed code</label>
                 <input className="acct-input" inputMode="numeric" maxLength={6} value={rProofs.email} onChange={(e) => setRProofs({ ...rProofs, email: e.target.value.replace(/\D/g, '') })} />
+                <small className="login-note">If enabled on your account.</small>
                 <button type="button" className="acct-link" disabled={busy || !identifier} onClick={resetSendEmail}>Email me a code</button></div>}
-              {rTarget !== 'authenticator' && <div><label className="acct-label">Authenticator code (another way)</label>
-                <input className="acct-input" inputMode="numeric" maxLength={6} value={rProofs.totp} onChange={(e) => setRProofs({ ...rProofs, totp: e.target.value.replace(/\D/g, '') })} /></div>}
+              {rTarget !== 'authenticator' && <div><label className="acct-label">Authenticator code</label>
+                <input className="acct-input" inputMode="numeric" maxLength={6} value={rProofs.totp} onChange={(e) => setRProofs({ ...rProofs, totp: e.target.value.replace(/\D/g, '') })} />
+                <small className="login-note">If enabled on your account.</small></div>}
               {rTarget !== 'passkey' && <div>
-                <button type="button" className="acct-link" disabled={busy || !identifier} onClick={resetPasskey}>{rProofs.passkey ? 'Passkey proof added ✓' : 'Prove it with my passkey'}</button></div>}
+                <button type="button" className="acct-link" disabled={busy || !identifier} onClick={resetPasskey}>{rProofs.passkey ? 'Passkey proof added ✓' : 'Verify with passkey'}</button>
+                <small className="login-note">If enabled on your account.</small></div>}
               {rTarget === 'email' && <div><label className="acct-label">New email address</label>
-                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" required /></div>}
+                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" /></div>}
               {rTarget === 'email' && rEmailPending && <div><label className="acct-label">Email verification code</label>
-                <input className="acct-input" inputMode="numeric" maxLength={6} value={rEmailCode} onChange={(e) => setREmailCode(e.target.value.replace(/\D/g, ''))} required /></div>}
+                <input className="acct-input" inputMode="numeric" maxLength={6} value={rEmailCode} onChange={(e) => setREmailCode(e.target.value.replace(/\D/g, ''))} /></div>}
               {rTarget === 'password' && <div><label className="acct-label">New password (10 or more characters)</label>
-                <input className="acct-input" type="password" minLength={10} value={rNewPw} onChange={(e) => setRNewPw(e.target.value)} autoComplete="new-password" required /></div>}
+                <input className="acct-input" type="password" minLength={10} value={rNewPw} onChange={(e) => setRNewPw(e.target.value)} autoComplete="new-password" /></div>}
               <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Reset'}</button>
             </form>
             <button className="acct-link" onClick={() => { setError(''); setMode('login'); }}>Back to log in</button>
