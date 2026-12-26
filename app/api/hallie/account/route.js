@@ -225,8 +225,8 @@ export async function POST(request) {
       const required = [];
       if (target !== 'password') required.push(['password', !!p.password && await passwordMatches(id, p.password)]);
       if (target !== 'email' && enabled.email !== false) required.push(['email', !!p.email && await checkLoginEmailCode(id, p.email, 'TJB reset')]);
-      if (target !== 'authenticator' && enabled.totp !== false) required.push(['authenticator', !!p.totp && await checkAccountTotp(id, p.totp)]);
-      if (target !== 'passkey' && enabled.passkey !== false) {
+      if (target !== 'authenticator' && enabled.totp !== false && sec.hasTotp) required.push(['authenticator', !!p.totp && await checkAccountTotp(id, p.totp)]);
+      if (target !== 'passkey' && enabled.passkey !== false && sec.hasPasskey) {
         required.push(['passkey', !!(sec.hasPasskey && p.passkey?.response
           && await finishAuthentication(request, 'hallie', { token: p.passkey.token, response: p.passkey.response, owner: id }))]);
       }
