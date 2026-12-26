@@ -128,6 +128,7 @@ export default function HallieAccount() {
     setCode('');
     setTotpSetup(null);
     setMode('chain');
+    if (data.emailError) setError(data.emailError);
     if (data.next === 'enroll-totp') {
       const t = await call({ action: 'step', stage: 'enroll-totp', phase: 'options', stageToken: data.stageToken });
       setTotpSetup({ secret: t.secret, uri: t.uri, qr: await QRCode.toDataURL(t.uri, { margin: 1, width: 220 }) });

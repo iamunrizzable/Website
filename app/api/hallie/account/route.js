@@ -64,7 +64,12 @@ async function stageResponse(request, accountId, done, extra = {}) {
     out.options = options; out.token = token;
   }
   if (next === 'email' && !done.includes('email-sent')) {
-    await sendLoginEmailCode(accountId).catch(() => {});
+    const sent = await sendLoginEmailCode(accountId).catch((error) => {
+      console.error('[hallie-account] sign-in code email failed:', error?.message ?? error);
+      return null;
+    });
+    if (sent === null) out.emailError = 'We could not send the code email. Start again in a few minutes.';
+    else if (!sent) out.emailError = 'Too many codes sent. Try again in an hour.';
   }
   return out;
 }
@@ -211,7 +216,9 @@ export async function POST(request) {
       const id = await findAccountId(body.identifier);
       if (id) {
         const sec = await security(id);
-        if (sec?.need?.email) await sendLoginEmailCode(id, 'TJB reset').catch(() => {});
+        if (sec?.need?.email) await sendLoginEmailCode(id, 'TJB reset').catch((error) => {
+          console.error('[hallie-account] reset code email failed:', error?.message ?? error);
+        });
       }
       return NextResponse.json({ ok: true });
     }
