@@ -344,11 +344,11 @@ export default function HallieAccount() {
             <p className="login-note">Choose what to reset. For an email reset, verify with your passkey, authenticator code, and password when those methods are enabled on your account. The new email address is confirmed separately.</p>
             {rMsg && <p className="login-note">{rMsg}</p>}
             <form className="acct-form" onSubmit={resetFinish}>
-              {rTarget === 'email' && <div><label className="acct-label">New email address</label>
-                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" /></div>}
               <div><label className="acct-label">Username or email</label>
                 <input className="acct-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
                 {hasSymbol(identifier) && <p className="login-note">{SYMBOL_NOTE}</p>}</div>
+              {rTarget === 'email' && <div><label className="acct-label">New email address</label>
+                <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" /></div>}
               <div><label className="acct-label">What do you want to reset?</label>
                 <select className="acct-input" value={rTarget} onChange={(e) => setRTarget(e.target.value)}>
                   <option value="password">My password</option>
