@@ -104,6 +104,7 @@ export async function proxy(request) {
   // Login page, login API, and Business OAuth always pass through
   if (
     pathname === '/admin/login' ||
+    pathname.startsWith('/admin/login/') ||
     pathname === '/api/admin/login' ||
     pathname.startsWith('/auth/tiktok/')
   ) {

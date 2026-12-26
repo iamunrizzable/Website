@@ -2,7 +2,7 @@
 
 import './page.css';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import QRCode from 'qrcode';
@@ -30,6 +30,7 @@ export default function AdminLogin() {
   const [resetNewPassword, setResetNewPassword] = useState('');
   const [resetMessage, setResetMessage] = useState('');
   const [resetMethods, setResetMethods] = useState(null);
+  const [resetStep, setResetStep] = useState('target');
 
   async function post(payload) {
     const res = await fetch('/api/admin/login', {
@@ -76,50 +77,77 @@ export default function AdminLogin() {
     return data;
   }
 
-  async function loadResetMethods() {
-    setLoading(true); setError('');
+  // Reset: one page per item, the same path TJB accounts use. Proofs are
+  // collected page by page and checked together by the server at the end.
+  async function openReset() {
+    setResetMode(true); setResetStep('target'); setResetMethods(null); setError(''); setResetMessage('');
+    setResetProofs({ password: '', email: '', totp: '', passkey: null }); setResetNewPassword('');
     try {
       const data = await resetPost({ action: 'reset-options' });
       setResetMethods(data.methods);
-      const first = ['password', 'authenticator', 'passkey'].find((key) => data.methods?.[key]);
-      if (first) setResetTarget(first);
-      setResetMessage('Enabled recovery methods loaded. Every enabled method other than the selected target is required.');
     } catch (err) { setError(err.message); }
-    finally { setLoading(false); }
+  }
+
+  const resetSteps = () => {
+    const m = resetMethods || {};
+    return ['target',
+      ...(resetTarget !== 'password' && m.password ? ['password'] : []),
+      ...(m.email ? ['email-code'] : []),
+      ...(resetTarget !== 'authenticator' && m.authenticator ? ['authenticator'] : []),
+      ...(resetTarget === 'password' ? ['new-password'] : []),
+      'confirm'];
+  };
+  const needsPasskey = resetTarget !== 'passkey' && !!resetMethods?.passkey;
+
+  function resetBack() {
+    setError(''); setResetMessage('');
+    const steps = resetSteps();
+    const i = steps.indexOf(resetStep);
+    if (i <= 0) { setResetMode(false); return; }
+    setResetStep(steps[i - 1]);
   }
 
   async function sendResetCode() {
     setLoading(true); setError(''); setResetMessage('');
     try {
       await resetPost({ action: 'reset-start' });
-      setResetMessage('If the admin account is eligible, a recovery code has been sent to the admin email address.');
+      setResetMessage('A recovery code was sent to the admin email address.');
     } catch (err) { setError(err.message); }
     finally { setLoading(false); }
   }
 
-  async function proveResetPasskey() {
-    setLoading(true); setError('');
+  async function resetNext(e) {
+    e.preventDefault(); setError(''); setResetMessage('');
+    if (resetStep !== 'confirm') {
+      const steps = resetSteps();
+      setResetStep(steps[steps.indexOf(resetStep) + 1]);
+      return;
+    }
+    setLoading(true);
     try {
-      const start = await resetPost({ action: 'reset-passkey-options' });
-      if (!start.options) throw new Error('No admin passkey is registered.');
-      const response = await startAuthentication({ optionsJSON: start.options });
-      setResetProofs((p) => ({ ...p, passkey: { token: start.token, response } }));
-      setResetMessage('Passkey proof added.');
-    } catch (err) { setError(err?.name === 'NotAllowedError' ? 'Passkey was cancelled.' : err.message); }
-    finally { setLoading(false); }
-  }
-
-  async function finishReset(e) {
-    e.preventDefault(); setLoading(true); setError(''); setResetMessage('');
-    try {
-      await resetPost({ action: 'reset-finish', target: resetTarget, proofs: resetProofs, newPassword: resetNewPassword });
-      setResetMessage(`Admin ${resetTarget} reset. Return to sign in; the reset factor will be enrolled again if needed.`);
+      const proofs = { ...resetProofs };
+      if (needsPasskey) {
+        const start = await resetPost({ action: 'reset-passkey-options' });
+        if (!start.options) throw new Error('No admin passkey is registered.');
+        proofs.passkey = { token: start.token, response: await startAuthentication({ optionsJSON: start.options }) };
+      }
+      await resetPost({ action: 'reset-finish', target: resetTarget, proofs, newPassword: resetNewPassword });
       setResetProofs({ password: '', email: '', totp: '', passkey: null });
       setResetNewPassword('');
-      setResetMode(false);
-    } catch (err) { setError(err.message); }
-    finally { setLoading(false); }
+      setResetStep('done');
+      setResetMessage(`Admin ${resetTarget} reset. Sign in again; anything you reset will be set up again if needed.`);
+    } catch (err) {
+      setError(err?.name === 'NotAllowedError' ? 'Passkey was cancelled.' : err.message);
+    } finally { setLoading(false); }
   }
+
+  // Each screen has its own address. Progress lives in this page, so opening
+  // one of these addresses directly starts from the sign-in page.
+  const path = resetMode ? `/reset/${resetStep}` : stage ? `/sign-in/${stage.next}` : '';
+  useEffect(() => {
+    const url = `/admin/login${path}`;
+    if (window.location.pathname !== url) window.history.replaceState(null, '', url + window.location.search);
+  }, [path]);
 
   async function handleEnroll() {
     setLoading(true);
@@ -162,43 +190,37 @@ export default function AdminLogin() {
 
           <div className="login-card">
             {resetMode ? (
-              <form onSubmit={finishReset}>
+              <form onSubmit={resetNext} key={resetStep}>
                 {error && <div className="login-error">{error}</div>}
                 {resetMessage && <p style={{ color: '#a5f3fc', fontSize: 13 }}>{resetMessage}</p>}
-                <p style={{ color: '#a5f3fc', fontSize: 13, lineHeight: 1.5 }}>Choose the recovery method to reset. Every other enabled method is required; disabled methods are not required.</p>
-                <button type="button" className="sign-in-btn" disabled={loading} onClick={loadResetMethods}>Load enabled recovery methods</button>
-                {resetMethods && <>
-                  <div className="field-group">
-                    <label className="field-label">What do you need to reset?</label>
-                    <select className="field-input" value={resetTarget} onChange={(e) => setResetTarget(e.target.value)}>
-                      {resetMethods.password && <option value="password">Admin password</option>}
-                      {resetMethods.authenticator && <option value="authenticator">Authenticator app</option>}
-                      {resetMethods.passkey && <option value="passkey">Passkey</option>}
-                    </select>
-                  </div>
-                  {resetTarget !== 'password' && resetMethods.password && <div className="field-group">
-                    <label className="field-label">Current admin password</label>
-                    <input className="field-input" type="password" value={resetProofs.password} onChange={(e) => setResetProofs((p) => ({ ...p, password: e.target.value }))} autoComplete="current-password" />
-                  </div>}
-                  {resetTarget !== 'email' && resetMethods.email && <div className="field-group">
-                    <label className="field-label">Emailed recovery code</label>
-                    <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.email} onChange={(e) => setResetProofs((p) => ({ ...p, email: e.target.value.replace(/\D/g, '').slice(0, 6) }))} autoComplete="one-time-code" />
-                    <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} disabled={loading} onClick={sendResetCode}>Email me a code</button>
-                  </div>}
-                  {resetTarget !== 'authenticator' && resetMethods.authenticator && <div className="field-group">
-                    <label className="field-label">Authenticator code</label>
-                    <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.totp} onChange={(e) => setResetProofs((p) => ({ ...p, totp: e.target.value.replace(/\D/g, '').slice(0, 6) }))} />
-                  </div>}
-                  {resetTarget !== 'passkey' && resetMethods.passkey && <div className="field-group">
-                    <button type="button" className="sign-in-btn" disabled={loading} onClick={proveResetPasskey}>{resetProofs.passkey ? 'Passkey proof added' : 'Prove it with my passkey'}</button>
-                  </div>}
-                </>}
-                {resetTarget === 'password' && <div className="field-group">
+                {resetStep === 'target' && <div className="field-group">
+                  <label className="field-label">What do you need to reset?</label>
+                  <select className="field-input" value={resetTarget} onChange={(e) => setResetTarget(e.target.value)}>
+                    {(!resetMethods || resetMethods.password) && <option value="password">Admin password</option>}
+                    {(!resetMethods || resetMethods.authenticator) && <option value="authenticator">Authenticator app</option>}
+                    {(!resetMethods || resetMethods.passkey) && <option value="passkey">Passkey</option>}
+                  </select>
+                </div>}
+                {resetStep === 'password' && <div className="field-group">
+                  <label className="field-label">Current admin password</label>
+                  <input className="field-input" type="password" value={resetProofs.password} onChange={(e) => setResetProofs((p) => ({ ...p, password: e.target.value }))} autoComplete="current-password" required />
+                </div>}
+                {resetStep === 'email-code' && <div className="field-group">
+                  <label className="field-label">Emailed recovery code</label>
+                  <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.email} onChange={(e) => setResetProofs((p) => ({ ...p, email: e.target.value.replace(/\D/g, '').slice(0, 6) }))} autoComplete="one-time-code" required />
+                  <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} disabled={loading} onClick={sendResetCode}>Email me a code</button>
+                </div>}
+                {resetStep === 'authenticator' && <div className="field-group">
+                  <label className="field-label">Authenticator code</label>
+                  <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetProofs.totp} onChange={(e) => setResetProofs((p) => ({ ...p, totp: e.target.value.replace(/\D/g, '').slice(0, 6) }))} required />
+                </div>}
+                {resetStep === 'new-password' && <div className="field-group">
                   <label className="field-label">New admin password (10+ characters)</label>
                   <input className="field-input" type="password" minLength={10} maxLength={128} value={resetNewPassword} onChange={(e) => setResetNewPassword(e.target.value)} autoComplete="new-password" required />
                 </div>}
-                <button type="submit" className="sign-in-btn" disabled={loading}>{loading ? 'Verifying…' : 'Reset'}</button>
-                <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} disabled={loading} onClick={() => { setResetMode(false); setError(''); setResetMessage(''); }}>Back to sign in</button>
+                {resetStep === 'confirm' && <div className="field-group"><label className="field-label">{needsPasskey ? 'Last step: use Face ID, Touch ID or your screen lock to unlock your passkey' : 'Last step: confirm the reset'}</label></div>}
+                {resetStep !== 'done' && <button type="submit" className="sign-in-btn" disabled={loading || !resetMethods}>{loading ? 'Verifying…' : resetStep === 'confirm' ? (needsPasskey ? 'Use passkey and reset' : 'Reset') : 'Continue'}</button>}
+                <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} disabled={loading} onClick={resetStep === 'done' ? () => { setResetMode(false); setResetMessage(''); } : resetBack}>{resetStep === 'target' || resetStep === 'done' ? 'Back to sign in' : 'Back'}</button>
               </form>
             ) : (
               <form onSubmit={handleSubmit}>
@@ -239,7 +261,7 @@ export default function AdminLogin() {
                 ) : (
                   <button type="submit" className="sign-in-btn" disabled={loading}>{loading ? 'Signing in…' : stage ? 'Continue' : 'Sign In'}</button>
                 )}
-                {!stage && <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} onClick={() => { setResetMode(true); setError(''); }}>Reset admin account</button>}
+                {!stage && <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} onClick={openReset}>Reset admin account</button>}
               </form>
             )}
           </div>
