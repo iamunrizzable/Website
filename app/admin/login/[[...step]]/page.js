@@ -31,6 +31,8 @@ export default function AdminLogin() {
   const [resetMessage, setResetMessage] = useState('');
   const [resetMethods, setResetMethods] = useState(null);
   const [resetStep, setResetStep] = useState('target');
+  const [resetNewEmail, setResetNewEmail] = useState('');
+  const [resetEmailCode, setResetEmailCode] = useState('');
 
   async function post(payload) {
     const res = await fetch('/api/admin/login', {
@@ -81,7 +83,7 @@ export default function AdminLogin() {
   // collected page by page and checked together by the server at the end.
   async function openReset() {
     setResetMode(true); setResetStep('target'); setResetMethods(null); setError(''); setResetMessage('');
-    setResetProofs({ password: '', email: '', totp: '', passkey: null }); setResetNewPassword('');
+    setResetProofs({ password: '', email: '', totp: '', passkey: null }); setResetNewPassword(''); setResetNewEmail(''); setResetEmailCode('');
     try {
       const data = await resetPost({ action: 'reset-options' });
       setResetMethods(data.methods);
@@ -92,9 +94,10 @@ export default function AdminLogin() {
     const m = resetMethods || {};
     return ['target',
       ...(resetTarget !== 'password' && m.password ? ['password'] : []),
-      ...(m.email ? ['email-code'] : []),
+      ...(resetTarget !== 'email' && m.email ? ['email-code'] : []),
       ...(resetTarget !== 'authenticator' && m.authenticator ? ['authenticator'] : []),
       ...(resetTarget === 'password' ? ['new-password'] : []),
+      ...(resetTarget === 'email' ? ['new-email'] : []),
       'confirm'];
   };
   const needsPasskey = resetTarget !== 'passkey' && !!resetMethods?.passkey;
@@ -103,7 +106,7 @@ export default function AdminLogin() {
     setError(''); setResetMessage('');
     const steps = resetSteps();
     const i = steps.indexOf(resetStep);
-    if (i <= 0) { setResetMode(false); return; }
+    if (i <= 0 || resetStep === 'new-email-code') { setResetMode(false); return; }
     setResetStep(steps[i - 1]);
   }
 
@@ -118,6 +121,16 @@ export default function AdminLogin() {
 
   async function resetNext(e) {
     e.preventDefault(); setError(''); setResetMessage('');
+    if (resetStep === 'new-email-code') {
+      setLoading(true);
+      try {
+        await resetPost({ action: 'reset-email-finish', code: resetEmailCode });
+        setResetStep('done');
+        setResetMessage('Admin email changed. Sign in again.');
+      } catch (err) { setError(err.message); }
+      finally { setLoading(false); }
+      return;
+    }
     if (resetStep !== 'confirm') {
       const steps = resetSteps();
       setResetStep(steps[steps.indexOf(resetStep) + 1]);
@@ -131,9 +144,14 @@ export default function AdminLogin() {
         if (!start.options) throw new Error('No admin passkey is registered.');
         proofs.passkey = { token: start.token, response: await startAuthentication({ optionsJSON: start.options }) };
       }
-      await resetPost({ action: 'reset-finish', target: resetTarget, proofs, newPassword: resetNewPassword });
+      const result = await resetPost({ action: 'reset-finish', target: resetTarget, proofs, newPassword: resetNewPassword, newEmail: resetNewEmail });
       setResetProofs({ password: '', email: '', totp: '', passkey: null });
       setResetNewPassword('');
+      if (result.emailChangePending) {
+        setResetStep('new-email-code');
+        setResetMessage('A verification code was sent to the new email address.');
+        return;
+      }
       setResetStep('done');
       setResetMessage(`Admin ${resetTarget} reset. Sign in again; anything you reset will be set up again if needed.`);
     } catch (err) {
@@ -199,6 +217,7 @@ export default function AdminLogin() {
                     {(!resetMethods || resetMethods.password) && <option value="password">Admin password</option>}
                     {(!resetMethods || resetMethods.authenticator) && <option value="authenticator">Authenticator app</option>}
                     {(!resetMethods || resetMethods.passkey) && <option value="passkey">Passkey</option>}
+                    <option value="email">Admin email address</option>
                   </select>
                 </div>}
                 {resetStep === 'password' && <div className="field-group">
@@ -218,9 +237,17 @@ export default function AdminLogin() {
                   <label className="field-label">New admin password (10+ characters)</label>
                   <input className="field-input" type="password" minLength={10} maxLength={128} value={resetNewPassword} onChange={(e) => setResetNewPassword(e.target.value)} autoComplete="new-password" required />
                 </div>}
+                {resetStep === 'new-email' && <div className="field-group">
+                  <label className="field-label">New admin email address</label>
+                  <input className="field-input" type="email" value={resetNewEmail} onChange={(e) => setResetNewEmail(e.target.value)} autoComplete="email" required />
+                </div>}
+                {resetStep === 'new-email-code' && <div className="field-group">
+                  <label className="field-label">Code sent to your new email</label>
+                  <input className="field-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={resetEmailCode} onChange={(e) => setResetEmailCode(e.target.value.replace(/\D/g, ''))} autoComplete="one-time-code" required />
+                </div>}
                 {resetStep === 'confirm' && <div className="field-group"><label className="field-label">{needsPasskey ? 'Last step: use Face ID, Touch ID or your screen lock to unlock your passkey' : 'Last step: confirm the reset'}</label></div>}
                 {resetStep !== 'done' && <button type="submit" className="sign-in-btn" disabled={loading || !resetMethods}>{loading ? 'Verifying…' : resetStep === 'confirm' ? (needsPasskey ? 'Use passkey and reset' : 'Reset') : 'Continue'}</button>}
-                <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} disabled={loading} onClick={resetStep === 'done' ? () => { setResetMode(false); setResetMessage(''); } : resetBack}>{resetStep === 'target' || resetStep === 'done' ? 'Back to sign in' : 'Back'}</button>
+                <button type="button" className="sign-in-btn" style={{ marginTop: 8 }} disabled={loading} onClick={resetStep === 'done' ? () => { setResetMode(false); setResetMessage(''); } : resetBack}>{resetStep === 'target' || resetStep === 'done' || resetStep === 'new-email-code' ? 'Back to sign in' : 'Back'}</button>
               </form>
             ) : (
               <form onSubmit={handleSubmit}>

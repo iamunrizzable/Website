@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminSession, adminSessionCookieOptions } from '@/lib/auth';
-import { verifyAdminPassword, verifyAdminTotp, setAdminPassword, getAdminTotpSecret, clearAdminTotp, beginAdminTotpSetup, finishAdminTotpSetup } from '@/lib/admin-account';
+import { getAdminEmail, setPendingAdminEmail, confirmPendingAdminEmail, verifyAdminPassword, verifyAdminTotp, setAdminPassword, getAdminTotpSecret, clearAdminTotp, beginAdminTotpSetup, finishAdminTotpSetup } from '@/lib/admin-account';
 import { listPasskeys, beginAuthentication, finishAuthentication, beginRegistration, finishRegistration, removePasskey } from '@/lib/webauthn';
 import { signStage, openStage } from '@/lib/stage';
 import { issueEmailCode, checkEmailCode } from '@/lib/email-codes';
@@ -20,7 +20,6 @@ function clientIp(request) {
   return request.headers.get('x-forwarded-for')?.split(',')[0].trim() ?? 'unknown';
 }
 
-const ADMIN_EMAIL = () => process.env.ADMIN_EMAIL || 'tyler@tjbmanagementinc.com';
 const FAIL = { error: 'Invalid credentials' };
 
 async function tooMany(key, max = 10) {
@@ -70,7 +69,7 @@ async function respond(request, done) {
   if (next === 'email') {
     const code = await issueEmailCode('admin:login');
     if (!code) return NextResponse.json({ error: 'Too many codes sent. Try again later.' }, { status: 429 });
-    await sendCode(ADMIN_EMAIL(), 'TJB admin sign-in', code);
+    await sendCode(await getAdminEmail(), 'TJB admin sign-in', code);
   }
   if (next === 'enroll-totp') {
     const setup = await beginAdminTotpSetup();
@@ -103,7 +102,7 @@ export async function POST(request) {
       if (await emailRecovery()) {
         const code = await issueEmailCode('admin:reset');
         if (!code) return NextResponse.json({ error: 'Too many codes sent. Try again later.' }, { status: 429 });
-        await sendCode(ADMIN_EMAIL(), 'TJB admin recovery', code);
+        await sendCode(await getAdminEmail(), 'TJB admin recovery', code);
       }
       return NextResponse.json({ ok: true });
     }
@@ -117,7 +116,7 @@ export async function POST(request) {
     if (body.action === 'reset-finish') {
       if (await tooMany(`admin:reset:finish:${ip}`)) return NextResponse.json({ error: 'Too many tries. Try again later.' }, { status: 429 });
       const target = body.target;
-      if (!['password', 'authenticator', 'passkey'].includes(target)) return NextResponse.json(FAIL, { status: 400 });
+      if (!['password', 'authenticator', 'passkey', 'email'].includes(target)) return NextResponse.json(FAIL, { status: 400 });
       const keys = await listPasskeys('admin');
       const enabled = {
         password: true,
@@ -125,7 +124,13 @@ export async function POST(request) {
         authenticator: !!(await getAdminTotpSecret()),
         passkey: process.env.ADMIN_PASSKEY_REQUIRED !== 'false' && keys.length > 0,
       };
-      if (!enabled[target]) return NextResponse.json({ error: 'That recovery method is not enabled.' }, { status: 400 });
+      if (target !== 'email' && !enabled[target]) return NextResponse.json({ error: 'That recovery method is not enabled.' }, { status: 400 });
+      // Changing the address does not ask for a code at the old one, so a lost
+      // inbox can still be replaced.
+      const newEmail = String(body.newEmail ?? '').trim().toLowerCase();
+      if (target === 'email' && (newEmail.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(newEmail))) {
+        return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
+      }
       const proofs = body.proofs || {};
       const required = Object.keys(enabled).filter((method) => enabled[method] && method !== target);
       const checks = {
@@ -139,6 +144,13 @@ export async function POST(request) {
       for (const method of required) {
         if (!await checks[method]()) return NextResponse.json({ error: 'Every other enabled recovery method must be verified.' }, { status: 401 });
       }
+      if (target === 'email') {
+        const code = await issueEmailCode('admin:new-email');
+        if (!code) return NextResponse.json({ error: 'Too many codes sent. Try again later.' }, { status: 429 });
+        await sendCode(newEmail, 'TJB admin email change', code);
+        await setPendingAdminEmail(newEmail);
+        return NextResponse.json({ ok: true, emailChangePending: true });
+      }
       if (target === 'password') {
         const out = await setAdminPassword(body.newPassword);
         if (out.error) return NextResponse.json(out, { status: 400 });
@@ -146,6 +158,13 @@ export async function POST(request) {
         await clearAdminTotp();
       } else {
         for (const key of await listPasskeys('admin')) await removePasskey('admin', key.id, 'admin');
+      }
+      return NextResponse.json({ ok: true });
+    }
+    if (body.action === 'reset-email-finish') {
+      if (await tooMany(`admin:reset:newemail:${ip}`)) return NextResponse.json({ error: 'Too many tries. Try again later.' }, { status: 429 });
+      if (!await checkEmailCode('admin:new-email', body.code) || !await confirmPendingAdminEmail()) {
+        return NextResponse.json({ error: 'That code did not check out.' }, { status: 401 });
       }
       return NextResponse.json({ ok: true });
     }
