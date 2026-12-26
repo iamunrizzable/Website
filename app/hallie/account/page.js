@@ -210,14 +210,31 @@ export default function HallieAccount() {
 
   // Reset
   const resetSendEmail = () => run(async () => { await call({ action: 'reset-start', identifier }); setRMsg('If that account exists, we emailed a code.'); });
-  const resetPasskey = () => run(async () => {
-    if (!identifier.trim()) throw new Error('Enter your username or email first.');
-    const o = await call({ action: 'reset-passkey-options', identifier: identifier.trim() });
-    if (!o.options) throw new Error('No passkey is registered for that account, or the account could not be found.');
-    const response = await startAuthentication({ optionsJSON: o.options });
-    setRProofs((p) => ({ ...p, passkey: { token: o.token, response } }));
-    setRMsg('Passkey verified.');
-  });
+  async function resetPasskey() {
+    setBusy(true);
+    setError('');
+    setRMsg('');
+    try {
+      if (!identifier.trim()) throw new Error('Enter your username or email first.');
+      // Match the admin recovery flow: use a direct request without the
+      // optional device-marker lookup before starting the WebAuthn ceremony.
+      const res = await fetch('/api/hallie/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reset-passkey-options', identifier: identifier.trim() }),
+      });
+      const start = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(start.error || 'Passkey recovery could not be started.');
+      if (!start.options || !start.token) throw new Error('No passkey is registered for that account, or the account could not be found.');
+      const response = await startAuthentication({ optionsJSON: start.options });
+      setRProofs((p) => ({ ...p, passkey: { token: start.token, response } }));
+      setRMsg('Passkey proof added.');
+    } catch (err) {
+      setError(err?.name === 'NotAllowedError' ? 'Passkey was cancelled.' : err.message || 'Passkey check failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
   const resetFinish = (e) => {
     e.preventDefault();
     run(async () => {
