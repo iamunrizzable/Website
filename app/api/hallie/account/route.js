@@ -17,7 +17,7 @@ import { signStage, openStage } from '@/lib/stage';
 import { getTikTokUserTokenForSubject } from '@/lib/tiktok/user-tokens';
 
 // Hallie accounts. Every action is POST. The sign-in chain is
-//   password → passkey → email code → authenticator code
+//   password → email code → authenticator code → passkey
 // and a session cookie is issued only when the whole chain is done. An
 // account with no passkey or authenticator yet (new, or after a reset)
 // enrolls them after password + email code. Nothing here returns a password,
