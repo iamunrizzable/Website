@@ -229,7 +229,7 @@ export async function POST(request) {
         return bad('Too many tries. Try again later.', 429);
       }
       const target = body.target;
-      if (!['password', 'authenticator', 'passkey'].includes(target)) return bad(FAIL);
+      if (!['password', 'authenticator', 'passkey', 'email'].includes(target)) return bad(FAIL);
       const id = await findAccountId(body.identifier);
       if (!id) return bad('Not enough of the ways checked out.', 401);
       const sec = await security(id);
@@ -253,8 +253,20 @@ export async function POST(request) {
       for (const method of required) {
         if (!await checks[method]()) return bad('Every other enabled recovery method must be verified.', 401);
       }
+      if (target === 'email') {
+        const out = await beginEmailChange(id, body.newEmail);
+        return out.error ? bad(out.error) : NextResponse.json({ ok: true, emailChangePending: true });
+      }
       const out = await applyReset(id, target, body.newPassword);
       return out.error ? bad(out.error) : NextResponse.json({ ok: true });
+    }
+
+    if (action === 'reset-email-finish') {
+      if (await tooMany(`hallie:acct:rl:reset-email-finish:${ip}`, 8, 3600)) return bad('Too many tries. Try again later.', 429);
+      const id = await findAccountId(body.identifier);
+      if (!id) return bad('That email change expired. Start again.', 400);
+      const out = await confirmEmailChange(id, body.code);
+      return out.error ? bad(out.error, 400) : NextResponse.json({ ok: true });
     }
 
     if (action === 'logout') {
