@@ -72,9 +72,6 @@ export default function HallieAccount() {
   const [rTarget, setRTarget] = useState('password');
   const [rProofs, setRProofs] = useState({ password: '', email: '', totp: '', passkey: null });
   const [rNewPw, setRNewPw] = useState('');
-  const [rNewEmail, setRNewEmail] = useState('');
-  const [rEmailCode, setREmailCode] = useState('');
-  const [rEmailPending, setREmailPending] = useState(false);
   const [rMsg, setRMsg] = useState('');
   const [connections, setConnections] = useState([]);
   const [setPw, setSetPw] = useState('');
@@ -220,21 +217,10 @@ export default function HallieAccount() {
   const resetFinish = (e) => {
     e.preventDefault();
     run(async () => {
-      if (rTarget === 'email') {
-        if (!rEmailPending) {
-          await call({ action: 'reset-email-start', identifier, target: 'email', proofs: rProofs, newEmail: rNewEmail });
-          setREmailPending(true);
-          setRMsg('A verification code was sent to your new email address.');
-          return;
-        }
-        await call({ action: 'reset-email-finish', identifier, code: rEmailCode });
-        setRMsg('Email changed. Log in again using your new email address.');
-      } else {
-        await call({ action: 'reset-finish', identifier, target: rTarget, proofs: rProofs, newPassword: rNewPw });
-        setRMsg('Done. Log in again. You will be asked to set up anything you reset.');
-      }
+      await call({ action: 'reset-finish', identifier, target: rTarget, proofs: rProofs, newPassword: rNewPw });
+      setRMsg('Done. Log in again. You will be asked to set up anything you reset.');
       setRProofs({ password: '', email: '', totp: '', passkey: null });
-      setRNewPw(''); setRNewEmail(''); setREmailCode(''); setREmailPending(false);
+      setRNewPw('');
     });
   };
 
@@ -326,7 +312,7 @@ export default function HallieAccount() {
 
         {mode === 'reset' && (
           <>
-            <p className="login-note">To reset anything, prove it is you with any two of these four: password, passkey, emailed code, authenticator code. The thing you are resetting cannot count.</p>
+            <p className="login-note">To reset something, verify every enabled method among password, passkey, emailed code, and authenticator code, except the method you are resetting.</p>
             {rMsg && <p className="login-note">{rMsg}</p>}
             <form className="acct-form" onSubmit={resetFinish}>
               <div><label className="acct-label">Username or email</label>
@@ -337,7 +323,6 @@ export default function HallieAccount() {
                   <option value="password">My password</option>
                   <option value="authenticator">My authenticator app</option>
                   <option value="passkey">My passkey</option>
-                  <option value="email">My email address</option>
                 </select></div>
               {rTarget !== 'password' && <div><label className="acct-label">Password (one way)</label>
                 <input className="acct-input" type="password" value={rProofs.password} onChange={(e) => setRProofs({ ...rProofs, password: e.target.value })} /></div>}
@@ -348,18 +333,9 @@ export default function HallieAccount() {
                 <input className="acct-input" inputMode="numeric" maxLength={6} value={rProofs.totp} onChange={(e) => setRProofs({ ...rProofs, totp: e.target.value.replace(/\D/g, '') })} /></div>}
               {rTarget !== 'passkey' && <div>
                 <button type="button" className="acct-link" disabled={busy || !identifier} onClick={resetPasskey}>{rProofs.passkey ? 'Passkey proof added ✓' : 'Prove it with my passkey'}</button></div>}
-                            {rTarget === 'email' && <div>
-                {!rEmailPending ? <>
-                  <label className="acct-label">New email address</label>
-                  <input className="acct-input" type="email" value={rNewEmail} onChange={(e) => setRNewEmail(e.target.value)} autoComplete="email" required />
-                </> : <>
-                  <label className="acct-label">Code sent to your new email address</label>
-                  <input className="acct-input" inputMode="numeric" maxLength={6} value={rEmailCode} onChange={(e) => setREmailCode(e.target.value.replace(/\D/g, '').slice(0, 6))} autoComplete="one-time-code" required />
-                </>}
-              </div>}
-{rTarget === 'password' && <div><label className="acct-label">New password (10 or more characters)</label>
+              {rTarget === 'password' && <div><label className="acct-label">New password (10 or more characters)</label>
                 <input className="acct-input" type="password" minLength={10} value={rNewPw} onChange={(e) => setRNewPw(e.target.value)} autoComplete="new-password" required /></div>}
-              <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : rTarget === 'email' ? (rEmailPending ? 'Verify and change email' : 'Send verification code') : 'Reset'}</button>
+              <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Reset'}</button>
             </form>
             <button className="acct-link" onClick={() => { setError(''); setMode('login'); }}>Back to log in</button>
           </>
