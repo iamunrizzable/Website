@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminSession, adminSessionCookieOptions } from '@/lib/auth';
 import { verifyAdminPassword, verifyAdminTotp, setAdminPassword, getAdminTotpSecret, clearAdminTotp, beginAdminTotpSetup, finishAdminTotpSetup } from '@/lib/admin-account';
-import { listPasskeys, beginAuthentication, finishAuthentication, beginRegistration, finishRegistration } from '@/lib/webauthn';
+import { listPasskeys, beginAuthentication, finishAuthentication, beginRegistration, finishRegistration, removePasskey } from '@/lib/webauthn';
 import { signStage, openStage } from '@/lib/stage';
 import { issueEmailCode, checkEmailCode } from '@/lib/email-codes';
 import { sendCode } from '@/lib/email/account';
@@ -29,6 +29,14 @@ async function tooMany(key, max = 10) {
   const n = await redis.incr(key);
   if (n === 1) await redis.expire(key, 3600);
   return n > max;
+}
+
+// The emailed code counts for recovery when it is switched on, and also when no
+// authenticator or passkey is active, so a reset always needs some proof.
+async function emailRecovery() {
+  if (process.env.ADMIN_EMAIL_CODE_REQUIRED !== 'false') return true;
+  if (await getAdminTotpSecret()) return false;
+  return !(process.env.ADMIN_PASSKEY_REQUIRED !== 'false' && (await listPasskeys('admin')).length > 0);
 }
 
 async function plan(done) {
@@ -84,7 +92,7 @@ export async function POST(request) {
       const keys = await listPasskeys('admin');
       const methods = {
         password: true,
-        email: process.env.ADMIN_EMAIL_CODE_REQUIRED !== 'false',
+        email: await emailRecovery(),
         authenticator: !!(await getAdminTotpSecret()),
         passkey: process.env.ADMIN_PASSKEY_REQUIRED !== 'false' && keys.length > 0,
       };
@@ -92,7 +100,7 @@ export async function POST(request) {
     }
     if (body.action === 'reset-start') {
       if (await tooMany(`admin:reset:start:${ip}`)) return NextResponse.json({ error: 'Too many tries. Try again later.' }, { status: 429 });
-      if (process.env.ADMIN_EMAIL_CODE_REQUIRED !== 'false') {
+      if (await emailRecovery()) {
         const code = await issueEmailCode('admin:reset');
         if (!code) return NextResponse.json({ error: 'Too many codes sent. Try again later.' }, { status: 429 });
         await sendCode(ADMIN_EMAIL(), 'TJB admin recovery', code);
@@ -113,7 +121,7 @@ export async function POST(request) {
       const keys = await listPasskeys('admin');
       const enabled = {
         password: true,
-        email: process.env.ADMIN_EMAIL_CODE_REQUIRED !== 'false',
+        email: await emailRecovery(),
         authenticator: !!(await getAdminTotpSecret()),
         passkey: process.env.ADMIN_PASSKEY_REQUIRED !== 'false' && keys.length > 0,
       };
