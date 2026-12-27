@@ -14,7 +14,7 @@ export default function Contact() {
     { name: 'Follow Tyler’s Random Thoughts TikTok Account', href: 'https://www.tiktok.com/@imteejaybee?_r=1&_t=ZP-9CH2j3aQkjm', icon: '💭' },
     { name: 'Add Tyler on Discord', href: 'https://discord.com/users/1258165634294878208', icon: '💬' },
     { name: 'Follow Tyler on Instagram', href: 'https://instagram.com/iamunrizzable', icon: '📷' },
-    { name: 'Add Tyler on Snapchat', href: 'https://snapchat.com/add/iamunrizzabl3', icon: '👻' },
+    { name: 'Add Tyler on Snapchat', href: 'https://snapchat.com/t/PrVgBXFV', icon: '👻' },
     { name: 'Follow Tyler on X', href: 'https://x.com/iamunrizzable', icon: '𝕏' },
     { name: 'Buy TikTok Coins at a Discount', href: 'https://www.tiktok.com/coin/', icon: '🪙' },
     { name: 'Add Tyler on PlayStation', href: 'https://profile.playstation.com/iamunrizzable', icon: '🎮' },
