@@ -58,7 +58,7 @@ export default function TylerHub() {
           <a href="/tyler/contact/tyler" className="card section">
             <span className="card-icon">🔗</span>
             <span className="card-title">Connect with Tyler</span>
-            <span className="card-desc">Phone, email, TikTok, Discord, Instagram, X, PlayStation, playlists, and more.</span>
+            <span className="card-desc">Phone, email, TikTok, Discord, Instagram, Snapchat, X, PlayStation, playlists, and more.</span>
             <span className="card-link">CONNECT →</span>
           </a>
         </div>
