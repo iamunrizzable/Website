@@ -141,8 +141,14 @@ export async function POST(request) {
           ? finishAuthentication(request, 'admin', { token: proofs.passkey.token, response: proofs.passkey.response })
           : false,
       };
+      // The emailed code is used up once it passes, so check it last: a failure
+      // elsewhere then leaves the same code usable for another try.
+      required.sort((a, b) => Number(a === 'email') - Number(b === 'email'));
       for (const method of required) {
-        if (!await checks[method]()) return NextResponse.json({ error: 'Every other enabled recovery method must be verified.' }, { status: 401 });
+        if (!await checks[method]()) {
+          console.error('[admin-reset] proof failed:', method);
+          return NextResponse.json({ error: 'Every other enabled recovery method must be verified.' }, { status: 401 });
+        }
       }
       if (target === 'email') {
         const code = await issueEmailCode('admin:new-email');

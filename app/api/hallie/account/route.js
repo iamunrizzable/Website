@@ -274,8 +274,14 @@ export async function POST(request) {
           ? finishAuthentication(request, 'hallie', { token: p.passkey.token, response: p.passkey.response, owner: id })
           : false,
       };
+      // The emailed code is used up once it passes, so check it last: a failure
+      // elsewhere then leaves the same code usable for another try.
+      required.sort((a, b) => Number(a === 'email') - Number(b === 'email'));
       for (const method of required) {
-        if (!await checks[method]()) return bad('Every other enabled recovery method must be verified.', 401);
+        if (!await checks[method]()) {
+          console.error('[hallie-reset] proof failed:', method);
+          return bad('Every other enabled recovery method must be verified.', 401);
+        }
       }
       if (target === 'email') {
         const out = await beginEmailChange(id, body.newEmail);
