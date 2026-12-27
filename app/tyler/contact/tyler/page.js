@@ -8,7 +8,7 @@ export default function Contact() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const contacts = [
-    { name: 'iMessage Tyler', href: 'sms:Tyler@tjbmanagementinc.com', icon: '💬' },
+    { name: 'iMessage Tyler', href: 'sms:+13107330376', icon: '💬' },
     { name: 'Email Tyler', href: 'mailto:tyler@tjbmanagementinc.com', icon: '✉️' },
     { name: 'Follow Tyler’s Main TikTok Account', href: 'https://www.tiktok.com/@iamunrizzable?_r=1&_t=ZP-96V2zRaz8BS', icon: '🎵' },
     { name: 'Follow Tyler’s Random Thoughts TikTok Account', href: 'https://www.tiktok.com/@imteejaybee?_r=1&_t=ZP-9CH2j3aQkjm', icon: '💭' },
