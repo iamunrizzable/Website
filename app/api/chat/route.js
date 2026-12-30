@@ -10,9 +10,9 @@ import { isChatWipe } from '@/lib/chat-wipe';
 import { hasTjbAccess } from '@/lib/tjb-gate';
 import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 
-// Hallie's answers are made on the visitor's own device: in the app, or in the browser
-// (app/hallie/useLocalModel.js). No AI company is ever called. This route only says whether
-// she may be used, wipes a chat, and runs a change after its Confirm tap.
+// Hallie's chat is only in the TJB app, which makes her answers on the device. The website has
+// no chat and no AI company is ever called. This route serves the app: it says whether she may be
+// used, wipes a chat, and runs a change after its Confirm tap.
 const ERROR_REPLY = 'Connection error. Please try emailing us at support@tjbmanagementinc.com instead.';
 // Hallie kill switch (/admin/security/kill/switches) is on.
 const OFF_REPLY = 'Hallie is offline right now. Please email support@tjbmanagementinc.com instead.';
@@ -36,9 +36,9 @@ async function connection() {
 }
 
 const NEED_ACCOUNT = { reply: 'Create or sign in to a TJB account to chat with me.', connect: true, needAccount: true };
-const LOCAL_REPLY = 'I run on your own device now. Reload the page to use me here, or use the TJB app.';
+const LOCAL_REPLY = 'I am only in the TJB app now.';
 
-// May this visitor use Hallie right now? Asked before every message in the browser.
+// May this visitor use Hallie right now? 
 export async function GET() {
   if (await isHallieSuspended().catch(() => false)) return NextResponse.json({ reply: OFF_REPLY }, { status: 503 });
   if (!(await hasTjbAccess())) return NextResponse.json(NEED_ACCOUNT, { status: 401 });

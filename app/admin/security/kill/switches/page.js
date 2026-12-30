@@ -38,7 +38,7 @@ const SWITCHES = [
     endpoint: '/api/admin/hallie-suspension',
     field: 'suspended',
     title: 'Hallie Kill Switch',
-    description: 'When on, Hallie stops answering on the website — the chat (admin tools included) and Hallie Writer — and System Status shows her as Unavailable. Discord and Telegram are not affected.',
+    description: 'When on, Hallie stops answering in the TJB app — the chat (admin tools included) and Hallie Writer — and System Status shows her as Unavailable. Discord and Telegram are not affected.',
     onLabel: 'Shut Off Hallie',
   },
   {

@@ -14,7 +14,7 @@ const PROVIDERS = [
 export default function HallieLogin() {
   const [connections, setConnections] = useState([]);
   const [error, setError] = useState('');
-  const [from, setFrom] = useState('/hallie/chat');
+  const [from, setFrom] = useState('/hallie/account');
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

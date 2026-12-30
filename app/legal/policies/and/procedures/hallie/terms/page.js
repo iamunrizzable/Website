@@ -44,7 +44,7 @@ export default function HallieTerms() {
         <h1>Hallie™ Terms of Use</h1>
         <p className="subtitle">
           TJB Management Inc. · Terms for chatting and corresponding with Hallie™, TJB Management&apos;s AI assistant<br />
-          Last Updated: November 13, 2026
+          Last Updated: December 30, 2026
         </p>
 
         <p className="disclaimer disclaimer--intro">
@@ -72,7 +72,7 @@ export default function HallieTerms() {
 
         <div className="section" id="hallie-ai">
           <h2>1. Hallie Is an AI</h2>
-          <p>Hallie is an artificial-intelligence assistant. She is not a human and she is not Tyler. Hallie may answer for TJB Management Inc. and for Tyler on the channels where she is deployed, including this website&apos;s chat, email, and direct messages. A message signed &quot;Tyler&apos;s A.I. Assistant&quot; was written by the AI. Hallie does not pretend to be a person.</p>
+          <p>Hallie is an artificial-intelligence assistant. She is not a human and she is not Tyler. Hallie may answer for TJB Management Inc. and for Tyler on the channels where she is deployed, including the TJB app, email, and direct messages. A message signed &quot;Tyler&apos;s A.I. Assistant&quot; was written by the AI. Hallie does not pretend to be a person.</p>
         </div>
 
         <div className="section" id="hallie-can-cannot">
@@ -102,10 +102,9 @@ export default function HallieTerms() {
         <div className="section" id="hallie-data">
           <h2>4. Your Messages and Data</h2>
           <ul>
-  <li><strong>Website chat.</strong> Hallie runs in your browser. The reply is produced on your device. Those messages are not sent to a third-party AI provider to generate the answer. The first time you start her, your browser downloads the model weights from the public host published by the MLC WebLLM library and caches them on your device. Which model finished loading is remembered only in that browser, so the next visit opens the last one that worked. This still depends on your browser supporting WebGPU and having enough storage. A connected TikTok account can still send a tool request, such as mentions or trending, to TJB Management's systems and TikTok, as described in the <a href="/legal/hallie/tiktok/moderation/system"><span className="rainbow">Hallie Platform Data Security & Privacy Policy</span></a>. The reply is produced on the device, but the messages stay in the same chat, so a saved login copy includes them.</li>
-  <li><strong>Stored conversations.</strong> Website-chat conversations that you save to a Hallie login are stored on our systems. A login can hold up to 20 conversations. Each saved conversation is kept for 90 days from its last save, then deleted.</li>
-  <li><strong>Your browser.</strong> A copy of the website chat is also saved in your own browser so a reload does not wipe it. That copy lasts one day. You can remove it by clearing this site's data in your browser. The model choice is remembered only in that browser.</li>
-  <li><strong>Saved across devices.</strong> You can sign in with Google, Apple, X, TikTok, or more than one of them. Those connections belong to one Hallie login. Saved website chats belong to that login, not to a single app. They open on any device where you sign in with any account connected to the same login. A different login cannot open them. You can delete a saved conversation from the chat. Logging out of this browser does not delete the saved copy. If you never sign in, the website chat stays in that browser only.</li>
+  <li><strong>Chat in the TJB app.</strong> Chatting with Hallie is only available in the TJB app. This website has no Hallie chat. In the app, her replies are made on your own iPhone or iPad, and your messages are not sent to an AI company. The first time you use her, the app downloads her AI model and keeps it on your device. Each message is also sent to our systems, which look up any live data or tools it needs, as described in the <a href="/legal/privacy/policy#app-chats"><span className="rainbow">Privacy Policy</span></a>. A connected TikTok account can also send a tool request to TJB Management's systems and TikTok, as described in the <a href="/legal/hallie/tiktok/moderation/system"><span className="rainbow">Hallie Platform Data Security & Privacy Policy</span></a>.</li>
+  <li><strong>Stored conversations.</strong> Conversations in the app are saved to your TJB account on our systems. An account can hold up to 20 conversations. Each saved conversation is kept for 90 days from its last save, then deleted.</li>
+  <li><strong>Saved across devices.</strong> You can sign in with Google, Apple, X, TikTok, or more than one of them. Those connections belong to one TJB account. Saved chats belong to that account and open in the app on any device where you sign in to it. A different account cannot open them. You can delete a saved conversation from the chat. Logging out does not delete the saved copy.</li>
   <li><strong>What sign-in stores.</strong> Signing in sends you to that company's own login page. We do not receive your password. We store, for 90 days from the connection, the provider name, that provider's account id, and a short label so you can recognize the connection: an email or name from Google or Apple when they provide one, or your X username. Google is asked for your basic profile and email. Apple is asked for your name and email. X is asked for permission to read the account, including the read-posts permission X requires to finish sign-in. We use that permission to read the account id and username. We do not read or post on your timeline. TikTok sign-in is the existing TikTok login and is limited to identifying the account. You can remove a connection without deleting the others.</li>
   <li><strong>Security logs.</strong> Our systems automatically log security events such as rate-limiting and attempts to manipulate Hallie or the service. These logs can include a short excerpt of the triggering message and an identifier derived from the connection&apos;s IP address.</li>
   <li><strong>Email and direct messages.</strong> Messages you send to Hallie by email or direct message are kept in the relevant mailbox or platform and are covered by these Terms.</li>
@@ -117,14 +116,14 @@ export default function HallieTerms() {
         <div className="section" id="hallie-forwarding">
           <h2>5. When Conversations Are Shared With TJB Management</h2>
           <p>Hallie only forwards conversations when a violation of our policies is detected by her, such as messages sent to harm someone or our systems.</p>
-<p>Hallie does not otherwise forward your website chat conversations to Tyler or other TJB Management staff.</p>
+<p>Hallie does not otherwise forward your chat conversations to Tyler or other TJB Management staff.</p>
 <p>This does not mean stored conversations are inaccessible to us. Authorized TJB Management personnel may access stored conversations where needed to operate and secure the service, investigate a suspected violation, respond to a request from you, or comply with the law.</p>
 <p>We do not promise a reply or a response time to any message.</p>
         </div>
 
         <div className="section" id="hallie-availability">
           <h2>6. No Guarantee of Availability</h2>
-          <p>Hallie may be unavailable, slow, limited, changed, or withdrawn at any time, including for maintenance or when the device, browser, or stored model cannot run it. The models offered may change.</p>
+          <p>Hallie may be unavailable, slow, limited, changed, or withdrawn at any time, including for maintenance or when the device or the stored model cannot run it. The models offered may change.</p>
         </div>
 
         <div className="section" id="hallie-ip">
@@ -153,7 +152,7 @@ export default function HallieTerms() {
         </div>
 
         <footer>
-          <p>Last Updated: November 13, 2026</p>
+          <p>Last Updated: December 30, 2026</p>
           <p>© 2026 TJB Management Inc. All rights reserved.</p>
           <p>The TJB Management Inc. name, logo, website, and Hallie™ are the property of TJB Management Inc. and may not be copied, reproduced, or reused without prior written permission.</p>
           <p>All other logos and trademarks are the property of their respective owners and are not affiliated with or endorsed by TJB Management Inc.</p>

@@ -54,13 +54,6 @@ export default function HallieHub() {
             <span className="card-link">MEET HALLIE →</span>
           </a>
 
-          <a href="/hallie/chat" className="card section">
-            <span className="card-icon">✉️</span>
-            <span className="card-title">Chat with Hallie</span>
-            <span className="card-desc">Chat with Hallie directly.</span>
-            <span className="card-link">CHAT →</span>
-          </a>
-
           <a href="/hallie/tiktok/moderation/system" className="card section">
             <span className="card-icon">🛡️</span>
             <span className="card-title">Hallie™ TikTok Moderation System</span>

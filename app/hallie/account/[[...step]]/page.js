@@ -565,7 +565,6 @@ export default function HallieAccount() {
             <div className="acct-form" style={{ marginTop: 14 }}>
               <input className="acct-input" placeholder="Name, for example iPad" maxLength={40} value={pkName} onChange={(e) => setPkName(e.target.value)} />
               <button className="acct-btn" disabled={busy} onClick={addPasskey}>Add another passkey</button>
-              <a className="acct-btn" href="/hallie/chat" style={{ textDecoration: 'none', textAlign: 'center' }}>Go to Hallie chat</a>
               <button className="acct-link" disabled={busy} onClick={logout}>Log out</button>
             </div>
             {!me.deactivated && (

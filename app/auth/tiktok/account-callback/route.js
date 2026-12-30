@@ -8,7 +8,7 @@ import { knownPageUrl, sameOriginUrl } from '@/lib/site-url';
 import { safeReturnPath } from '@/lib/return-path';
 import { SESSION_COOKIE, connectProvider, applySessionCookie } from '@/lib/hallie-identity';
 
-const ALLOWED_PATHS = ['/admin/internal/hallie/tiktok/moderation/system', '/hallie/tiktok/moderation/system', '/hallie/chat'];
+const ALLOWED_PATHS = ['/admin/internal/hallie/tiktok/moderation/system', '/hallie/tiktok/moderation/system'];
 
 function safeRedirect(path) {
   return NextResponse.redirect(knownPageUrl(path, ALLOWED_PATHS));
@@ -109,9 +109,9 @@ export async function GET(request) {
       return back;
     }
 
-    // A login started from the Hallie chat goes back to the page it started on.
+    // A login goes back to the page it started on.
     const returnTo = isSystem ? safeReturnPath(request.cookies.get('hallie_return')?.value) : null;
-    const dest = isSystem ? '/hallie/chat' : '/admin/internal/hallie/tiktok/moderation/system?account_connected=1';
+    const dest = isSystem ? '/hallie/tiktok/moderation/system' : '/admin/internal/hallie/tiktok/moderation/system?account_connected=1';
     const response = returnTo ? NextResponse.redirect(sameOriginUrl(returnTo)) : safeRedirect(dest);
     if (isSystem) response.cookies.set('hallie_return', '', { maxAge: 0, path: '/' });
     const browserToken = isSystem

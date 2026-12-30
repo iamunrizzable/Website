@@ -11,7 +11,7 @@ import { TOOLS, executeConfirmedAction, executeConfirmedBatch, toolResultForMode
 
 // Tools for the Hallie iPhone app, whose model runs on the phone. The phone
 // model decides what to do; this route does it, with exactly the same tools
-// and admin session as the website chat (lib/hallie-admin-tools.js).
+// and admin session as the app chat (lib/hallie-admin-tools.js).
 //
 //   plan    { message }          -> read-only results the site can fetch outright, plus the
 //                                   few tools that best match the message
@@ -99,7 +99,7 @@ export async function POST(req) {
   const jar = await cookies();
   const admin = await isAdminSessionValid(jar);
   const tiktokId = await tiktokIdentity();
-  // Hallie needs a TJB account, exactly like the website chat (app/api/chat).
+  // Hallie needs a TJB account, exactly like (app/api/chat).
   if (await isHallieSuspended().catch(() => false)) return json({ suspended: true, reply: OFF_REPLY }, 503);
   if (!(await hasTjbAccess())) return json({ error: 'Create or sign in to a TJB account to chat with me.', needAccount: true }, 401);
   const toolset = { ...WEB_SET, ...(admin ? ADMIN_SET : {}), ...(tiktokId ? TIKTOK_SET : {}) };

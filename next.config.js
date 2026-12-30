@@ -59,16 +59,11 @@ const nextConfig = {
         source: '/api/admin/costa-city',
         headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }],
       },
-      // Lets the CPU Hallie model use several threads. Only this one page is
-      // isolated, so embeds and sign-in on the rest of the site are untouched.
-      {
-        source: '/hallie/chat',
-        headers: [
-          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
-          { key: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
-        ],
-      },
     ];
+  },
+  // Hallie's chat is only in the TJB app now. Old links to it land on her page.
+  async redirects() {
+    return ['/hallie/chat', '/hallie/local'].map((source) => ({ source, destination: '/hallie', permanent: false }));
   },
   // Any URL that matches no real page, route, or file is sent to the home
   // page instead of showing "page not found". A 'fallback' rewrite only runs

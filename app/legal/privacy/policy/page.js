@@ -44,7 +44,7 @@ export default function PrivacyPolicy() {
         <h1>Privacy Policy</h1>
         <p className="subtitle">
           TJB Management Inc. · Privacy Policy for tjbmanagementinc.com<br />
-          Effective Date: July 24, 2026 · Last Updated: December 22, 2026
+          Effective Date: July 24, 2026 · Last Updated: December 30, 2026
         </p>
 
         <p className="disclaimer disclaimer--intro">
@@ -155,13 +155,13 @@ export default function PrivacyPolicy() {
             Beyond Vercel Analytics and this device identification system, this Website does not install any additional third-party advertising or tracking scripts — no Google Analytics, Meta Pixel, or similar tools are used anywhere on the Website.
           </p>
           <p>
-            The Website's contact pages (<span className="rainbow">/agencies/tiktok/connect</span>, <span className="rainbow">/tyler/contact/tyler</span>, <span className="rainbow">/hallie/chat</span>) are directories of direct contact links — email and phone — and do not contain forms that collect or transmit visitor information to TJB Management.
+            The Website's contact pages (<span className="rainbow">/agencies/tiktok/connect</span> and <span className="rainbow">/tyler/contact/tyler</span>) are directories of direct contact links — email and phone — and do not contain forms that collect or transmit visitor information to TJB Management.
           </p>
                     <p>
-            Separately, the Website includes a chat widget for talking to Hallie™, TJB Management's AI assistant. Hallie runs in the browser. The reply is produced on the device and is not sent to a third-party AI provider to be generated. The browser downloads and caches the model weights, and remembers which model last finished loading, only on that device. A copy of the chat is saved in the browser for one day. If you sign in, saved conversations are stored on our systems for 90 days from the last save and can be opened from another device. The <a href="/legal/policies/and/procedures/hallie/terms"><span className="rainbow">Hallie Terms of Use</span></a> describe this.
+            The Website has no chat with Hallie™, TJB Management's AI assistant. Chatting with her is only available in the TJB app, which is described in <a href="#app-chats">Your Chats</a>. The <a href="/legal/policies/and/procedures/hallie/terms"><span className="rainbow">Hallie Terms of Use</span></a> also apply.
           </p>
           <p>
-            Beyond Vercel Analytics, the device identification described above, the Hallie chat described above, and the operational cookies described in Section 3, the Website does not collect additional personal information from general visitors.
+            Beyond Vercel Analytics, the device identification described above, and the operational cookies described in Section 3, the Website does not collect additional personal information from general visitors.
           </p>
         </div>
 
@@ -270,7 +270,7 @@ export default function PrivacyPolicy() {
 
         <div className="section" id="app-chats">
           <h2>2. Your Chats</h2>
-          <p>Hallie's AI runs on your iPhone or iPad, and no AI company receives your messages from the app. Each message you send is also sent to tjbmanagementinc.com, which looks up any live data or tools it needs and checks it for attempts to access protected information. When Hallie looks something up on the internet, her search words go through tjbmanagementinc.com to Wikipedia and the GDELT news index, without your name or account. The pages she reads are opened by your device, in a private browser that keeps nothing afterwards, so those websites see your IP address, the same as if you visited them yourself. Files and photos you give Hallie are read on your device and are not uploaded. Your conversations are saved to your TJB account, so they open on the Website and your other devices. You can delete a conversation at any time in the chat.</p>
+          <p>Hallie's AI runs on your iPhone or iPad, and no AI company receives your messages from the app. Each message you send is also sent to tjbmanagementinc.com, which looks up any live data or tools it needs and checks it for attempts to access protected information. When Hallie looks something up on the internet, her search words go through tjbmanagementinc.com to Wikipedia and the GDELT news index, without your name or account. The pages she reads are opened by your device, in a private browser that keeps nothing afterwards, so those websites see your IP address, the same as if you visited them yourself. Files and photos you give Hallie are read on your device and are not uploaded. Your conversations are saved to your TJB account, so they open in the app on your other devices. You can delete a conversation at any time in the chat.</p>
         </div>
 
         <div className="section" id="app-model">

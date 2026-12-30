@@ -3,13 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "node scripts/copy-wllama.mjs && NODE_OPTIONS='-r @aikidosec/firewall/instrument' next dev",
-    "build": "node scripts/copy-wllama.mjs && node scripts/build-site-knowledge.mjs && node scripts/build-app-pages.mjs && next build",
+    "dev": "NODE_OPTIONS='-r @aikidosec/firewall/instrument' next dev",
+    "build": "node scripts/build-site-knowledge.mjs && node scripts/build-app-pages.mjs && next build",
     "start": "NODE_OPTIONS='-r @aikidosec/firewall/instrument' next start"
   },
   "dependencies": {
     "@aikidosec/firewall": "1.10.0",
-    "@mlc-ai/web-llm": "^0.2.89",
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.1",
     "@sparticuz/chromium": "^158.0.1",
@@ -18,7 +17,6 @@
     "@vercel/blob": "^3.0.1",
     "@vercel/functions": "^4.0.8",
     "@vercel/speed-insights": "^2.1.1",
-    "@wllama/wllama": "^4.1.0",
     "cheerio": "^1.2.0",
     "imapflow": "^2.15.2",
     "mailparser": "^3.15.14",
