@@ -20,6 +20,7 @@ targets:
       properties:
         com.apple.developer.kernel.increased-memory-limit: true
         com.apple.developer.applesignin: [Default]
+        com.apple.developer.associated-domains: ["webcredentials:tjbmanagementinc.com"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: TJBAPP

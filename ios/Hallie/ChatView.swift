@@ -18,6 +18,7 @@ struct Bubble: Identifiable {
     let role: String
     var text: String
     var pending: PendingAction? = nil
+    var time = Date().formatted(date: .omitted, time: .shortened)
 }
 
 /// Collects the model's streamed text from the engine's background callback.
@@ -71,13 +72,59 @@ final class ChatModel: ObservableObject {
     weak var admin: AdminSession?
     private var task: Task<Void, Never>?
 
-    func newChat() {
+    // Saved to the TJB account, the same chats as the website.
+    @Published var chats: [JSON] = []
+    @Published var chatId: String?
+    @Published var saveError = ""
+
+    private func take(_ r: SiteReply, showMessages: Bool) {
+        if let e = r.error { saveError = e; return }
+        saveError = ""
+        chats = r.json["chats"] as? [JSON] ?? []
+        chatId = r.json.str("active")
+        guard showMessages else { return }
+        bubbles = (r.json["messages"] as? [JSON] ?? []).map {
+            Bubble(role: $0.str("sender") == "user" ? "user" : "assistant", text: $0.str("text") ?? "", time: $0.str("time") ?? "")
+        }
+    }
+    func load() async {
+        guard admin?.hasAccount == true, bubbles.isEmpty, !busy else { return }
+        take(await SiteAPI.call("api/hallie/chats"), showMessages: true)
+    }
+    private func chatAction(_ body: JSON) {
+        stopNow()
+        Task { take(await SiteAPI.call("api/hallie/chats", body: body), showMessages: true) }
+    }
+    func open(_ id: String) { chatAction(["action": "open", "chatId": id]) }
+    func delete(_ id: String) { chatAction(["action": "delete", "chatId": id]) }
+
+    private func save() async {
+        guard admin?.hasAccount == true else { return }
+        let messages: [JSON] = bubbles.filter { !$0.text.isEmpty }.map {
+            ["id": $0.id.uuidString, "text": $0.text, "sender": $0.role == "user" ? "user" : "hallie", "time": $0.time]
+        }
+        guard !messages.isEmpty else { return }
+        var body: JSON = ["action": "save", "messages": messages]
+        if let chatId { body["chatId"] = chatId }
+        take(await SiteAPI.call("api/hallie/chats", body: body), showMessages: false)
+    }
+
+    private func stopNow() {
         task?.cancel()
         bubbles = []
         busy = false
     }
 
+    func newChat() {
+        if admin?.hasAccount == true { chatAction(["action": "new"]) } else { stopNow() }
+    }
+
     func stop() { task?.cancel() }
+
+    /// Updates one reply. Does nothing when its chat is no longer open.
+    private func put(_ id: UUID, _ text: String) {
+        if let i = bubbles.firstIndex(where: { $0.id == id }) { bubbles[i].text = text }
+    }
 
     func send(_ text: String) {
         guard brain.ready, !busy, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
@@ -86,12 +133,13 @@ final class ChatModel: ObservableObject {
         busy = true
         // Last 8 messages, same as the website.
         let history = bubbles.dropLast().suffix(8).map { ChatTurn(role: $0.role, content: $0.text) }
-        let idx = bubbles.count - 1
+        let idx = bubbles[bubbles.count - 1].id
         task = Task {
             var plan = ToolPlan()
             do { plan = try await ToolAPI.plan(text) }
-            catch ToolAPIError.adminLogin where admin?.isAdmin ?? false { sessionExpired(idx); busy = false; return }
-            catch { /* offline or the site is down: chat without tools */ }
+            catch ToolAPIError.adminLogin { sessionExpired(idx); busy = false; return }
+            catch ToolAPIError.offline(let reply) { put(idx, reply); busy = false; return }
+            catch { /* no connection: she still answers, without tools */ }
 
             var system = halliePersona + ((admin?.isAdmin ?? false) ? writeAsTylerNote : "")
             if !plan.prefetched.isEmpty { system += siteDataNote(plan.prefetched) }
@@ -104,56 +152,62 @@ final class ChatModel: ObservableObject {
             if toolMode, !Task.isCancelled, let call = parseToolCall(out) {
                 await useTool(call, plan: plan, idx: idx, turns: turns, raw: out)
             }
+            // This chat was closed while she was answering.
+            guard let i = bubbles.firstIndex(where: { $0.id == idx }) else { return }
+            if bubbles[i].text.isEmpty { bubbles[i].text = "Stopped." }
             busy = false
+            Task { await save() }   // its own task: Stop must not cancel the save
         }
     }
 
-    private func generate(_ turns: [ChatTurn], idx: Int, hideJSON: Bool) async -> String {
+    private func generate(_ turns: [ChatTurn], idx: UUID, hideJSON: Bool) async -> String {
         let box = TextBox()
         do {
             try await brain.engine.reply(to: turns) { piece in
                 let full = box.append(piece)
                 let hide = hideJSON && full.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{")
-                if !hide { Task { @MainActor in self.bubbles[idx].text = full } }
+                // Late pieces of a chat that was just closed are dropped.
+                if !hide { Task { @MainActor in self.put(idx, full) } }
             }
-        } catch { bubbles[idx].text = error.localizedDescription }
+        } catch { put(idx, error.localizedDescription) }
         return box.text
     }
 
-    private func useTool(_ call: (tool: String, args: [String: Any]), plan: ToolPlan, idx: Int, turns: [ChatTurn], raw: String) async {
+    private func useTool(_ call: (tool: String, args: [String: Any]), plan: ToolPlan, idx: UUID, turns: [ChatTurn], raw: String) async {
         guard plan.tools.contains(where: { $0.name == call.tool }) else {
-            bubbles[idx].text = "I couldn't match that to one of my tools. Try asking another way."
+            put(idx, "I couldn't match that to one of my tools. Try asking another way.")
             return
         }
-        bubbles[idx].text = "Working on it…"
+        put(idx, "Working on it…")
         do {
             switch try await ToolAPI.run(tool: call.tool, args: call.args) {
             case .pending(let p):
-                bubbles[idx].text = "Please confirm this:\n\(p.summary)"
-                bubbles[idx].pending = p
+                put(idx, "Please confirm this:\n\(p.summary)")
+                if let i = bubbles.firstIndex(where: { $0.id == idx }) { bubbles[i].pending = p }
             case .error(let message):
-                bubbles[idx].text = message
+                put(idx, message)
             case .result(let result):
                 var again = turns
                 again.append(ChatTurn(role: "assistant", content: raw))
                 again.append(ChatTurn(role: "user", content: "TOOL RESULT from the site: \(result)\nAnswer my request using only this result. Do not make anything up."))
-                bubbles[idx].text = ""
+                put(idx, "")
                 _ = await generate(again, idx: idx, hideJSON: false)
             }
         } catch ToolAPIError.adminLogin {
             sessionExpired(idx)
         } catch {
-            bubbles[idx].text = "I couldn't reach the site. Try again in a moment."
+            put(idx, "I couldn't reach the site. Try again in a moment.")
         }
     }
 
-    private func sessionExpired(_ idx: Int) {
+    private func sessionExpired(_ idx: UUID) {
         guard admin?.isAdmin ?? false else {
-            bubbles[idx].text = "Sign in or connect TikTok in the Account tab to use my tools."
+            put(idx, "Create or sign in to a TJB account to chat with me.")
+            Task { await admin?.restore() }
             return
         }
-        bubbles[idx].text = "Your admin session expired. Sign in again to use my tools."
-        admin?.signOut()
+        put(idx, "Your admin session expired. Sign in again to use my tools.")
+        Task { await admin?.restore() }
     }
 
     func confirm(_ id: UUID) {
@@ -163,12 +217,13 @@ final class ChatModel: ObservableObject {
             do {
                 let reply = try await ToolAPI.confirm(p.id)
                 bubbles.append(Bubble(role: "assistant", text: reply))
+                await save()
             } catch ToolAPIError.adminLogin {
                 if admin?.isAdmin ?? false {
                     bubbles.append(Bubble(role: "assistant", text: "Your admin session expired. Sign in again to use my tools."))
-                    admin?.signOut()
+                    await admin?.restore()
                 } else {
-                    bubbles.append(Bubble(role: "assistant", text: "Sign in or connect TikTok in the Account tab to use my tools."))
+                    bubbles.append(Bubble(role: "assistant", text: "Create or sign in to a TJB account to chat with me."))
                 }
             } catch ToolAPIError.failed(let message) {
                 bubbles.append(Bubble(role: "assistant", text: message))
@@ -187,7 +242,7 @@ final class ChatModel: ObservableObject {
 
 struct ChatView: View {
     @ObservedObject var brain: Brain
-    @ObservedObject var admin: AdminSession
+    @ObservedObject var session: AdminSession
     @StateObject private var m = ChatModel()
     @State private var input = ""
 
@@ -196,12 +251,14 @@ struct ChatView: View {
             ZStack {
                 Text("Hallie").font(.headline)
                 HStack {
+                    if session.hasAccount { savedChats }
                     Spacer()
                     Button("New chat") { m.newChat() }
                         .font(.footnote)
                         .disabled(m.bubbles.isEmpty)
                 }
             }.padding(10)
+            if !m.saveError.isEmpty { Note(m.saveError, Theme.warn) }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
@@ -245,6 +302,24 @@ struct ChatView: View {
                 }
             }.padding()
         }
-        .onAppear { m.brain = brain; m.admin = admin }
+        .onAppear { m.brain = brain; m.admin = session }
+        .task(id: session.hasAccount) { m.admin = session; await m.load() }
+        .task { await brain.start() }
+    }
+
+    private var savedChats: some View {
+        Menu {
+            ForEach(m.chats.indices, id: \.self) { i in
+                let c = m.chats[i]
+                let id = c.str("id") ?? ""
+                Button { m.open(id) } label: {
+                    if id == m.chatId { Label(c.str("title") ?? "New chat", systemImage: "checkmark") } else { Text(c.str("title") ?? "New chat") }
+                }
+            }
+            if let id = m.chatId {
+                Divider()
+                Button("Delete this chat", role: .destructive) { m.delete(id) }
+            }
+        } label: { Label("Chats", systemImage: "list.bullet").labelStyle(.titleAndIcon).font(.footnote) }
     }
 }

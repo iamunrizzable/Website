@@ -29,7 +29,7 @@ private struct Panel<Content: View>: View {
     }
 }
 
-private struct Note: View {
+struct Note: View {
     let text: String
     var color: Color = Theme.cyan
     init(_ text: String, _ color: Color = Theme.cyan) { self.text = text; self.color = color }
@@ -190,7 +190,7 @@ private struct AccountPanel: View {
                     let r = await SiteAPI.call("api/system/disconnect", body: [:])
                     disconnecting = false
                     if let e = r.error { error = e; return }
-                    tiktok.disconnect()
+                    tiktok.forget()
                     await admin.restore()   // the site also ends the TJB session here
                 }
             }

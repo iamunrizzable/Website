@@ -15,6 +15,9 @@ workflows:
       - name: Signing files
         script: |
           keychain initialize
+          # Passkeys need Associated Domains on the App ID; a no-op once it is on.
+          ID=$(app-store-connect bundle-ids list --bundle-id-identifier TJBAPP --strict-match-identifier --json | python3 -c "import sys,json;print(json.load(sys.stdin)[0]['id'])")
+          app-store-connect bundle-ids capabilities "$ID" | grep -qi "associated domains" || app-store-connect bundle-ids enable-capabilities "$ID" --capability "Associated Domains"
           app-store-connect fetch-signing-files TJBAPP --type IOS_APP_STORE --create
           keychain add-certificates
           xcode-project use-profiles

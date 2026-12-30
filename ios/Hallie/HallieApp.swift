@@ -2,46 +2,80 @@ import SwiftUI
 
 @main
 struct HallieApp: App {
-    @StateObject private var admin = AdminSession()
-    @StateObject private var brain = Brain()
-    @StateObject private var tiktok = TikTokSession()
+    @StateObject private var device = DeviceCheck()
+    @StateObject private var state = AppState()
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if admin.checking { ProgressView() }
-                else {
-                    // Like the website: Hallie is open to everyone. Signing in only unlocks tools.
-                    TabView {
-                        ChatView(brain: brain, admin: admin).tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-                        ModerationView(admin: admin, tiktok: tiktok).tabItem { Label("Moderation", systemImage: "shield.lefthalf.filled") }
-                        ScrollView {
-                            VStack(spacing: 16) {
-                                if admin.signedIn {
-                                    Text(admin.isAdmin ? "Signed in as admin" : "Signed in with Apple").foregroundStyle(.secondary)
-                                    Button("Sign out", role: .destructive) { admin.signOut() }
-                                } else {
-                                    SignInView(admin: admin)
-                                }
-                                Divider()
-                                if tiktok.connected {
-                                    Text("TikTok connected").foregroundStyle(.secondary)
-                                    Button("Disconnect TikTok", role: .destructive) { tiktok.disconnect() }
-                                } else {
-                                    Button("Connect TikTok") { tiktok.connect() }.disabled(tiktok.busy)
-                                    if !tiktok.error.isEmpty {
-                                        Text(tiktok.error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
-                                    }
-                                }
-                            }.padding()
-                        }.tabItem { Label("Account", systemImage: "person.crop.circle") }
-                    }
-                    .task { await brain.start() }
-                }
-            }
-            .tint(Color(red: 1.0, green: 0.18, blue: 0.58))
-            .preferredColorScheme(.dark)
-            .task { await admin.restore() }
+            DeviceGate(device: device) { RootView(state: state, session: state.session, router: state.router) }
+                .tint(Color(red: 1.0, green: 0.18, blue: 0.58))
+                .preferredColorScheme(.dark)
         }
+    }
+}
+
+/// The app's one set of logins, connections and model.
+@MainActor
+final class AppState: ObservableObject {
+    let session: AdminSession
+    let tiktok: TikTokSession
+    let brain = Brain()
+    let router = Router()
+    let account: AccountModel
+    init() {
+        let s = AdminSession(), t = TikTokSession()
+        session = s; tiktok = t
+        account = AccountModel(session: s, tiktok: t)
+    }
+}
+
+struct RootView: View {
+    let state: AppState
+    @ObservedObject var session: AdminSession
+    @ObservedObject var router: Router
+    @Environment(\.scenePhase) private var phase
+    @State private var maintenance = false
+
+    var body: some View {
+        Group {
+            if session.checking { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) } else { tabs }
+        }
+        .environmentObject(router)
+        .task { await checkMaintenance(); await session.restore() }
+        .onChange(of: phase) { _, new in if new == .active { Task { await checkMaintenance() } } }
+    }
+
+    /// Pages are open to everyone. Hallie and the moderation system need a TJB account, as on the website.
+    private var tabs: some View {
+        TabView(selection: $router.tab) {
+            HomeView().tabItem { Label("Home", systemImage: "house") }.tag(Router.Tab.home)
+            gate {
+                if session.signedIn { ChatView(brain: state.brain, session: session) }
+                else { NeedsAccount(text: "Create or sign in to a TJB account to chat with me.") }
+            }.tabItem { Label("Hallie", systemImage: "bubble.left.and.bubble.right") }.tag(Router.Tab.chat)
+            gate {
+                if session.signedIn { ModerationView(admin: session, tiktok: state.tiktok) }
+                else { NeedsAccount(text: "Create or sign in to a TJB account first.") }
+            }.tabItem { Label("Moderation", systemImage: "shield.lefthalf.filled") }.tag(Router.Tab.moderation)
+            NavigationStack { AccountView(session: session, tiktok: state.tiktok, m: state.account) }
+                .tabItem { Label("Account", systemImage: "person.crop.circle") }.tag(Router.Tab.account)
+        }
+    }
+
+    @ViewBuilder private func gate<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        if maintenance {
+            VStack(spacing: 16) {
+                Text("We have taken our systems offline for maintenance.").font(.title2.bold()).foregroundStyle(Theme.warn)
+                Text("Thank you for your patience, we look forward to bringing our systems back online as soon as our system upgrades and maintenance are complete.").foregroundStyle(Theme.pink)
+                BigButton(title: "System Status →") { router.open("/system/status") }
+            }
+            .multilineTextAlignment(.center).frame(maxWidth: 460).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else { content() }
+    }
+
+    /// Like the website, only a clear "yes" from the site counts as maintenance.
+    private func checkMaintenance() async {
+        let r = await SiteAPI.call("api/maintenance", timeout: 3)
+        maintenance = r.json["maintenance"] as? Bool == true
     }
 }

@@ -1,8 +1,7 @@
 import Foundation
 
 /// Hallie's tools in the app. The model runs on the phone; the site does the work with the same
-/// admin tools as the website chat (app/api/app/tool). Admin sign-in only: the session cookie
-/// comes from the Keychain, and a change is never made without a Confirm tap.
+/// tools as the website chat (app/api/app/tool). It needs a TJB account or the admin login, and a change is never made without a Confirm tap.
 struct ToolInfo { let name: String; let description: String; let changes: Bool; let args: String }
 struct PendingAction: Equatable { let id: String; let tool: String; let summary: String }
 struct ToolPlan {
@@ -15,38 +14,18 @@ enum ToolOutcome {
     case pending(PendingAction)
     case error(String)
 }
-enum ToolAPIError: Error { case adminLogin, failed(String) }
+enum ToolAPIError: Error { case adminLogin, offline(String), failed(String) }
 
 private let tiktokExpired = "Your TikTok connection is missing or expired. Connect TikTok again in the Account tab."
 
 enum ToolAPI {
     private static func post(_ body: [String: Any]) async throws -> [String: Any] {
-        // Admin tools need the admin login, TikTok tools need the TikTok login: send whichever the app has.
-        let admin = Keychain.read("admin_session")
-        let tiktok = Keychain.read(TikTokSession.account)
-        guard admin != nil || tiktok != nil else { throw ToolAPIError.adminLogin }
-        var cookies: [String] = []
-        if let admin { cookies.append("admin_session=\(admin)") }
-        // A TJB account signed in with Apple: the moderation tools need that account login too.
-        if let session = Keychain.read(AdminSession.appleAccount), let device = Keychain.read(AdminSession.deviceAccount) {
-            cookies.append("hallie_session=\(session)")
-            cookies.append("hallie_dev=\(device)")
-        }
-        if let tiktok { cookies.append("\(TikTokSession.account)=\(tiktok)") }
-        var req = URLRequest(url: AdminSession.base.appendingPathComponent("api/app/tool"))
-        req.httpMethod = "POST"
-        req.timeoutInterval = 45
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("1", forHTTPHeaderField: "x-hallie-app")
-        req.setValue(cookies.joined(separator: "; "), forHTTPHeaderField: "Cookie")
-        req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
-        if code == 401 { throw ToolAPIError.adminLogin }
-        if code >= 400 {
-            throw ToolAPIError.failed((json["reply"] as? String) ?? (json["error"] as? String) ?? "Error \(code)")
-        }
+        let r = await SiteAPI.call("api/app/tool", body: body, timeout: 45)
+        let json = r.json
+        if r.status == 401 { throw ToolAPIError.adminLogin }
+        // Hallie's own off switch: she says so instead of answering.
+        if json["suspended"] as? Bool == true { throw ToolAPIError.offline(json.str("reply") ?? "") }
+        if r.status == 0 || r.status >= 400 { throw ToolAPIError.failed(json.str("reply") ?? json.str("error") ?? "Error \(r.status)") }
         return json
     }
 
