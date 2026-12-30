@@ -158,11 +158,16 @@ private struct AccountPanel: View {
     @State private var error = ""
     @State private var asking = false
     @State private var disconnecting = false
+    @State private var loading = false
+    @State private var problem = ""   // Disconnect did not go through
 
     var body: some View {
         Panel(title: "Account") {
             if !tiktok.connected { NeedsTikTok(tiktok: tiktok) }
-            else if !error.isEmpty { Note(error, Theme.warn) }
+            else if !error.isEmpty {
+                Note("You're still connected. This card just didn't load. \(error)", Theme.warn)
+                Button(loading ? "Loading…" : "Try again") { Task { await load() } }.buttonStyle(SiteButton()).disabled(loading)
+            }
             else if let a = account {
                 HStack(spacing: 14) {
                     if let s = a.str("profile_image"), let u = URL(string: s) {
@@ -183,25 +188,33 @@ private struct AccountPanel: View {
                     Button(disconnecting ? "Disconnecting…" : "Disconnect", role: .destructive) { asking = true }
                         .buttonStyle(.bordered).disabled(disconnecting)
                 }
+                if !problem.isEmpty { Note("Could not disconnect. \(problem)", Theme.warn) }
             }
         }
-        .task {
-            guard tiktok.connected else { return }
-            let r = await TikTokAPI.account()
-            if let e = r.error { error = e } else { account = r.data }
-        }
+        // Also after Reconnect, which ends with `connected` just as it was.
+        .task(id: "\(tiktok.connected) \(tiktok.busy)") { if !tiktok.busy { await load() } }
         .confirmationDialog("Disconnect your TikTok account and delete all session data? You can reconnect at any time.", isPresented: $asking, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) {
                 disconnecting = true
                 Task {
                     let r = await SiteAPI.call("api/system/disconnect", body: [:])
                     disconnecting = false
-                    if let e = r.error { error = e; return }
+                    if let e = r.error { problem = e; return }
+                    problem = ""
                     tiktok.forget()
                     await admin.restore()   // the site also ends the TJB session here
                 }
             }
         }
+    }
+
+    private func load() async {
+        guard tiktok.connected, !loading else { return }
+        loading = true
+        let r = await TikTokAPI.account()
+        loading = false
+        // One missed answer must not stay on screen after a good one, or hide what is already there.
+        if let e = r.error { if account == nil { error = e } } else { account = r.data; error = "" }
     }
 }
 
@@ -364,6 +377,7 @@ private struct FiltersPanel: View {
         .task {
             let r = await SiteAPI.call("api/system/category-filters")
             if let e = r.error { error = e; return }
+            error = ""
             categories = r.json["categories"] as? [JSON] ?? []
             selected = Set(r.json["enabled"] as? [String] ?? [])
         }
@@ -415,7 +429,7 @@ private struct RulesPanel: View {
         }
         .task {
             let r = await SiteAPI.call("api/system/rules")
-            if let e = r.error { error = e } else { rules = r.json["rules"] as? [JSON] ?? [] }
+            if let e = r.error { error = e } else { rules = r.json["rules"] as? [JSON] ?? []; error = "" }
         }
     }
 
