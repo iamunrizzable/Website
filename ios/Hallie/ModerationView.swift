@@ -166,6 +166,7 @@ private struct AccountPanel: View {
     @State private var account: JSON?
     @State private var error = ""
     @State private var unreachable = false   // no answer at all, so signing in to TikTok again would not help
+    @Environment(\.scenePhase) private var phase
     @State private var asking = false
     @State private var disconnecting = false
     @State private var loading = false
@@ -205,6 +206,8 @@ private struct AccountPanel: View {
         }
         // Also after Reconnect, which ends with `connected` just as it was.
         .task(id: "\(tiktok.connected) \(tiktok.busy)") { if !tiktok.busy { await load() } }
+        // iOS can cut a request off while the app is in the background. Coming back tries again.
+        .onChange(of: phase) { _, new in if new == .active, !error.isEmpty { Task { await load() } } }
         .confirmationDialog("Disconnect your TikTok account and delete all session data? You can reconnect at any time.", isPresented: $asking, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) {
                 disconnecting = true
