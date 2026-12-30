@@ -28,7 +28,11 @@ jobs:
         run: |
           [ -n "$ASC_KEY_P8" ] || { echo "Missing secret ASC_KEY_P8"; exit 1; }
           umask 077
-          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc.p8"
+          # Rebuild the PEM so a paste that lost its line breaks still works.
+          body=$(printf '%s' "$ASC_KEY_P8" | sed -e 's/-----BEGIN PRIVATE KEY-----//' -e 's/-----END PRIVATE KEY-----//' | tr -d ' \r\n\t')
+          { echo "-----BEGIN PRIVATE KEY-----"; printf '%s' "$body" | fold -w 64; echo; echo "-----END PRIVATE KEY-----"; } > "$RUNNER_TEMP/asc.p8"
+          echo "key body length: ${#body}"
+          printf '%s' "$body" | base64 -D >/dev/null 2>&1 && echo "key decodes OK" || echo "key text is not valid base64 - re-paste the secret"
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
