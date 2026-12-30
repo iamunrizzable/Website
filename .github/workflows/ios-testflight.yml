@@ -10,7 +10,7 @@ jobs:
   testflight:
     runs-on: macos-15
     env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_KEY_ID: BL38J8N9G2
       ASC_ISSUER_ID: 3d2660c8-9456-487f-b161-215cc7755531
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
