@@ -1,31 +1,33 @@
-# Codemagic build for the Hallie iOS app (ios/). Signs with the App Store
-# Connect API key saved in Codemagic (Team settings > Integrations >
-# Developer Portal, named "TJB") and uploads to TestFlight.
+# Codemagic build for the Hallie iOS app (ios/). The App Store Connect key and
+# the signing certificate key are secure variables in the "appstore" group.
 workflows:
   hallie-testflight:
     name: Hallie to TestFlight
     instance_type: mac_mini_m2
     max_build_duration: 60
-    integrations:
-      app_store_connect: TJB
     environment:
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: TJBAPP
+      groups:
+        - appstore
       xcode: latest
     scripts:
       - name: Generate Xcode project
         script: brew install xcodegen && cd ios && xcodegen generate
-      - name: Signing profiles
-        script: xcode-project use-profiles
+      - name: Signing files
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files TJBAPP --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles
       - name: Build
         script: |
           xcode-project build-ipa \
             --project ios/Hallie.xcodeproj --scheme Hallie \
-            --archive-xcargs "CURRENT_PROJECT_VERSION=$BUILD_NUMBER"
+            --archive-xcargs "CURRENT_PROJECT_VERSION=$BUILD_NUMBER DEVELOPMENT_TEAM=6WX7A54624"
     artifacts:
       - build/ios/ipa/*.ipa
     publishing:
       app_store_connect:
-        auth: integration
+        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
         submit_to_testflight: false
