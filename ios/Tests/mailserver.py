@@ -1,4 +1,4 @@
-# A stand-in for iCloud Mail, for ios/Tests/mail.swift only. Usage: mailserver.py <cert name> <imap port> <smtp port> <log>
+# A stand-in for iCloud Mail, for ios/Tests/checkmail.swift only. Usage: mailserver.py <cert name> <imap port> <smtp port> <log>
 import base64, re, socket, ssl, sys, threading
 name, imap_port, smtp_port, log_path = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
 tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.load_cert_chain(name + '.crt', name + '.key')
@@ -31,7 +31,7 @@ def imap(c):
             else: w.say(tag + ' NO [AUTHENTICATIONFAILED] no')
             continue
         if up == 'LOGOUT': w.say('* BYE'); w.say(tag + ' OK'); return
-        assert authed
+        assert authed or up == 'CAPABILITY'
         if up.startswith(('EXAMINE', 'SELECT')): w.say('* 3 EXISTS'); w.say('* OK [UIDVALIDITY 77] ok')
         elif up == 'CAPABILITY': w.say('* CAPABILITY IMAP4rev1 MOVE UIDPLUS')
         elif up.startswith('LIST'):
@@ -56,7 +56,7 @@ def smtp(c):
     w = Wire(c); w.say('220 hi'); safe = False
     while True:
         l = w.line(); log('SMTP', 'TLS' if safe else 'CLEAR', l); up = l.upper()
-        if up.startswith('EHLO'): w.say('250-me'); w.say('250 STARTTLS')
+        if up.startswith('EHLO'): w.say('250-me'); w.say('250-AUTH LOGIN PLAIN' if safe else '250-STARTTLS'); w.say('250 SIZE 28000000')
         elif up == 'STARTTLS': w.say('220 go'); w = Wire(tls.wrap_socket(w.c, server_side=True)); safe = True
         elif up.startswith('AUTH PLAIN'): w.say('235 ok' if base64.b64decode(l.split()[2]) == b'\0me@icloud.com\0abcd-efgh-ijkl-mnop' else '535 no')
         elif up.startswith('RCPT') and 'nobody@' in l: w.say('550 no')

@@ -16,7 +16,7 @@ jobs:
           sdk=$(xcrun --sdk macosx --show-sdk-path)
           xcrun swiftc -swift-version 5 -target arm64-apple-ios17.0-macabi -sdk "$sdk" \
             -Fsystem "$sdk/System/iOSSupport/System/Library/Frameworks" -I "$sdk/System/iOSSupport/usr/lib/swift" -L "$sdk/System/iOSSupport/usr/lib/swift" \
-            ios/Hallie/Files.swift ios/Hallie/Mail.swift ios/Tests/mail.swift ios/Tests/main.swift -o readfiles
+            ios/Hallie/Files.swift ios/Hallie/Mail.swift ios/Tests/checkmail.swift ios/Tests/main.swift -o readfiles
           # A stand-in mail server with a certificate this Mac trusts, and one with a certificate it does not.
           for n in good bad; do
             openssl req -x509 -newkey rsa:2048 -nodes -days 30 -keyout $n.key -out $n.crt -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost" -addext "extendedKeyUsage=serverAuth"
