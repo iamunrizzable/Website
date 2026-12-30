@@ -26,6 +26,7 @@ const STAGE_TEXT = {
   totp: 'Step 3: open your authenticator app (for example Oracle Mobile Authenticator) and enter the 6-digit code. It changes every 30 seconds.',
   passkey: 'Last step: use Face ID, Touch ID or your screen lock to unlock your passkey.',
   'enroll-passkey': 'Create your passkey. Your phone will ask for Face ID, Touch ID or your screen lock, and keep the passkey safe in your Apple ID (iCloud Keychain).',
+  'apple-username': 'Pick a username to finish creating your TJB account.',
   'enroll-totp': 'Add this account to your authenticator app, then enter the 6-digit code it shows.',
 };
 
@@ -41,6 +42,8 @@ function returnPath() {
   const next = safePath(new URLSearchParams(window.location.search).get('next'));
   return next || cameFrom;
 }
+// Kept while the person is away on Apple's page.
+const APPLE_NEXT = 'tjb:apple-next';
 if (typeof window !== 'undefined') {
   try {
     const r = document.referrer ? new URL(document.referrer) : null;
@@ -52,6 +55,15 @@ if (typeof window !== 'undefined') {
 // (capitals don't).
 const SYMBOL_NOTE = "Periods and underscores count: you'll need to type them exactly the same way every time you sign in.";
 const hasSymbol = (v) => /[._]/.test(String(v ?? '').split('@')[0]) && !String(v ?? '').includes('@');
+
+function AppleButton({ busy, onClick, children }) {
+  return (
+    <button type="button" className="acct-apple" disabled={busy} onClick={onClick}>
+      <svg viewBox="0 0 384 512" width="17" height="20" aria-hidden="true"><path fill="currentColor" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z" /></svg>
+      {children}
+    </button>
+  );
+}
 
 export default function HallieAccount() {
   const [mode, setMode] = useState('login'); // login | signup | verify | chain | profile | reset
@@ -82,6 +94,8 @@ export default function HallieAccount() {
   const [connections, setConnections] = useState([]);
   const [setPw, setSetPw] = useState('');
   const [setMsg, setSetMsg] = useState('');
+  const [firstPw, setFirstPw] = useState('');
+  const [firstPwMsg, setFirstPwMsg] = useState('');
   const [delPw, setDelPw] = useState('');
   const [changeEmail, setChangeEmail] = useState('');
   const [changeEmailPw, setChangeEmailPw] = useState('');
@@ -98,7 +112,21 @@ export default function HallieAccount() {
     setStage(null);
   }, []);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  // Back from Apple's page (?apple=1): carry on with that sign-in. Otherwise
+  // show whoever is signed in.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('apple') !== '1') { refresh(); return; }
+    url.searchParams.delete('apple');
+    try {
+      const next = safePath(sessionStorage.getItem(APPLE_NEXT));
+      sessionStorage.removeItem(APPLE_NEXT);
+      if (next) url.searchParams.set('next', next);
+    } catch { /* storage is off */ }
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    run(async () => { await advance(await call({ action: 'login-apple', web: true })); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // A sign-in provider (X, Google, Apple, TikTok) that fails sends us back
   // with ?error=…; show it instead of failing silently, then tidy the URL.
@@ -141,6 +169,21 @@ export default function HallieAccount() {
   const doLogin = (e) => { e.preventDefault(); run(async () => { const d = await call({ action: 'login', identifier, password }); setPassword(''); await advance(d); }); };
   const doSignup = (e) => { e.preventDefault(); run(async () => { const d = await call({ action: 'signup', username, email, password }); setPendingId(d.pendingId); setPassword(''); setMode('verify'); }); };
   const doVerify = (e) => { e.preventDefault(); run(async () => { await advance(await call({ action: 'verify', pendingId, code })); }); };
+
+  const loginWithApple = () => {
+    try {
+      const back = returnPath();
+      if (back) sessionStorage.setItem(APPLE_NEXT, back); else sessionStorage.removeItem(APPLE_NEXT);
+    } catch { /* storage is off */ }
+    window.location.assign(`/auth/hallie/apple?from=${encodeURIComponent('/hallie/account')}`);
+  };
+  const doAppleSignup = (e) => { e.preventDefault(); run(async () => { await advance(await call({ action: 'apple-signup', stageToken: stage.stageToken, username })); }); };
+  const addFirstPassword = (e) => { e.preventDefault(); run(async () => {
+    await call({ action: 'set-password', password: firstPw });
+    setFirstPw('');
+    setMe((m) => ({ ...m, hasPassword: true }));
+    setFirstPwMsg('Password added.');
+  }); };
 
   const stepWith = (extra) => run(async () => {
     await advance(await call({ action: 'step', stage: stage.next, stageToken: stage.stageToken, ...extra }));
@@ -222,7 +265,7 @@ export default function HallieAccount() {
   const resetSteps = () => {
     const m = rMethods || {};
     return ['target', 'who',
-      ...(rTarget !== 'password' && m.password ? ['password'] : []),
+      ...(rTarget !== 'password' && m.password && !m.noPassword ? ['password'] : []),
       ...(rTarget !== 'email' && m.email ? ['email-code'] : []),
       ...(rTarget !== 'authenticator' && m.authenticator ? ['authenticator'] : []),
       ...(rTarget === 'password' ? ['new-password'] : []),
@@ -253,10 +296,10 @@ export default function HallieAccount() {
         if (!lookup.methods[rTarget]) throw new Error('That is not turned on for this account.');
         setRMethods(lookup.methods);
         const m = lookup.methods;
-        if (rTarget !== 'password') setRStep('password');
-        else if (m.email) setRStep('email-code');
-        else if (m.authenticator) setRStep('authenticator');
-        else setRStep('new-password');
+        if (rTarget !== 'password' && !m.noPassword) setRStep('password');
+        else if (m.email && rTarget !== 'email') setRStep('email-code');
+        else if (m.authenticator && rTarget !== 'authenticator') setRStep('authenticator');
+        else setRStep(rTarget === 'password' ? 'new-password' : rTarget === 'email' ? 'new-email' : 'confirm');
         return;
       }
       if (rStep === 'new-email-code') {
@@ -329,6 +372,7 @@ export default function HallieAccount() {
               <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Continue'}</button>
             </form>
             <div className="acct-form">
+              <AppleButton busy={busy} onClick={loginWithApple}>Sign in with Apple</AppleButton>
               <button className="acct-link" onClick={() => { setError(''); setMode('signup'); }}>Create an account</button>
               <button className="acct-link" onClick={openReset}>Reset something</button>
               <button className="acct-link" onClick={() => { setError(''); setRMsg(''); setMode('forgot'); }}>Forgot username?</button>
@@ -349,6 +393,7 @@ export default function HallieAccount() {
                 <input className="acct-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={10} required /></div>
               <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Create account'}</button>
             </form>
+            <div className="acct-form"><AppleButton busy={busy} onClick={loginWithApple}>Sign up with Apple</AppleButton></div>
             <button className="acct-link" onClick={() => { setError(''); setMode('login'); }}>I already have an account</button>
           </>
         )}
@@ -367,6 +412,14 @@ export default function HallieAccount() {
         {mode === 'chain' && stage && (
           <>
             <p className="login-note">{needs}</p>
+            {stage.next === 'apple-username' && (
+              <form className="acct-form" onSubmit={doAppleSignup}>
+                <div><label className="acct-label">Username</label>
+                  <input className="acct-input" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" maxLength={20} required />
+                  {hasSymbol(username) && <p className="login-note">{SYMBOL_NOTE}</p>}</div>
+                <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Create account'}</button>
+              </form>
+            )}
             {stage.next === 'passkey' && <div className="acct-form"><button className="acct-btn" disabled={busy} onClick={usePasskey}>Use Face ID / Touch ID</button></div>}
             {stage.next === 'enroll-passkey' && (
               <div className="acct-form">
@@ -452,6 +505,17 @@ export default function HallieAccount() {
                 <button className="acct-btn" disabled={busy} onClick={restoreAccountNow}>Restore my account</button>
               </div>
             )}
+            {firstPwMsg && <p className="login-note">{firstPwMsg}</p>}
+            {me.hasPassword === false && (
+              <>
+                <h2 style={{ color: '#d4a5ff', fontSize: 20 }}>Add a password</h2>
+                <p className="login-note">You sign in with Apple, so this account has no password. Add one to also sign in with your username, change your email address or turn off a sign-in step.</p>
+                <form className="acct-form" onSubmit={addFirstPassword}>
+                  <input className="acct-input" type="password" placeholder="New password (10 or more characters)" minLength={10} value={firstPw} onChange={(e) => setFirstPw(e.target.value)} autoComplete="new-password" required />
+                  <button className="acct-btn" disabled={busy || firstPw.length < 10}>Add password</button>
+                </form>
+              </>
+            )}
             <h2 style={{ color: '#d4a5ff', fontSize: 20 }}>Account settings</h2>
             <p className="login-note">Your password and the email check at sign-up always stay. Each step below is an extra check when you sign in. Turning one off asks for your password.</p>
             {setMsg && <p className="login-note">{setMsg}</p>}
@@ -509,8 +573,8 @@ export default function HallieAccount() {
                 <h2 style={{ color: '#d4a5ff', fontSize: 20 }}>Delete account</h2>
                 <p className="login-note">Your account will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.</p>
                 <div className="acct-form">
-                  <input className="acct-input" type="password" placeholder="Your password" value={delPw} onChange={(e) => setDelPw(e.target.value)} autoComplete="current-password" />
-                  <button className="acct-btn" disabled={busy || !delPw} onClick={deleteAccount}>Delete my account</button>
+                  {me.hasPassword !== false && <input className="acct-input" type="password" placeholder="Your password" value={delPw} onChange={(e) => setDelPw(e.target.value)} autoComplete="current-password" />}
+                  <button className="acct-btn" disabled={busy || (me.hasPassword !== false && !delPw)} onClick={deleteAccount}>Delete my account</button>
                 </div>
               </>
             )}

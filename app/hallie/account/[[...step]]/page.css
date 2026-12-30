@@ -39,6 +39,12 @@ h1 { color: #d4a5ff; margin: 0 0 12px; font-size: 30px; }
   color: #d4a5ff; background: rgba(88, 28, 135, 0.45); border: 2px solid #a855f7;
 }
 .acct-btn:disabled { opacity: 0.6; }
+.acct-apple {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 14px 18px; border-radius: 12px; border: none; font-size: 17px; font-weight: 600; cursor: pointer;
+  color: #000; background: #fff;
+}
+.acct-apple:disabled { opacity: 0.6; }
 .acct-link { background: none; border: none; color: #a855f7; font-size: 15px; cursor: pointer; padding: 4px 0; text-align: left; }
 .acct-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(168, 85, 247, 0.25); color: #c4b5fd; }
 .acct-row small { color: #c4b5fd; }

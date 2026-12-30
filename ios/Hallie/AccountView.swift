@@ -6,6 +6,7 @@ private let stageText: [String: String] = [
     "totp": "Step 3: open your authenticator app (for example Oracle Mobile Authenticator) and enter the 6-digit code. It changes every 30 seconds.",
     "passkey": "Last step: use Face ID, Touch ID or your screen lock to unlock your passkey.",
     "enroll-passkey": "Create your passkey. Your phone will ask for Face ID, Touch ID or your screen lock, and keep the passkey safe in your Apple ID (iCloud Keychain).",
+    "apple-username": "Pick a username to finish creating your TJB account.",
     "enroll-totp": "Add this account to your authenticator app, then enter the 6-digit code it shows.",
 ]
 private let symbolNote = "Periods and underscores count: you'll need to type them exactly the same way every time you sign in."
@@ -104,6 +105,7 @@ struct AccountView: View {
     @State private var code = ""
     @State private var keyName = ""
     @State private var settingsPassword = ""
+    @State private var firstPassword = ""
     @State private var newEmail = ""
     @State private var emailPassword = ""
     @State private var emailCode = ""
@@ -146,7 +148,7 @@ struct AccountView: View {
         .onChange(of: m.mode) { _, new in
             password = ""; code = ""
             if new != .reset { form = AccountModel.ResetForm() }
-            if new != .profile { settingsPassword = ""; emailPassword = ""; emailCode = ""; deletePassword = "" }
+            if new != .profile { settingsPassword = ""; firstPassword = ""; emailPassword = ""; emailCode = ""; deletePassword = "" }
         }
         .onChange(of: m.next) { _, _ in code = "" }
         .onChange(of: tiktok.connected) { _, _ in Task { await m.refresh() } }
@@ -157,13 +159,17 @@ struct AccountView: View {
         if hasSymbol(identifier) { Note(symbolNote) }
         InputField(label: "Password", kind: .password, text: $password)
         BigButton(title: working ?? "Continue", disabled: m.busy || identifier.isEmpty || password.isEmpty) { m.login(identifier, password) }
-        Button { m.loginWithApple() } label: {
-            Label("Sign in with Apple", systemImage: "apple.logo").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6)
-        }
-        .buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black).disabled(m.busy)
+        appleButton("Sign in with Apple")
         Button("Create an account") { m.show(.signup) }.buttonStyle(SiteButton(wide: true))
         Button("Reset something") { m.openReset() }.buttonStyle(SiteButton(wide: true))
         Button("Forgot username?") { m.show(.forgot) }.buttonStyle(SiteButton(wide: true))
+    }
+
+    private func appleButton(_ title: String) -> some View {
+        Button { m.loginWithApple() } label: {
+            Label(title, systemImage: "apple.logo").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6)
+        }
+        .buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black).disabled(m.busy)
     }
 
     @ViewBuilder private var signup: some View {
@@ -173,6 +179,7 @@ struct AccountView: View {
         InputField(label: "Email", kind: .email, text: $email)
         InputField(label: "Password (10 or more characters)", kind: .newPassword, text: $password)
         BigButton(title: working ?? "Create account", disabled: m.busy || username.isEmpty || email.isEmpty || password.count < 10) { m.signup(username, email, password) }
+        appleButton("Sign up with Apple")
         Button("I already have an account") { m.show(.login) }.buttonStyle(SiteButton(wide: true))
     }
 
@@ -185,6 +192,11 @@ struct AccountView: View {
 
     @ViewBuilder private var chain: some View {
         Note(stageText[m.next] ?? "")
+        if m.next == "apple-username" {
+            InputField(label: "Username", kind: .username, text: $username)
+            if hasSymbol(username) { Note(symbolNote) }
+            BigButton(title: working ?? "Create account", disabled: m.busy || username.isEmpty) { m.appleSignup(username) }
+        }
         if m.next == "passkey" { BigButton(title: "Use Face ID / Touch ID", disabled: m.busy) { m.usePasskey() } }
         if m.next == "enroll-passkey" {
             InputField(label: "", kind: .plain, text: $keyName, placeholder: "Name, for example iPhone")
@@ -298,6 +310,12 @@ struct AccountView: View {
     }
 
     @ViewBuilder private var settings: some View {
+        if m.noPassword {
+            title("Add a password")
+            Note("You sign in with Apple, so this account has no password. Add one to also sign in with your username, change your email address or turn off a sign-in step.")
+            InputField(label: "", kind: .newPassword, text: $firstPassword, placeholder: "New password (10 or more characters)")
+            BigButton(title: "Add password", disabled: m.busy || firstPassword.count < 10) { m.addPassword(firstPassword); firstPassword = "" }
+        }
         title("Account settings")
         Note("Your password and the email check at sign-up always stay. Each step below is an extra check when you sign in. Turning one off asks for your password.")
         if !m.settingsMessage.isEmpty { Note(m.settingsMessage, Theme.good) }
@@ -332,8 +350,8 @@ struct AccountView: View {
     @ViewBuilder private var deletion: some View {
         title("Delete account")
         Note("Your account will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.")
-        InputField(label: "", kind: .password, text: $deletePassword, placeholder: "Your password")
-        BigButton(title: "Delete my account", disabled: m.busy || deletePassword.isEmpty) { askDelete = true }
+        if !m.noPassword { InputField(label: "", kind: .password, text: $deletePassword, placeholder: "Your password") }
+        BigButton(title: "Delete my account", disabled: m.busy || (!m.noPassword && deletePassword.isEmpty)) { askDelete = true }
             .confirmationDialog("Delete your TJB account? It will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.", isPresented: $askDelete, titleVisibility: .visible) {
                 Button("Delete my account", role: .destructive) { m.deleteAccount(deletePassword); deletePassword = "" }
             }

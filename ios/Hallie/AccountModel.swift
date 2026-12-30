@@ -87,6 +87,10 @@ final class AccountModel: ObservableObject {
             try await self.advance(self.call(["action": "login-apple", "identityToken": identity]))
         }
     }
+    /// Apple verified the email, so a new account only needs a username.
+    func appleSignup(_ username: String) {
+        run { try await self.advance(self.call(["action": "apple-signup", "stageToken": self.token, "username": username])) }
+    }
     func signup(_ username: String, _ email: String, _ password: String) {
         run {
             let d = try await self.call(["action": "signup", "username": username, "email": email, "password": password])
@@ -130,7 +134,7 @@ final class AccountModel: ObservableObject {
     private func has(_ method: String) -> Bool { resetMethods[method] as? Bool == true }
     private var resetSteps: [String] {
         var s = ["target", "who"]
-        if resetTarget != "password", has("password") { s.append("password") }
+        if resetTarget != "password", has("password"), !has("noPassword") { s.append("password") }
         if resetTarget != "email", has("email") { s.append("email-code") }
         if resetTarget != "authenticator", has("authenticator") { s.append("authenticator") }
         if resetTarget == "password" { s.append("new-password") }
@@ -196,6 +200,15 @@ final class AccountModel: ObservableObject {
     }
 
     // MARK: Signed in
+    /// An account made with Apple has no password until its owner adds one.
+    var noPassword: Bool { me["hasPassword"] as? Bool == false }
+    func addPassword(_ password: String) {
+        run {
+            _ = try await self.call(["action": "set-password", "password": password])
+            self.me["hasPassword"] = true
+            self.settingsMessage = "Password added."
+        }
+    }
     func isOff(_ key: String) -> Bool { (me["requirements"] as? JSON)?[key] as? Bool == false }
     func setRequirement(_ key: String, on: Bool, password: String) {
         run {

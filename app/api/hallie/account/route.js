@@ -2,12 +2,12 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getRedis } from '@/lib/tokens';
 import {
-  SESSION_COOKIE, sessionCookieOptions, connectProvider, applySessionCookie, clearSessionCookie, readLogin, connectionSubject, unlinkProvider, ownerIdOf,
+  SESSION_COOKIE, sessionCookieOptions, connectProvider, applySessionCookie, clearSessionCookie, readLogin, connectionSubject, unlinkProvider,
 } from '@/lib/hallie-identity';
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
   security, nextStage, sendLoginEmailCode, checkLoginEmailCode, beginTotpSetup, confirmTotpSetup, beginEmailChange, confirmEmailChange,
-  checkAccountTotp, setRequirement, sendForgottenUsername, requestAccountDeletion, restoreAccount, createDeviceSession, deviceAllowed, DEVICE_COOKIE, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
+  checkAccountTotp, setRequirement, sendForgottenUsername, requestAccountDeletion, restoreAccount, createDeviceSession, deviceAllowed, DEVICE_COOKIE, createAppleAccount, hasPassword, setFirstPassword, findAccountId, passwordMatches, applyReset, isLockedOut, recordFail, clearFails,
 } from '@/lib/hallie-accounts';
 import {
   listPasskeys, publicPasskey, beginRegistration, finishRegistration, removePasskey,
@@ -15,6 +15,7 @@ import {
 } from '@/lib/webauthn';
 import { signStage, openStage } from '@/lib/stage';
 import { readAppleAppToken } from '@/lib/apple-app-token';
+import { APPLE_TICKET_COOKIE, readAppleTicket, accountForApple, appleSignupToken, readAppleSignup, attachStep, appleToAttach } from '@/lib/apple-signin';
 import { getTikTokUserTokenForSubject } from '@/lib/tiktok/user-tokens';
 
 // Hallie accounts. Every action is POST. The sign-in chain is
@@ -83,13 +84,15 @@ async function stageResponse(request, accountId, done, extra = {}) {
   return out;
 }
 
-async function finish(request, accountId, marker) {
+async function finish(request, accountId, marker, done = []) {
   const acct = await accountForLogin(accountId);
   if (!acct || acct.banned) return bad('Sign in failed.', 403);
   const cookieStore = await cookies();
   const current = cookieStore.get(SESSION_COOKIE)?.value ?? null;
   if (marker) await linkDevice(accountId, marker, request.headers.get('user-agent')).catch(() => {});
-  const sessionId = await connectProvider({ currentId: current, provider: 'account', subject: accountId, label: acct.username });
+  let sessionId = await connectProvider({ currentId: current, provider: 'account', subject: accountId, label: acct.username });
+  const apple = appleToAttach(done);
+  if (apple) sessionId = await connectProvider({ currentId: sessionId, provider: 'apple', subject: apple, label: 'Apple' });
   const res = NextResponse.json({ ok: true, complete: true, username: acct.username });
   applySessionCookie(res, sessionId);
   const tiktokSubject = await connectionSubject(sessionId, 'tiktok');
@@ -118,9 +121,9 @@ async function finish(request, accountId, marker) {
 
 // The answer once the first step passed: the next step, or, for an account that
 // has every extra step switched off, a finished sign-in.
-async function afterFirstStep(request, accountId, marker) {
-  if (nextStage(await security(accountId), ['password']) === 'complete') return finish(request, accountId, marker);
-  return NextResponse.json(await stageResponse(request, accountId, ['password']));
+async function afterFirstStep(request, accountId, marker, done = ['password']) {
+  if (nextStage(await security(accountId), done) === 'complete') return finish(request, accountId, marker, done);
+  return NextResponse.json(await stageResponse(request, accountId, done));
 }
 
 async function banEvader(request, accountId, marker) {
@@ -163,21 +166,39 @@ export async function POST(request) {
       return afterFirstStep(request, out.accountId, marker);
     }
 
-    // The iPhone app's Sign in with Apple. It stands in for the password only:
-    // the emailed code, authenticator and passkey still follow. It never makes an
-    // account, and only works for an Apple ID already connected to one.
+    // Sign in with Apple. The app sends Apple's token; the website comes back from
+    // Apple's page with a signed ticket in a cookie. It stands in for the password
+    // only: the other steps still follow. An Apple ID with no account yet is asked
+    // for a username (apple-signup).
     if (action === 'login-apple') {
       if (await tooMany(`hallie:acct:rl2:apple:${ip}`, 30, 3600)) return bad('Too many tries. Try again later.', 429);
       if (await isLockedOut(`ip:${ip}`)) return bad('Too many wrong attempts. Try again in 24 hours.', 429);
-      const apple = await readAppleAppToken(body.identityToken);
+      const jar = await cookies();
+      const ticket = body.web === true ? jar.get(APPLE_TICKET_COOKIE)?.value : null;
+      if (ticket) jar.delete(APPLE_TICKET_COOKIE);
+      const apple = body.web === true ? readAppleTicket(ticket) : await readAppleAppToken(body.identityToken);
       if (!apple) return bad('Apple sign-in could not be verified.', 401);
-      const owner = await ownerIdOf('apple', apple.subject);
-      const accountId = owner ? await connectionSubject(owner, 'account') : null;
-      const acct = accountId ? await accountForLogin(accountId) : null;
-      if (!acct) return bad('This Apple ID is not connected to a TJB account yet. Sign in with your TJB account, then connect Apple in your account settings.', 404);
+      const acct = await accountForApple(apple);
+      if (!acct) {
+        if (!apple.email) return bad('Apple did not share an email address, so we cannot make an account with it. Create an account instead, then connect Apple in your account settings.');
+        return NextResponse.json({ ok: true, next: 'apple-username', stageToken: appleSignupToken(apple) });
+      }
+      const { accountId } = acct;
       if (acct.banned) { await banEvader(request, accountId, marker); return bad('This account is banned.', 403); }
       if (await isLockedOut(`acct:${accountId}`)) return bad('Too many wrong attempts. Try again in 24 hours.', 429);
-      return afterFirstStep(request, accountId, marker);
+      return afterFirstStep(request, accountId, marker, acct.done);
+    }
+
+    // The new account's username. Apple verified the email, so the authenticator
+    // app and passkey come next, as after any sign-up.
+    if (action === 'apple-signup') {
+      if (await tooMany(`hallie:acct:rl2:applesignup:${ip}`, 20, 3600)) return bad('Too many sign-ups from here. Try again later.', 429);
+      const apple = readAppleSignup(body.stageToken);
+      if (!apple) return bad('That took too long. Start again.', 401);
+      if (await accountForApple(apple)) return bad('That Apple ID already has a TJB account. Sign in with Apple again.');
+      const out = await createAppleAccount({ username: body.username, email: apple.email });
+      if (out.error) return bad(out.error);
+      return NextResponse.json(await stageResponse(request, out.accountId, ['password', 'email', 'email-sent', attachStep(apple.subject)], { username: out.username }));
     }
 
     // One call per later step of the chain.
@@ -228,7 +249,7 @@ export async function POST(request) {
       }
 
       const sec2 = await security(accountId);
-      if (nextStage(sec2, done) === 'complete') return finish(request, accountId, marker);
+      if (nextStage(sec2, done) === 'complete') return finish(request, accountId, marker, done);
       return NextResponse.json(await stageResponse(request, accountId, done));
     }
 
@@ -251,6 +272,8 @@ export async function POST(request) {
         email: emailRecovery(sec),
         authenticator: !!sec?.need?.totp && !!sec?.hasTotp,
         passkey: !!sec?.need?.passkey && !!sec?.hasPasskey,
+        // Made with Apple and never given a password: nothing to ask for.
+        noPassword: !sec?.acct?.pw,
       } });
     }
     if (action === 'reset-start') {
@@ -290,7 +313,9 @@ export async function POST(request) {
       };
       if (!enabled[target]) return bad('That recovery method is not enabled.', 400);
       const p = body.proofs || {};
-      const required = Object.keys(enabled).filter((method) => enabled[method] && method !== target && !(target === 'email' && method === 'email'));
+      const required = Object.keys(enabled).filter((method) => enabled[method] && method !== target && !(target === 'email' && method === 'email')
+        && !(method === 'password' && !sec?.acct?.pw));
+      if (!required.length) return bad('Not enough of the ways checked out.', 401);
       const checks = {
         password: () => passwordMatches(id, p.password),
         email: () => checkLoginEmailCode(id, p.email, 'TJB reset'),
@@ -348,6 +373,12 @@ export async function POST(request) {
     const acct = await accountForLogin(accountId);
     if (!acct || acct.banned) return bad('Sign in first.', 401);
 
+    // An account made with Apple has no password until its owner adds one.
+    if (action === 'set-password') {
+      const out = await setFirstPassword(accountId, body.password);
+      return out.error ? bad(out.error) : NextResponse.json({ ok: true });
+    }
+
     if (action === 'email-change-start') {
       if (await tooMany(`hallie:acct:rl2:email-change:${accountId}:${ip}`, 5, 3600)) return bad('Too many tries. Try again later.', 429);
       if (!(await passwordMatches(accountId, String(body.password ?? '')))) {
@@ -386,13 +417,13 @@ export async function POST(request) {
       return requirements ? NextResponse.json({ ok: true, requirements }) : bad('Unknown setting.');
     }
 
-    // Delete the account: asks for the password, deactivates it for 30 days
+    // Delete the account: asks for the password (if there is one), deactivates it for 30 days
     // and signs it out everywhere. Signing in again within 30 days restores it.
     if (action === 'delete-account') {
       if (await isLockedOut(`acct:${accountId}`) || await isLockedOut(`ip:${ip}`)) {
         return bad('Too many wrong attempts. Try again in 24 hours.', 429);
       }
-      if (!(await passwordMatches(accountId, String(body.password ?? '')))) {
+      if (await hasPassword(accountId) && !(await passwordMatches(accountId, String(body.password ?? '')))) {
         await recordFail(`acct:${accountId}`, `ip:${ip}`);
         return bad('That password is not right.', 401);
       }
