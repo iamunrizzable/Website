@@ -51,9 +51,9 @@ struct RootView: View {
     /// Pages are open to everyone. Hallie and the moderation system need a TJB account, as on the website.
     private var tabs: some View {
         TabView(selection: $router.tab) {
+            HomeView().tabItem { Label("Home", systemImage: "house") }.tag(Router.Tab.home)
             NavigationStack { AccountView(session: session, tiktok: state.tiktok, m: state.account) }
                 .tabItem { Label("Account", systemImage: "person.crop.circle") }.tag(Router.Tab.account)
-            HomeView().tabItem { Label("Home", systemImage: "house") }.tag(Router.Tab.home)
             gate {
                 if session.signedIn { ChatView(m: state.chat, brain: state.chat.brain, voice: state.chat.voice, session: session, tiktok: state.tiktok) }
                 else { NeedsAccount(text: "Create or sign in to a TJB account to chat with me.") }
