@@ -32,24 +32,54 @@ struct MailUnsure: LocalizedError { var errorDescription: String? { "The connect
 
 // MARK: The connection
 
-/// Apple's stream task can answer one read twice when the safe connection fails, and answering an
-/// `await` twice crashes. Only the first answer counts.
-private final class Once<T: Sendable>: @unchecked Sendable {
+/// Apple's stream task can answer one read twice, or never, when the safe connection fails. Here every
+/// step ends exactly once: with its answer, with the end of the connection, or after its time is up.
+private final class MailWatch: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let lock = NSLock()
-    private var waiting: CheckedContinuation<T, Error>?
-    init(_ c: CheckedContinuation<T, Error>) { waiting = c }
-    func answer(_ r: Result<T, Error>) {
-        lock.lock(); let c = waiting; waiting = nil; lock.unlock()
-        c?.resume(with: r)
+    private var over: Error?
+    private var waiting: [Int: (Error) -> Void] = [:]
+    private var last = 0
+
+    func step<T: Sendable>(_ seconds: Double, _ start: (@escaping @Sendable (Result<T, Error>) -> Void) -> Void) async throws -> T {
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<T, Error>) in
+            lock.lock()
+            if let over { lock.unlock(); c.resume(throwing: over); return }
+            last += 1
+            let id = last
+            waiting[id] = { c.resume(throwing: $0) }
+            lock.unlock()
+            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { [weak self] in self?.take(id)?(URLError(.timedOut)) }
+            start { r in
+                guard let fail = self.take(id) else { return }
+                switch r {
+                case .success(let v): c.resume(returning: v)
+                case .failure(let e): fail(e)
+                }
+            }
+        }
+    }
+    private func take(_ id: Int) -> ((Error) -> Void)? {
+        lock.lock(); defer { lock.unlock() }
+        return waiting.removeValue(forKey: id)
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let e = error ?? URLError(.networkConnectionLost)
+        lock.lock(); over = e; let all = waiting.values; waiting = [:]; lock.unlock()
+        all.forEach { $0(e) }
     }
 }
 
 private final class MailWire {
-    private let session = URLSession(configuration: .ephemeral)
+    private let watch = MailWatch()
+    private let session: URLSession
     private let task: URLSessionStreamTask
     private var buffer = Data()
 
-    init(_ host: String, _ port: Int) { task = session.streamTask(withHostName: host, port: port); task.resume() }
+    init(_ host: String, _ port: Int) {
+        session = URLSession(configuration: .ephemeral, delegate: watch, delegateQueue: nil)
+        task = session.streamTask(withHostName: host, port: port)
+        task.resume()
+    }
     deinit { task.cancel(); session.invalidateAndCancel() }
 
     /// Encrypts from here on, checking the server's certificate. Anything that came before it in the
@@ -59,16 +89,14 @@ private final class MailWire {
         task.startSecureConnection()
     }
     func send(_ data: Data) async throws {
-        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
-            let once = Once(c)
-            task.write(data, timeout: 30) { e in once.answer(e.map { .failure($0) } ?? .success(())) }
+        let _: Bool = try await watch.step(35) { done in
+            task.write(data, timeout: 30) { e in done(e.map { .failure($0) } ?? .success(true)) }
         }
     }
     func send(_ line: String) async throws { try await send(Data((line + "\r\n").utf8)) }
     private func more() async throws {
-        let (data, end): (Data?, Bool) = try await withCheckedThrowingContinuation { c in
-            let once = Once(c)
-            task.readData(ofMinLength: 1, maxLength: 65_536, timeout: 40) { data, end, e in once.answer(e.map { .failure($0) } ?? .success((data, end))) }
+        let (data, end): (Data?, Bool) = try await watch.step(45) { done in
+            task.readData(ofMinLength: 1, maxLength: 65_536, timeout: 40) { data, end, e in done(e.map { .failure($0) } ?? .success((data, end))) }
         }
         if let data, !data.isEmpty { buffer.append(data) } else if end || data == nil { throw SignInError("The mail server closed the connection. Try again.") }
     }

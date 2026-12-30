@@ -54,8 +54,11 @@ import Foundation
     await fails("mail: dropped while sending says so", "may have gone out") { try await Mail.send(MailDraft(to: ["drop@example.com"], subject: "x", body: "x"), me, good) }
 
     // Someone in between with their own certificate gets nothing.
+    let start = Date()
     await fails("mail: false server, reading", "iCloud Mail") { try await Mail.check(me, bad) }
     await fails("mail: false server, sending", "Nothing was sent") { try await Mail.send(MailDraft(to: ["a@b.co"], subject: "x", body: "x"), me, bad) }
+    check("mail: false server gives up in time", Date().timeIntervalSince(start) < 90, Date().timeIntervalSince(start))
+    print("mail: false server took \(Int(Date().timeIntervalSince(start))) seconds")
     try? await Task.sleep(for: .milliseconds(300))
     check("mail: false server never sees the password", !log("bad").contains("LOGIN") && !log("bad").contains("AUTH") && log("bad").contains("STARTTLS"), log("bad"))
 }
