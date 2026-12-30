@@ -349,9 +349,9 @@ export async function POST(request) {
       return out.error ? bad(out.error, 400) : NextResponse.json({ ok: true });
     }
 
+    // Logging out keeps TikTok connected to the TJB account. Only Disconnect
+    // (or deleting the account) removes it.
     if (action === 'logout') {
-      const cookieStore = await cookies();
-      await disconnectTikTokForSession(cookieStore);
       const res = NextResponse.json({ ok: true });
       res.cookies.set('acct_token', '', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 0, path: '/' });
       clearSessionCookie(res);

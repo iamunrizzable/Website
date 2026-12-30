@@ -181,7 +181,8 @@ final class ChatModel: ObservableObject {
         saving?.cancel()
         Task {
             defer { syncBusy = false }
-            let r = await SiteAPI.call("api/system/disconnect", body: [:])
+            // Logging out leaves TikTok connected to the TJB account.
+            let r = await SiteAPI.call("api/hallie/account", body: ["action": "logout"])
             if r.error != nil { add("I couldn't log you out. Please try again."); return }
             _ = await SiteAPI.call("api/admin/logout", body: [:])
             accountOn = false; tag = nil; chats = []; chatId = nil; menuOpen = false
