@@ -99,6 +99,7 @@ private struct KillSwitchesView: View {
     }
 }
 private struct KillSwitchCard: View {
+    @Environment(\.resumes) private var resumes
     let config: KillSwitch
     @State private var on: Bool?
     @State private var busy = false
@@ -114,7 +115,7 @@ private struct KillSwitchCard: View {
                     .buttonStyle(.borderedProminent).tint(on == true ? Theme.bad : Theme.purple).disabled(busy || on == nil)
             }
         }
-        .task {
+        .task(id: resumes) {
             let r = await SiteAPI.call("api/admin/\(config.id)")
             if let e = r.error { msg = "Failed to load status: \(e)" } else { on = flag(r.json[config.field]) }
         }
@@ -133,6 +134,7 @@ private struct KillSwitchCard: View {
 // MARK: Storage
 
 private struct StorageView: View {
+    @Environment(\.resumes) private var resumes
     @State private var data: JSON?
     @State private var error = ""
     @State private var note = ""
@@ -159,7 +161,7 @@ private struct StorageView: View {
                 }
             }
         }
-        .task { await load() }
+        .task(id: resumes) { await load() }
     }
     private func load() async {
         let r = await SiteAPI.call("api/admin/storage-usage")
@@ -180,6 +182,7 @@ private struct StorageView: View {
 // MARK: Passkeys
 
 private struct AdminPasskeysView: View {
+    @Environment(\.resumes) private var resumes
     @State private var keys: [JSON] = []
     @State private var required = true
     @State private var name = ""
@@ -212,7 +215,7 @@ private struct AdminPasskeysView: View {
             BigButton(title: busy ? "Waiting…" : "Add a passkey", disabled: busy) { add() }
             Note("Add at least two (for example iPhone and iPad). If every passkey is lost, set ADMIN_PASSKEY_REQUIRED=false in Vercel to sign in without one.")
         }
-        .task { await load() }
+        .task(id: resumes) { await load() }
         .confirmationDialog("Remove this passkey?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
                 guard let id = removing else { return }
@@ -250,6 +253,7 @@ private struct AdminPasskeysView: View {
 // MARK: TJB accounts
 
 private struct AdminAccountsView: View {
+    @Environment(\.resumes) private var resumes
     private struct Ask: Identifiable {
         let id = UUID()
         let account: JSON, body: JSON
@@ -269,7 +273,7 @@ private struct AdminAccountsView: View {
             if accounts.isEmpty { Note("No accounts yet.") }
             ForEach(accounts.indices, id: \.self) { row(accounts[$0]) }
         }
-        .task { await load() }
+        .task(id: resumes) { await load() }
         .alert(ask?.question ?? "", isPresented: Binding(get: { ask != nil }, set: { if !$0 { ask = nil } }), presenting: ask) { a in
             if a.input != nil {
                 if a.secret { SecureField("", text: $typed) } else { TextField("", text: $typed).textInputAutocapitalization(.never).autocorrectionDisabled() }
@@ -446,6 +450,7 @@ private struct RawJSON: View {
 }
 
 private struct SecurityView: View {
+    @Environment(\.resumes) private var resumes
     @State private var devices: [JSON] = []
     @State private var stored = true
     @State private var marker = ""
@@ -465,7 +470,7 @@ private struct SecurityView: View {
                 ForEach(devices.indices, id: \.self) { row(devices[$0]) }
             }
         }
-        .task { await load() }
+        .task(id: resumes) { await load() }
     }
     @ViewBuilder private func row(_ d: JSON) -> some View {
         let id = d.str("id") ?? ""
@@ -517,6 +522,7 @@ private struct SecurityView: View {
 }
 
 private struct VisitorsView: View {
+    @Environment(\.resumes) private var resumes
     @State private var visitors: [JSON] = []
     @State private var bans: [String: String] = [:]   // marker -> ban id
     @State private var ips: [JSON] = []
@@ -555,7 +561,7 @@ private struct VisitorsView: View {
             if list.isEmpty { Note(visitors.isEmpty ? "No visitors recorded yet." : "No visitors match that search.", Theme.dim) }
             ForEach(list.indices, id: \.self) { row(list[$0]) }
         }
-        .task { await load() }
+        .task(id: resumes) { await load() }
         .refreshable { await load() }
     }
 
@@ -635,6 +641,7 @@ private struct VisitorsView: View {
 // MARK: Hallie memory
 
 private struct MemoryView: View {
+    @Environment(\.resumes) private var resumes
     private let api = "api/admin/hallie-memory"
     @State private var entries: [JSON]?
     @State private var notes: [JSON] = []
@@ -662,7 +669,7 @@ private struct MemoryView: View {
             importer
             security
         }
-        .task { await load() }
+        .task(id: resumes) { await load() }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.plainText, UTType(filenameExtension: "md") ?? .text]) { result in
             guard case .success(let url) = result else { return }
             let allowed = url.startAccessingSecurityScopedResource()

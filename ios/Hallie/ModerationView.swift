@@ -166,7 +166,7 @@ private struct AccountPanel: View {
     @State private var account: JSON?
     @State private var error = ""
     @State private var unreachable = false   // no answer at all, so signing in to TikTok again would not help
-    @Environment(\.scenePhase) private var phase
+    @Environment(\.resumes) private var resumes
     @State private var asking = false
     @State private var disconnecting = false
     @State private var loading = false
@@ -205,9 +205,7 @@ private struct AccountPanel: View {
             }
         }
         // Also after Reconnect, which ends with `connected` just as it was.
-        .task(id: "\(tiktok.connected) \(tiktok.busy)") { if !tiktok.busy { await load() } }
-        // iOS can cut a request off while the app is in the background. Coming back tries again.
-        .onChange(of: phase) { _, new in if new == .active, !error.isEmpty { Task { await load() } } }
+        .task(id: "\(tiktok.connected) \(tiktok.busy) \(resumes)") { if !tiktok.busy { await load() } }
         .confirmationDialog("Disconnect your TikTok account and delete all session data? You can reconnect at any time.", isPresented: $asking, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) {
                 disconnecting = true
@@ -236,6 +234,7 @@ private struct AccountPanel: View {
 // MARK: Follower tracking
 
 private struct FollowerPanel: View {
+    @Environment(\.resumes) private var resumes
     @State private var data: JSON?
     @State private var error = ""
     @State private var loading = false
@@ -280,7 +279,7 @@ private struct FollowerPanel: View {
                 Note("TikTok's Business API returns daily follower totals and gains/losses, not the usernames of individual unfollowers. This panel reports the exact aggregate loss count; individual identity tracking requires a separate approved follower-list data source.")
             }
         }
-        .task { await refresh() }
+        .task(id: resumes) { await refresh() }
     }
 
     private func tile(_ label: String, _ value: String, _ color: Color) -> some View {
@@ -305,12 +304,14 @@ private struct FollowerPanel: View {
 // MARK: Videos
 
 private struct VideosPanel: View {
+    @Environment(\.resumes) private var resumes
     @ObservedObject var tiktok: TikTokSession
     @State private var videos: [JSON]?
     @State private var next: String?   // where TikTok's next page starts
     @State private var loading = false
     @State private var error = ""
     @State private var collapsed = false
+    @State private var seen = 0
 
     var body: some View {
         Panel(title: "Videos") {
@@ -345,7 +346,10 @@ private struct VideosPanel: View {
                 }
             }
         }
-        .task(id: tiktok.connected) { if tiktok.connected, videos == nil { await load() } }
+        .task(id: "\(tiktok.connected) \(resumes)") {
+            if seen != resumes, !loading { seen = resumes; videos = nil; next = nil }
+            if tiktok.connected, videos == nil { await load() }
+        }
     }
 
     private func load() async {
@@ -363,6 +367,7 @@ private struct VideosPanel: View {
 // MARK: Comment filters
 
 private struct FiltersPanel: View {
+    @Environment(\.resumes) private var resumes
     @State private var categories: [JSON]?
     @State private var selected: Set<String> = []
     @State private var error = ""
@@ -389,7 +394,7 @@ private struct FiltersPanel: View {
                     .buttonStyle(.borderedProminent).tint(Theme.purple).disabled(saving)
             } else { Note("Loading filters…", Theme.dim) }
         }
-        .task {
+        .task(id: resumes) {
             let r = await SiteAPI.call("api/system/category-filters")
             if let e = r.error { error = e; return }
             error = ""
@@ -410,6 +415,7 @@ private struct FiltersPanel: View {
 // MARK: Automated rules
 
 private struct RulesPanel: View {
+    @Environment(\.resumes) private var resumes
     @State private var rules: [JSON]?
     @State private var name = ""
     @State private var keywords = ""
@@ -442,7 +448,7 @@ private struct RulesPanel: View {
                 }
             } else { Note("Loading rules…", Theme.dim) }
         }
-        .task {
+        .task(id: resumes) {
             let r = await SiteAPI.call("api/system/rules")
             if let e = r.error { error = e } else { rules = r.json["rules"] as? [JSON] ?? []; error = "" }
         }
@@ -665,6 +671,7 @@ private struct TestPanel: View {
 // MARK: Mentions
 
 private struct MentionsPanel: View {
+    @Environment(\.resumes) private var resumes
     @ObservedObject var tiktok: TikTokSession
     @State private var tab = "videos"
     @State private var items: [Any]?
@@ -708,7 +715,7 @@ private struct MentionsPanel: View {
                 } else { Note("Loading…", Theme.dim) }
             }
         }
-        .task(id: tab) { msg = ""; await load() }
+        .task(id: "\(tab) \(resumes)") { msg = ""; await load() }
     }
 
     private func tag(_ item: Any) -> String { (item as? String) ?? (item as? JSON)?.str("hashtag") ?? "" }
@@ -753,6 +760,7 @@ private struct MentionsPanel: View {
 // MARK: Trending
 
 private struct TrendingPanel: View {
+    @Environment(\.resumes) private var resumes
     @ObservedObject var tiktok: TikTokSession
     @State private var tab = "trending"
     @State private var keyword = ""
@@ -799,7 +807,7 @@ private struct TrendingPanel: View {
                 } else { Note(tab == "benchmark" ? "Enter a business category and hit Search." : "Type a keyword and hit Search.", Theme.dim) }
             }
         }
-        .task(id: "\(tab)|\(category)") { items = nil; error = ""; if ready { await load() } }
+        .task(id: "\(tab)|\(category)|\(resumes)") { items = nil; error = ""; if ready { await load() } }
     }
 
     private var ready: Bool {

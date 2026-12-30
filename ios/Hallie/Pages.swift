@@ -100,10 +100,12 @@ struct SitePage {
 
 /// One website page, drawn with native views from the site's own content.
 struct SitePageView: View {
+    @Environment(\.resumes) private var resumes
     let address: String
     @EnvironmentObject private var router: Router
     @State private var page: SitePage?
     @State private var error = ""
+    @State private var seen = 0
 
     private var path: String { address.split(separator: "#", maxSplits: 1).first.map(String.init) ?? "/" }
     private var fragment: String? { address.contains("#") ? address.split(separator: "#", maxSplits: 1).last.map(String.init) : nil }
@@ -127,7 +129,10 @@ struct SitePageView: View {
                 .frame(maxWidth: .infinity)
             }
             .refreshable { await load() }
-            .task { if page == nil { await load() }; if let fragment { jump(fragment, proxy) } }
+            .task(id: resumes) {
+                if page == nil || seen != resumes { seen = resumes; await load() }
+                if let fragment { jump(fragment, proxy) }
+            }
             // A link to a section of this same page scrolls instead of opening it again.
             .environment(\.openURL, OpenURLAction { url in
                 if let f = url.fragment, url.path == path, page?.blocks.contains(where: { $0.holds(f) }) == true { jump(f, proxy); return .handled }
@@ -303,6 +308,7 @@ private struct CssBox: ViewModifier {
 
 /// The website's System Status page, live from the same address.
 struct StatusView: View {
+    @Environment(\.resumes) private var resumes
     @State private var data: JSON?
     @State private var error = ""
 
@@ -350,7 +356,7 @@ struct StatusView: View {
         }
         .background(SiteBackground())
         .refreshable { await load() }
-        .task { await load() }
+        .task(id: resumes) { await load() }
     }
     private func load() async {
         let r = await SiteAPI.call("api/status", timeout: 30)

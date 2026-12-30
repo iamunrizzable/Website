@@ -97,6 +97,7 @@ struct AccountView: View {
     @ObservedObject var tiktok: TikTokSession
     @ObservedObject var m: AccountModel
     @EnvironmentObject private var router: Router
+    @Environment(\.resumes) private var resumes
 
     @State private var identifier = ""
     @State private var username = ""
@@ -145,6 +146,8 @@ struct AccountView: View {
         .toolbar { SiteMenuItem() }
         .scrollDismissesKeyboard(.interactively)
         .task { await m.refresh() }
+        // Not during a sign-in step: you may have left to copy a code.
+        .onChange(of: resumes) { _, _ in if m.stage.isEmpty { Task { await m.refresh() } } }
         // Typed passwords and codes never outlive their step.
         .onChange(of: m.mode) { _, new in
             password = ""; code = ""

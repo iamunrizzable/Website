@@ -30,12 +30,24 @@ final class AppState: ObservableObject {
     }
 }
 
+/// Goes up each time the app comes back from the background. Screens reload when it changes,
+/// because iOS can cut off whatever they were loading while the app was away.
+private struct ResumesKey: EnvironmentKey { static let defaultValue = 0 }
+extension EnvironmentValues {
+    var resumes: Int {
+        get { self[ResumesKey.self] }
+        set { self[ResumesKey.self] = newValue }
+    }
+}
+
 struct RootView: View {
     let state: AppState
     @ObservedObject var session: AdminSession
     @ObservedObject var router: Router
     @Environment(\.scenePhase) private var phase
     @State private var maintenance = false
+    @State private var resumes = 0
+    @State private var away = false
     @ObservedObject private var siri = SiriAsk.shared
 
     var body: some View {
@@ -43,9 +55,17 @@ struct RootView: View {
             if session.checking { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(SiteBackground()) } else { tabs }
         }
         .environmentObject(router)
+        .environment(\.resumes, resumes)
         .onChange(of: siri.asked, initial: true) { _, _ in if siri.waiting { router.tab = .chat } }
         .task { await checkMaintenance(); await session.restore(); await state.tiktok.refresh() }
-        .onChange(of: phase) { _, new in if new == .active { Task { await checkMaintenance(); await state.tiktok.refresh() } } }
+        .onChange(of: phase) { _, new in
+            if new == .background { away = true }
+            guard new == .active else { return }
+            let back = away
+            away = false
+            if back { resumes += 1 }
+            Task { await checkMaintenance(); if back { await session.restore() }; await state.tiktok.refresh() }
+        }
     }
 
     /// Pages are open to everyone. Hallie and the moderation system need a TJB account, as on the website.
