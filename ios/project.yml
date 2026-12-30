@@ -19,6 +19,7 @@ targets:
       path: Hallie/Hallie.entitlements
       properties:
         com.apple.developer.kernel.increased-memory-limit: true
+        com.apple.developer.applesignin: [Default]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: TJBAPP

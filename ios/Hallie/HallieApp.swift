@@ -15,7 +15,7 @@ struct HallieApp: App {
                     TabView {
                         ChatView(brain: brain, admin: admin).tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
                         VStack(spacing: 16) {
-                            Text("Signed in as admin").foregroundStyle(.secondary)
+                            Text(admin.isAdmin ? "Signed in as admin" : "Signed in with Apple").foregroundStyle(.secondary)
                             if tiktok.connected {
                                 Text("TikTok connected").foregroundStyle(.secondary)
                                 Button("Disconnect TikTok", role: .destructive) { tiktok.disconnect() }

@@ -1,4 +1,5 @@
 import SwiftUI
+import AuthenticationServices
 
 struct SignInView: View {
     @ObservedObject var admin: AdminSession
@@ -14,7 +15,28 @@ struct SignInView: View {
     var body: some View {
         VStack(spacing: 14) {
             Text("Hallie").font(.largeTitle.bold())
-            Text("Admin sign-in").foregroundStyle(.secondary)
+            if admin.awaiting.isEmpty {
+                SignInWithAppleButton(.signIn) { request in
+                    request.requestedScopes = []
+                } onCompletion: { result in
+                    guard case .success(let auth) = result,
+                          let cred = auth.credential as? ASAuthorizationAppleIDCredential,
+                          let data = cred.identityToken,
+                          let token = String(data: data, encoding: .utf8) else {
+                        if case .failure(let err) = result, (err as? ASAuthorizationError)?.code == .canceled { return }
+                        admin.error = "Apple sign-in did not finish."
+                        return
+                    }
+                    busy = true
+                    Task { await admin.signInWithApple(identityToken: token); busy = false }
+                }
+                .signInWithAppleButtonStyle(.white)
+                .frame(height: 46)
+                .disabled(busy)
+                Text("Admin sign-in").foregroundStyle(.secondary).padding(.top, 8)
+            } else {
+                Text("Admin sign-in").foregroundStyle(.secondary)
+            }
             if admin.awaiting.isEmpty {
                 TextField("Username", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .textFieldStyle(.roundedBorder)

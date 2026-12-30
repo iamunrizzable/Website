@@ -38,7 +38,7 @@ private func toolsNote(_ tools: [ToolInfo]) -> String {
     return """
 
 
-    TOOLS: You can use these tools on Tyler's site. If what Tyler asked is something a tool does, reply with ONLY one line of JSON and nothing else: {"tool":"NAME","args":{...}} using the exact tool name and argument names. Changes are confirmed by Tyler before they run. If no tool fits, answer normally.
+    TOOLS: You can use these tools on the TJB site. If what the user asked is something a tool does, reply with ONLY one line of JSON and nothing else: {"tool":"NAME","args":{...}} using the exact tool name and argument names. Changes are confirmed by the user before they run. If no tool fits, answer normally.
     \(list)
     """
 }
@@ -49,7 +49,7 @@ private func siteDataNote(_ items: [(tool: String, result: String)]) -> String {
     return """
 
 
-    SITE DATA: Tyler's message needed live data from his site, and it was just fetched. Answer using only this data. Do not make anything up.
+    SITE DATA: The user's message needed live data from the TJB site, and it was just fetched. Answer using only this data. Do not make anything up.
     \(data)
     """
 }
@@ -90,10 +90,10 @@ final class ChatModel: ObservableObject {
         task = Task {
             var plan = ToolPlan()
             do { plan = try await ToolAPI.plan(text) }
-            catch ToolAPIError.adminLogin { sessionExpired(idx); busy = false; return }
+            catch ToolAPIError.adminLogin where admin?.isAdmin ?? false { sessionExpired(idx); busy = false; return }
             catch { /* offline or the site is down: chat without tools */ }
 
-            var system = halliePersona + writeAsTylerNote
+            var system = halliePersona + ((admin?.isAdmin ?? false) ? writeAsTylerNote : "")
             if !plan.prefetched.isEmpty { system += siteDataNote(plan.prefetched) }
             let toolMode = plan.prefetched.isEmpty && plan.actionLike && !plan.tools.isEmpty
             if toolMode { system += toolsNote(plan.tools) }
@@ -148,6 +148,10 @@ final class ChatModel: ObservableObject {
     }
 
     private func sessionExpired(_ idx: Int) {
+        guard admin?.isAdmin ?? false else {
+            bubbles[idx].text = "Connect TikTok in the Account tab to use my tools."
+            return
+        }
         bubbles[idx].text = "Your admin session expired. Sign in again to use my tools."
         admin?.signOut()
     }
@@ -160,8 +164,12 @@ final class ChatModel: ObservableObject {
                 let reply = try await ToolAPI.confirm(p.id)
                 bubbles.append(Bubble(role: "assistant", text: reply))
             } catch ToolAPIError.adminLogin {
-                bubbles.append(Bubble(role: "assistant", text: "Your admin session expired. Sign in again to use my tools."))
-                admin?.signOut()
+                if admin?.isAdmin ?? false {
+                    bubbles.append(Bubble(role: "assistant", text: "Your admin session expired. Sign in again to use my tools."))
+                    admin?.signOut()
+                } else {
+                    bubbles.append(Bubble(role: "assistant", text: "Connect TikTok in the Account tab to use my tools."))
+                }
             } catch ToolAPIError.failed(let message) {
                 bubbles.append(Bubble(role: "assistant", text: message))
             } catch {

@@ -27,6 +27,11 @@ enum ToolAPI {
         guard admin != nil || tiktok != nil else { throw ToolAPIError.adminLogin }
         var cookies: [String] = []
         if let admin { cookies.append("admin_session=\(admin)") }
+        // A TJB account signed in with Apple: the moderation tools need that account login too.
+        if let session = Keychain.read(AdminSession.appleAccount), let device = Keychain.read(AdminSession.deviceAccount) {
+            cookies.append("hallie_session=\(session)")
+            cookies.append("hallie_dev=\(device)")
+        }
         if let tiktok { cookies.append("\(TikTokSession.account)=\(tiktok)") }
         var req = URLRequest(url: AdminSession.base.appendingPathComponent("api/app/tool"))
         req.httpMethod = "POST"

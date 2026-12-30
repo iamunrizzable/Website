@@ -95,6 +95,17 @@ export default function PrivacyPolicy() {
             <li><a href="#hallie-usds">US Data Security Compliance</a></li>
             <li><a href="#hallie-contact">Contact & Requests</a></li>
           </ol>
+          <p className="toc-part">Part III — The TJB App (iPhone and iPad)</p>
+          <ol>
+            <li><a href="#app-what">What the App Is</a></li>
+            <li><a href="#app-chats">Chats Stay on Your Device</a></li>
+            <li><a href="#app-model">The AI Model Download</a></li>
+            <li><a href="#app-signin">Signing In</a></li>
+            <li><a href="#app-tiktok">TikTok Connection</a></li>
+            <li><a href="#app-actions">Actions Hallie Takes</a></li>
+            <li><a href="#app-not">What the App Does Not Do</a></li>
+            <li><a href="#app-delete">Deleting Your Data</a></li>
+          </ol>
         </div>
 
         {/* ══════════════════════════════════════════ PART I ══════════════════════════════════════════ */}
@@ -249,8 +260,50 @@ export default function PrivacyPolicy() {
         <h2 className="part-heading">Part II — Hallie Platform Data Security & Privacy Policy</h2>
         <p><em>Full Part II content from the previous version is retained (About the Platform through Contact & Requests). The new section 2a was added to Part I to address TikTok Business Messaging API requirements.</em></p>
 
+        <h2 className="part-heading" id="tjb-app">Part III — The TJB App (iPhone and iPad)</h2>
+
+        <div className="section" id="app-what">
+          <h2>1. What the App Is</h2>
+          <p>The TJB app runs Hallie, our AI assistant, on your device. Anyone may test the app, as long as they follow our <a href="/legal/policies/and/procedures/hallie/terms">usage policy</a>.</p>
+        </div>
+
+        <div className="section" id="app-chats">
+          <h2>2. Chats Stay on Your Device</h2>
+          <p>Hallie's AI runs on your iPhone or iPad. Your messages are processed on the device and are not sent to us or to any AI company. Chats are not saved after you close the app.</p>
+        </div>
+
+        <div className="section" id="app-model">
+          <h2>3. The AI Model Download</h2>
+          <p>The first time you open the app, it downloads Hallie's AI model from Hugging Face, which hosts the model file. Hugging Face sees the download request, including your IP address, under its own privacy policy. The model file stays on your device and is not backed up to iCloud.</p>
+        </div>
+
+        <div className="section" id="app-signin">
+          <h2>4. Signing In</h2>
+          <p>You can sign in with Apple. Apple sends the app a sign-in token, and the app sends it to tjbmanagementinc.com, where it is checked with Apple and matched to the TJB account that connected that Apple ID. We do not ask Apple for your name or email in the app. Administrators can instead sign in with a username, password and sign-in codes, which the app sends to tjbmanagementinc.com, the same as signing in on the website. Your session is stored only in your device's Keychain. Signing out deletes it.</p>
+        </div>
+
+        <div className="section" id="app-tiktok">
+          <h2>5. TikTok Connection</h2>
+          <p>If you connect TikTok, sign-in happens on TikTok's own page. The connection is stored only in your device's Keychain. It's used for the same TikTok tools as the website, under <a href="#tiktok-messaging">Part I, section 2a</a> of this policy.</p>
+        </div>
+
+        <div className="section" id="app-actions">
+          <h2>6. Actions Hallie Takes</h2>
+          <p>When you ask Hallie to do something on the website or on TikTok, the request goes to tjbmanagementinc.com, and nothing changes until you tap <strong>Confirm</strong>.</p>
+        </div>
+
+        <div className="section" id="app-not">
+          <h2>7. What the App Does Not Do</h2>
+          <p>No ads, no analytics, no tracking across other apps or websites, and no selling of data. The app does not use your location, contacts, photos, camera or microphone.</p>
+        </div>
+
+        <div className="section" id="app-delete">
+          <h2>8. Deleting Your Data</h2>
+          <p>Deleting the app removes everything it stored on your device: your sign-in, your TikTok connection and the AI model.</p>
+        </div>
+
         <footer>
-          <p>Last Updated: December 22, 2026</p>
+          <p>Last Updated: December 30, 2026</p>
           <p>© 2026 TJB Management Inc. All rights reserved.</p>
           <p>The TJB Management Inc. name, logo, website, and Hallie™ are the property of TJB Management Inc. and may not be copied, reproduced, or reused without prior written permission.</p>
           <p>All other logos and trademarks are the property of their respective owners and are not affiliated with or endorsed by TJB Management Inc.</p>

@@ -11,12 +11,54 @@ final class AdminSession: ObservableObject {
     @Published var error = ""
 
     private let account = "admin_session"
+    static let appleAccount = "apple_session"
+    static let deviceAccount = "apple_device"
+    /// True for the admin login; false for a TJB account signed in with Apple.
+    @Published var isAdmin = false
 
     func restore() async {
         defer { checking = false }
-        guard let token = Keychain.read(account) else { return }
-        signedIn = await verify(token)
-        if !signedIn { Keychain.delete(account) }
+        if let token = Keychain.read(account) {
+            if await verify(token) { isAdmin = true; signedIn = true; return }
+            Keychain.delete(account)
+        }
+        if let session = Keychain.read(Self.appleAccount) {
+            let device = Keychain.read(Self.deviceAccount) ?? ""
+            if (try? await appleCall(["action": "me", "session": session, "device": device]))?["signedIn"] as? Bool == true {
+                isAdmin = false; signedIn = true; return
+            }
+            Keychain.delete(Self.appleAccount)
+            Keychain.delete(Self.deviceAccount)
+        }
+    }
+
+    /// Sign in with Apple: the site checks Apple's token and, if that Apple ID is
+    /// connected to a TJB account, returns that login's session.
+    func signInWithApple(identityToken: String) async {
+        error = ""
+        do {
+            let json = try await appleCall(["action": "signin", "identityToken": identityToken])
+            guard let session = json["session"] as? String, !session.isEmpty,
+                  let device = json["device"] as? String, !device.isEmpty else {
+                error = (json["error"] as? String) ?? "Apple sign-in failed."
+                return
+            }
+            Keychain.save(Self.appleAccount, session)
+            Keychain.save(Self.deviceAccount, device)
+            isAdmin = false
+            signedIn = true
+        } catch { self.error = "Could not reach the site." }
+    }
+
+    private func appleCall(_ payload: [String: String]) async throws -> [String: Any] {
+        var req = URLRequest(url: Self.base.appendingPathComponent("api/app/apple"))
+        req.httpMethod = "POST"
+        req.timeoutInterval = 30
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("1", forHTTPHeaderField: "x-hallie-app")
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (data, _) = try await URLSession.shared.data(for: req)
+        return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
     }
 
     /// Which step is next: "" (password), "email" or "totp".
@@ -53,6 +95,7 @@ final class AdminSession: ObservableObject {
                let cookie = HTTPCookie.cookies(withResponseHeaderFields: http.allHeaderFields as! [String: String], for: Self.base)
                    .first(where: { $0.name == "admin_session" }) {
                 Keychain.save(account, cookie.value)
+                isAdmin = true
                 signedIn = true
                 awaiting = ""; stageToken = ""
             } else if let next = json?["next"] as? String, let token = json?["stageToken"] as? String {
@@ -70,6 +113,9 @@ final class AdminSession: ObservableObject {
 
     func signOut() {
         Keychain.delete(account)
+        Keychain.delete(Self.appleAccount)
+        Keychain.delete(Self.deviceAccount)
+        isAdmin = false
         signedIn = false
     }
 
