@@ -5,6 +5,7 @@ import './ChatWidget.css';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { isChatWipe } from '@/lib/chat-wipe';
+import { HALLIE_IDENTITY } from '@/lib/hallie-soul';
 import { HALLIE_LOCAL_PROMPT } from './local/prompt';
 import { isApplePhoneOrTablet, readModelChoice, useLocalModel } from './useLocalModel';
 
@@ -275,7 +276,7 @@ export default function ChatWidget({ fullPage = false }) {
     try {
       const stream = await engineRef.current.chat.completions.create({
         messages: [
-          { role: 'system', content: `${HALLIE_LOCAL_PROMPT}\n\n${WEBSITE_RULES}` },
+          { role: 'system', content: `${small ? HALLIE_IDENTITY : HALLIE_LOCAL_PROMPT}\n\n${WEBSITE_RULES}` },
           ...past,
           { role: 'user', content: text.slice(0, small ? 1000 : 4000) },
         ],
@@ -679,7 +680,9 @@ export default function ChatWidget({ fullPage = false }) {
                 {wanted ? (
                   <>
                     <p>{modelStatus || 'Getting Hallie ready…'}</p>
-                    <progress value={modelProgress} max="100" />
+                    {/^(Failed|This browser)/.test(modelStatus)
+                      ? <button type="button" onClick={reloadModel}>Try again</button>
+                      : <progress value={modelProgress} max="100" />}
                   </>
                 ) : (
                   <button type="button" onClick={() => setWanted(true)}>Start Hallie (up to 1 GB the first time)</button>

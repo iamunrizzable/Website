@@ -595,6 +595,7 @@
 }
 
 .chat-composer .chat-input input {
+  min-width: 0;
   min-height: 48px;
   font-size: 16px;
   background: #1e293b;
