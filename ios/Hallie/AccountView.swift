@@ -141,7 +141,7 @@ struct AccountView: View {
             .frame(maxWidth: .infinity)
         }
         .background(SiteBackground(backdrop: .hallie))
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { SiteMenu() } }
+        .toolbar { SiteMenuItem() }
         .scrollDismissesKeyboard(.interactively)
         .task { await m.refresh() }
         // Typed passwords and codes never outlive their step.

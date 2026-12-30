@@ -112,6 +112,18 @@ struct SiteMenu: View {
     }
 }
 
+/// The menu in the top bar. iOS 26 draws its own glass bubble around bar buttons, which put a second
+/// shape around ours, so it is turned off here.
+struct SiteMenuItem: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarTrailing) { SiteMenu() }.sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarTrailing) { SiteMenu() }
+        }
+    }
+}
+
 /// Every smaller action in the app, so none of them shows as plain text. Red when it removes something.
 struct SiteButton: ButtonStyle {
     var wide = false

@@ -362,8 +362,8 @@ struct HomeView: View {
     @EnvironmentObject private var router: Router
     var body: some View {
         NavigationStack(path: $router.stack) {
-            SitePageView(address: "/").toolbar { ToolbarItem(placement: .topBarTrailing) { SiteMenu() } }
-                .navigationDestination(for: String.self) { SitePageView(address: $0).toolbar { ToolbarItem(placement: .topBarTrailing) { SiteMenu() } } }
+            SitePageView(address: "/").toolbar { SiteMenuItem() }
+                .navigationDestination(for: String.self) { SitePageView(address: $0).toolbar { SiteMenuItem() } }
         }
         .environment(\.openURL, OpenURLAction { router.handle($0) })
     }

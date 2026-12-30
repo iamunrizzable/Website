@@ -144,7 +144,7 @@ struct ModerationView: View {
             .id("\(tiktok.connected)-\(admin.signedIn)")
         }
         .background(SiteBackground())
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { SiteMenu() } }
+        .toolbar { SiteMenuItem() }
         .scrollDismissesKeyboard(.interactively)
     }
 }
