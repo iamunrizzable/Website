@@ -36,7 +36,7 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
-        run: cd ios && xcodegen generate
+        run: cd ios && ./fetch-voice.sh && xcodegen generate
       - name: Archive (signed)
         shell: bash
         run: |

@@ -2,7 +2,7 @@ import AVFoundation
 import Speech
 
 /// Talking with Hallie. What the user says is turned into words on this device only, and she reads
-/// her answer out in Ava's voice. No sound is recorded or sent anywhere.
+/// her answer out in her own voice (KokoroVoice.swift). No sound is recorded or sent anywhere.
 @MainActor
 final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published private(set) var listening = false
@@ -11,14 +11,40 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     private let engine = AVAudioEngine()
-    private let synth = AVSpeechSynthesizer()
+    private let synth = AVSpeechSynthesizer()   // only if her own voice cannot run
+    private let out = AVAudioEngine()
+    private let player = AVAudioPlayerNode()
+    private let pace = AVAudioUnitTimePitch()
+    private let tone = AVAudioUnitEQ(numberOfBands: 10)
+    private let format = AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1)!
+    private var speaking: Task<Void, Never>?
+    private var talking = false
+    private var line = 0
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var quiet: Task<Void, Never>?
     private var done: ((String) -> Void)?
     private var attempt = 0
 
-    override init() { super.init(); synth.delegate = self }
+    override init() {
+        super.init()
+        synth.delegate = self
+        // The pace and tone Tyler picked by ear.
+        pace.rate = 0.92
+        let bands: [(Float, Float)] = [(150, -1.4), (250, -0.9), (400, -0.1), (630, 0.4), (1000, 0.5),
+                                       (1600, 0.1), (2500, -2.9), (4000, -3), (6300, -2.5), (9000, -2)]
+        for (band, (frequency, gain)) in zip(tone.bands, bands) {
+            band.filterType = .parametric
+            band.frequency = frequency
+            band.bandwidth = 0.67
+            band.gain = gain
+            band.bypass = false
+        }
+        out.attach(player); out.attach(pace); out.attach(tone)
+        out.connect(player, to: pace, format: format)
+        out.connect(pace, to: tone, format: format)
+        out.connect(tone, to: out.mainMixerNode, format: format)
+    }
 
     // MARK: Hearing
     /// Listens until the user pauses, then hands over what they said.
@@ -110,30 +136,71 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 
     // MARK: Speaking
-    /// Ava, in the best version on this device.
-    private static var ava: AVSpeechSynthesisVoice? {
-        AVSpeechSynthesisVoice.speechVoices()
-            .filter { $0.language == "en-US" && $0.name.hasPrefix("Ava") }
-            .max { $0.quality.rawValue < $1.quality.rawValue }
-    }
     func say(_ text: String) {
         let words = text.replacingOccurrences(of: "**", with: "")
             .replacingOccurrences(of: #"https?://\S+"#, with: "a link", options: .regularExpression)
-        guard !words.isEmpty else { return }
+        let pieces = PhoneModel.pieces(of: words)
+        guard !pieces.isEmpty else { return }
         hush()
-        let ava = Self.ava
-        note = ava == nil ? "To hear my voice, download Ava in Settings, Accessibility, Read & Speak (or Spoken Content), Voices, English." : ""
+        note = ""
         let audio = AVAudioSession.sharedInstance()
         try? audio.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
         try? audio.setActive(true)
-        let line = AVSpeechUtterance(string: words)
-        line.voice = ava ?? AVSpeechSynthesisVoice(language: "en-US")
-        synth.speak(line)
+        line += 1
+        let mine = line
+        talking = true
+        speaking = Task {
+            var queued = 0
+            do {
+                try out.start()
+                player.play()
+                for (n, piece) in pieces.enumerated() {
+                    let samples = try await PhoneModel.shared.speech(piece)
+                    guard mine == line, !Task.isCancelled else { return }
+                    guard let buffer = buffer(samples) else { continue }
+                    queued += 1
+                    let last = n == pieces.count - 1
+                    player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+                        if last { Task { @MainActor in self?.spoken(mine) } }
+                    }
+                }
+                if queued == 0 { spoken(mine) }
+            } catch {
+                guard mine == line, !Task.isCancelled else { return }
+                talking = false
+                // Better the phone's own voice than silence, for what is left unsaid.
+                let rest = AVSpeechUtterance(string: pieces.dropFirst(queued).joined(separator: " "))
+                rest.voice = AVSpeechSynthesisVoice(language: "en-US")
+                rest.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+                synth.speak(rest)
+            }
+        }
     }
-    func hush() { synth.stopSpeaking(at: .immediate) }
+    private func buffer(_ samples: [Float]) -> AVAudioPCMBuffer? {
+        guard !samples.isEmpty, let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
+              let channel = b.floatChannelData?[0] else { return nil }
+        b.frameLength = b.frameCapacity
+        samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: samples.count) }
+        return b
+    }
+    private func spoken(_ mine: Int) {
+        guard mine == line else { return }
+        talking = false
+        player.stop(); out.stop()
+        release()
+    }
+    func hush() {
+        line += 1
+        speaking?.cancel(); speaking = nil
+        synth.stopSpeaking(at: .immediate)
+        guard talking else { return }
+        talking = false
+        player.stop(); out.stop()
+        release()
+    }
     /// Lets music and other sound come back.
     private func release() {
-        guard !listening, !synth.isSpeaking else { return }
+        guard !listening, !talking, !synth.isSpeaking else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { Task { @MainActor in self.release() } }

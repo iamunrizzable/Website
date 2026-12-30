@@ -32,10 +32,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check the voice model matches what the app expects
+        run: |
+          ios/fetch-voice.sh
+          python3 - <<'PY'
+          import json, struct
+          f = open('ios/VoiceData/kokoro-v1_0.safetensors', 'rb')
+          keys = json.loads(f.read(struct.unpack('<Q', f.read(8))[0]))
+          need = ['bert_encoder.weight', 'predictor.lstm.weight_ih_l0', 'predictor.duration_proj.linear_layer.weight']
+          missing = [k for k in need if k not in keys]
+          print(len(keys), 'weights;', 'missing:', missing)
+          print(sorted(keys)[:12])
+          raise SystemExit(1 if missing else 0)
+          PY
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
-        run: cd ios && xcodegen generate
+        run: cd ios && ./fetch-voice.sh && xcodegen generate
       - name: Build for device (no signing)
         shell: bash
         run: |

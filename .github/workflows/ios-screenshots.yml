@@ -13,7 +13,7 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
-        run: cd ios && xcodegen generate
+        run: cd ios && ./fetch-voice.sh && xcodegen generate
       - name: Build for simulator
         run: |
           xcodebuild -project ios/Hallie.xcodeproj -scheme Hallie \

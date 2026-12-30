@@ -1,5 +1,6 @@
 import CoreImage
 import Foundation
+import KokoroSwift
 import MLX
 import MLXLLM
 import MLXLMCommon
@@ -96,10 +97,13 @@ actor PhoneModel {
     private var stops: Set<Int> = []
     private var sees = false   // this copy of her can look at photos
     private var busy = false
+    var speaker: KokoroTTS?   // her voice (KokoroVoice.swift)
+    var voiceStyle: MLXArray?
 
     func use(_ dir: URL) { if folder != dir { folder = dir; context = nil } }
     /// Gives the memory back. She loads again with the next message.
     func unload() {
+        if speaker != nil { speaker = nil; voiceStyle = nil; Memory.clearCache() }
         guard !busy, context != nil else { return }
         context = nil
         Memory.clearCache()

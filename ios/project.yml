@@ -4,6 +4,8 @@ options:
   deploymentTarget:
     iOS: "17.0"
 packages:
+  HallieVoice:
+    path: HallieVoice
   mlx-swift:
     url: https://github.com/ml-explore/mlx-swift
     minorVersion: 0.33.1
@@ -19,6 +21,9 @@ targets:
     platform: iOS
     sources:
       - Hallie
+      # Her voice: the speech model (fetch-voice.sh gets it) and the blend that is hers.
+      - path: VoiceData
+        buildPhase: resources
       # The site's own pictures, shown at once instead of downloaded.
       - path: ../public/bg-main.jpeg
         buildPhase: resources
@@ -32,6 +37,8 @@ targets:
       - path: ../lib/moderation/scorer.js
         buildPhase: resources
     dependencies:
+      - package: HallieVoice
+        product: KokoroSwift
       - package: mlx-swift
         product: MLX
       - package: mlx-swift

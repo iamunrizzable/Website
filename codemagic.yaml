@@ -11,7 +11,7 @@ workflows:
       xcode: latest
     scripts:
       - name: Generate Xcode project
-        script: brew install xcodegen && cd ios && xcodegen generate
+        script: brew install xcodegen && cd ios && ./fetch-voice.sh && xcodegen generate
       - name: Signing files
         script: |
           keychain initialize
