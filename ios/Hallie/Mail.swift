@@ -32,6 +32,18 @@ struct MailUnsure: LocalizedError { var errorDescription: String? { "The connect
 
 // MARK: The connection
 
+/// Apple's stream task can answer one read twice when the safe connection fails, and answering an
+/// `await` twice crashes. Only the first answer counts.
+private final class Once<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: CheckedContinuation<T, Error>?
+    init(_ c: CheckedContinuation<T, Error>) { waiting = c }
+    func answer(_ r: Result<T, Error>) {
+        lock.lock(); let c = waiting; waiting = nil; lock.unlock()
+        c?.resume(with: r)
+    }
+}
+
 private final class MailWire {
     private let session = URLSession(configuration: .ephemeral)
     private let task: URLSessionStreamTask
@@ -46,10 +58,18 @@ private final class MailWire {
         guard buffer.isEmpty else { throw SignInError("The mail connection was not safe, so it was closed.") }
         task.startSecureConnection()
     }
-    func send(_ data: Data) async throws { try await task.write(data, timeout: 30) }
+    func send(_ data: Data) async throws {
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            let once = Once(c)
+            task.write(data, timeout: 30) { e in once.answer(e.map { .failure($0) } ?? .success(())) }
+        }
+    }
     func send(_ line: String) async throws { try await send(Data((line + "\r\n").utf8)) }
     private func more() async throws {
-        let (data, end) = try await task.readData(ofMinLength: 1, maxLength: 65_536, timeout: 40)
+        let (data, end): (Data?, Bool) = try await withCheckedThrowingContinuation { c in
+            let once = Once(c)
+            task.readData(ofMinLength: 1, maxLength: 65_536, timeout: 40) { data, end, e in once.answer(e.map { .failure($0) } ?? .success((data, end))) }
+        }
         if let data, !data.isEmpty { buffer.append(data) } else if end || data == nil { throw SignInError("The mail server closed the connection. Try again.") }
     }
     func line() async throws -> String {
