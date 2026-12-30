@@ -311,7 +311,6 @@ private struct VideosPanel: View {
     @State private var loading = false
     @State private var error = ""
     @State private var collapsed = false
-    @State private var seen = 0
 
     var body: some View {
         Panel(title: "Videos") {
@@ -347,8 +346,7 @@ private struct VideosPanel: View {
             }
         }
         .task(id: "\(tiktok.connected) \(resumes)") {
-            if seen != resumes, !loading { seen = resumes; videos = nil; next = nil }
-            if tiktok.connected, videos == nil { await load() }
+            if tiktok.connected, videos == nil || !error.isEmpty { await load() }
         }
     }
 
@@ -370,6 +368,7 @@ private struct FiltersPanel: View {
     @Environment(\.resumes) private var resumes
     @State private var categories: [JSON]?
     @State private var selected: Set<String> = []
+    @State private var saved: Set<String> = []   // what the site has, to tell unsaved choices apart
     @State private var error = ""
     @State private var msg = ""
     @State private var saving = false
@@ -399,7 +398,9 @@ private struct FiltersPanel: View {
             if let e = r.error { error = e; return }
             error = ""
             categories = r.json["categories"] as? [JSON] ?? []
-            selected = Set(r.json["enabled"] as? [String] ?? [])
+            let onSite = Set(r.json["enabled"] as? [String] ?? [])
+            if selected == saved { selected = onSite }
+            saved = onSite
         }
     }
 
@@ -407,7 +408,7 @@ private struct FiltersPanel: View {
         saving = true; msg = ""
         let r = await SiteAPI.call("api/system/category-filters", body: ["enabled": selected.sorted()])
         if let e = r.error { msg = "Error: \(e)" }
-        else { msg = "Filters saved."; selected = Set(r.json["enabled"] as? [String] ?? []) }
+        else { msg = "Filters saved."; selected = Set(r.json["enabled"] as? [String] ?? []); saved = selected }
         saving = false
     }
 }
