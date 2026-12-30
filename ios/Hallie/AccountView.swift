@@ -331,7 +331,7 @@ struct AccountView: View {
 
     @ViewBuilder private var deletion: some View {
         title("Delete account")
-        Note("Your account is deactivated and you are signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.")
+        Note("Your account will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.")
         InputField(label: "", kind: .password, text: $deletePassword, placeholder: "Your password")
         BigButton(title: "Delete my account", disabled: m.busy || deletePassword.isEmpty) { askDelete = true }
             .confirmationDialog("Delete your TJB account? It will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.", isPresented: $askDelete, titleVisibility: .visible) {

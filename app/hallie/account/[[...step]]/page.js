@@ -507,7 +507,7 @@ export default function HallieAccount() {
             {!me.deactivated && (
               <>
                 <h2 style={{ color: '#d4a5ff', fontSize: 20 }}>Delete account</h2>
-                <p className="login-note">Your account is deactivated and you are signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.</p>
+                <p className="login-note">Your account will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.</p>
                 <div className="acct-form">
                   <input className="acct-input" type="password" placeholder="Your password" value={delPw} onChange={(e) => setDelPw(e.target.value)} autoComplete="current-password" />
                   <button className="acct-btn" disabled={busy || !delPw} onClick={deleteAccount}>Delete my account</button>
