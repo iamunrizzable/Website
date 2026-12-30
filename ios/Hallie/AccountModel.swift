@@ -289,6 +289,7 @@ final class AccountModel: ObservableObject {
     private func signedOut() {
         Keychain.delete(AdminSession.appleAccount)
         me = [:]; passkeys = []; connections = []; settingsMessage = ""
+        MailAccount.shared.disconnect()
         session.hasAccount = false
         tiktok.reload()
         mode = .login

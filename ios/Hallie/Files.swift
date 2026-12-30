@@ -111,10 +111,15 @@ enum FileReader {
         guard let s = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) else { throw SignInError("\(name) could not be read.") }
         return s.hasPrefix("\u{FEFF}") ? String(s.dropFirst()) : s
     }
-    private static func strip(_ html: String) -> String {
+    static func strip(_ html: String) -> String {
         var s = html
         for (find, put) in [("(?is)<(script|style|head)\\b.*?</\\1>", " "), ("(?i)<(br|/p|/div|/li|/tr|/h\\d)[^>]*>", "\n"), ("(?s)<[^>]*>", " "), ("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&"), ("[ \\t]+", " "), ("\\s*\\n\\s*", "\n")] {
             s = s.replacingOccurrences(of: find, with: put, options: .regularExpression)
+        }
+        // &#8217; and &#x2019;
+        for m in s.matches(of: #/&#(x?)([0-9A-Fa-f]{1,6});/#).reversed() {
+            guard let n = UInt32(m.2, radix: m.1.isEmpty ? 10 : 16), let c = Unicode.Scalar(n) else { continue }
+            s.replaceSubrange(m.range, with: String(Character(c)))
         }
         return s
     }

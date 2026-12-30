@@ -28,6 +28,7 @@ final class AdminSession: ObservableObject {
             hasAccount = r.status != 200 || r.json["account"] is JSON
             if !hasAccount { Self.forgetAccount() }
         } else { hasAccount = false }
+        if !signedIn { MailAccount.shared.disconnect() }
     }
 
     static func forgetAccount() {
@@ -38,6 +39,7 @@ final class AdminSession: ObservableObject {
         _ = await SiteAPI.call("api/admin/logout", body: [:])
         Keychain.delete(Self.adminAccount)
         isAdmin = false
+        if !hasAccount { MailAccount.shared.disconnect() }
     }
 }
 

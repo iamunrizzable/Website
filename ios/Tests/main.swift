@@ -63,5 +63,6 @@ let good = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1] + 
 refuses("half a spreadsheet", good.prefix(good.count / 2), "x.xlsx")
 for i in stride(from: 0, to: good.count, by: 37) { var b = good; b[i] = 0xFF; _ = try? FileReader.read(b, name: "x.xlsx") }   // damaged files must not crash
 check("damaged files do not crash", true)
+await mailTests()
 print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
 exit(failed == 0 ? 0 : 1)

@@ -102,6 +102,7 @@ export default function PrivacyPolicy() {
             <li><a href="#app-model">The AI Model Download</a></li>
             <li><a href="#app-signin">Signing In</a></li>
             <li><a href="#app-tiktok">TikTok Connection</a></li>
+            <li><a href="#app-email">iCloud Email</a></li>
             <li><a href="#app-actions">Actions Hallie Takes</a></li>
             <li><a href="#app-not">What the App Does Not Do</a></li>
             <li><a href="#app-delete">Deleting Your Data</a></li>
@@ -288,19 +289,24 @@ export default function PrivacyPolicy() {
           <p>If you connect TikTok, sign-in happens on TikTok's own page. The TikTok credentials are stored encrypted on our servers, and your device's Keychain keeps only a reference to them. When you use the moderation tools, the app receives a short-lived TikTok access token for your own account, holds it in memory only, and sends its requests directly from your device to TikTok, so TikTok also sees your device's IP address. The connection is used for the same TikTok tools as the Website, under <a href="#tiktok-messaging">Part I, section 2a</a> of this policy.</p>
         </div>
 
+        <div className="section" id="app-email">
+          <h2>6. iCloud Email</h2>
+          <p>If you connect your iCloud email, Hallie reads your inbox and prepares replies on your device. Your emails and the app password you create at Apple go only between your device and Apple's mail servers, never to tjbmanagementinc.com or an AI company. The app password is stored only in your device's Keychain and is removed when you disconnect your email or sign out. You can also cancel it at any time in your Apple Account. No email is sent, archived or deleted until you tap <strong>Confirm</strong>. What you type to Hallie is handled as described in section 2, but her answers in a chat where she used your email are not saved to your TJB account.</p>
+        </div>
+
         <div className="section" id="app-actions">
-          <h2>6. Actions Hallie Takes</h2>
+          <h2>7. Actions Hallie Takes</h2>
           <p>When you ask Hallie to do something on the website or on TikTok, the request goes to tjbmanagementinc.com, and nothing changes until you tap <strong>Confirm</strong>.</p>
         </div>
 
         <div className="section" id="app-not">
-          <h2>7. What the App Does Not Do</h2>
-          <p>No ads, no analytics, no tracking across other apps or websites, and no selling of data. The app does not use your location, contacts, photos, camera or microphone.</p>
+          <h2>8. What the App Does Not Do</h2>
+          <p>No ads, no analytics, no tracking across other apps or websites, and no selling of data. The app does not use your location, contacts or microphone. It sees only the photos you choose, and uses the camera only when you tap Take a photo.</p>
         </div>
 
         <div className="section" id="app-delete">
-          <h2>8. Deleting Your Data</h2>
-          <p>Signing out removes your sign-in and TikTok connection from your device, and deleting the app removes the AI model. The random device identifier stays in your device's Keychain. To delete your TJB account and what is saved to it, use Delete account in your account settings.</p>
+          <h2>9. Deleting Your Data</h2>
+          <p>Signing out removes your sign-in, TikTok connection and iCloud email connection from your device, and deleting the app removes the AI model. The random device identifier stays in your device's Keychain. To delete your TJB account and what is saved to it, use Delete account in your account settings.</p>
         </div>
 
         <footer>

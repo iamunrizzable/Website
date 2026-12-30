@@ -129,6 +129,7 @@ struct AccountView: View {
                 case .reset: reset
                 case .profile: profile
                 }
+                if session.signedIn { Divider().overlay(Theme.line); MailSettings() }
                 Divider().overlay(Theme.line)
                 NavigationLink(session.isAdmin ? "Admin Panel" : "Log in as a TJB Administrator") {
                     if session.isAdmin { AdminToolsView(session: session) } else { AdminLoginView(session: session) }
