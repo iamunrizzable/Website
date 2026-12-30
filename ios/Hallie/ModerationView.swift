@@ -551,8 +551,8 @@ private struct CommentsPanel: View {
     }
 
     private func videoID(_ raw: String) -> String? {
-        if let m = raw.firstMatch(of: /\/(?:video|photo)\/(\d+)/) { return String(m.1) }
-        return raw.wholeMatch(of: /[0-9]+/) != nil ? raw : nil
+        if let m = raw.firstMatch(of: #//(?:video|photo)/(\d+)/#) { return String(m.1) }
+        return raw.wholeMatch(of: #/[0-9]+/#) != nil ? raw : nil
     }
 
     private func load(_ value: String) async {
