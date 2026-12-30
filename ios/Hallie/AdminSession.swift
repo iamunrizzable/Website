@@ -30,6 +30,8 @@ final class AdminSession: ObservableObject {
             Keychain.delete(Self.appleAccount)
             Keychain.delete(Self.deviceAccount)
         }
+        isAdmin = false
+        signedIn = false
     }
 
     /// Sign in with Apple: the site checks Apple's token and, if that Apple ID is

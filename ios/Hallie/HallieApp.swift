@@ -14,6 +14,7 @@ struct HallieApp: App {
                     // Like the website: Hallie is open to everyone. Signing in only unlocks tools.
                     TabView {
                         ChatView(brain: brain, admin: admin).tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+                        ModerationView(admin: admin, tiktok: tiktok).tabItem { Label("Moderation", systemImage: "shield.lefthalf.filled") }
                         ScrollView {
                             VStack(spacing: 16) {
                                 if admin.signedIn {
