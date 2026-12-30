@@ -559,7 +559,7 @@ export default function HallieAccount() {
             {passkeys.map((k) => (
               <div key={k.id} className="acct-row">
                 <span>{k.name}<br /><small>Added {new Date(k.createdAt).toLocaleDateString()}</small></span>
-                <button className="acct-link" disabled={busy} onClick={() => removePasskey(k.id)}>Remove</button>
+                <button className="acct-link danger" disabled={busy} onClick={() => removePasskey(k.id)}>Remove</button>
               </div>
             ))}
             <div className="acct-form" style={{ marginTop: 14 }}>

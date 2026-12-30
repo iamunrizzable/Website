@@ -270,7 +270,7 @@ function VideosPanel() {
     <div style={s.card}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <h2 style={{ ...s.h2, marginBottom: 0 }}>Videos</h2>
-        <button onClick={() => setCollapsed(c => !c)} style={{ background: 'transparent', border: 'none', color: '#06b6d4', fontSize: 13, cursor: 'pointer', padding: '4px 8px' }}>
+        <button onClick={() => setCollapsed(c => !c)} style={{ background: 'rgba(168,85,247,0.3)', border: '1.5px solid rgba(168,85,247,0.8)', borderRadius: 10, minHeight: 44, color: '#d4a5ff', fontWeight: 600, fontSize: 15, cursor: 'pointer', padding: '8px 14px' }}>
           {collapsed ? 'Show' : 'Hide'}
         </button>
       </div>

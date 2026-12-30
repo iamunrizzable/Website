@@ -134,3 +134,12 @@ input:focus, textarea:focus, select:focus {
 .tjb-dlg-btn{padding:11px 20px;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
 .tjb-dlg-cancel{color:#14e0c4;background:transparent;border:1px solid rgba(20,224,196,0.55)}
 .tjb-dlg-ok{color:#1a0b2e;background:linear-gradient(90deg,#ff2e93,#ff8a3d,#ffb347);border:none;box-shadow:0 0 16px rgba(255,46,147,0.45)}
+
+/* Standalone page links such as "← Back" look like buttons, never plain text. */
+a.back-link {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  min-height: 44px; padding: 8px 16px; border-radius: 10px;
+  color: #d4a5ff; background: rgba(88, 28, 135, 0.45); border: 1.5px solid rgba(168, 85, 247, 0.8);
+  font-weight: 600; text-decoration: none;
+}
+a.back-link:hover { text-decoration: none; border-color: #d4a5ff; }

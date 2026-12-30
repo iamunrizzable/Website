@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The website's TikTok moderation system (app/hallie/tiktok/moderation/system/page.js) as native
-/// screens: same panels, order, wording and API. Change the website panel and this one together.
+/// screens: same panels, order and wording. TikTok requests go straight to TikTok (TikTokAPI.swift). Change the website panel and this one together.
 
 enum Theme {
     static func hex(_ v: UInt32) -> Color {
@@ -187,7 +187,7 @@ private struct AccountPanel: View {
         }
         .task {
             guard tiktok.connected else { return }
-            let r = await SiteAPI.call("api/system/account")
+            let r = await TikTokAPI.account()
             if let e = r.error { error = e } else { account = r.data }
         }
         .confirmationDialog("Disconnect your TikTok account and delete all session data? You can reconnect at any time.", isPresented: $asking, titleVisibility: .visible) {
@@ -268,7 +268,7 @@ private struct FollowerPanel: View {
     private func refresh() async {
         guard !loading else { return }
         loading = true; error = ""
-        let r = await SiteAPI.call("api/system/followers")
+        let r = await TikTokAPI.followers()
         if let e = r.error { error = e } else { data = r.json }
         loading = false
     }
@@ -279,6 +279,8 @@ private struct FollowerPanel: View {
 private struct VideosPanel: View {
     @ObservedObject var tiktok: TikTokSession
     @State private var videos: [JSON]?
+    @State private var next: String?   // where TikTok's next page starts
+    @State private var loading = false
     @State private var error = ""
     @State private var collapsed = false
 
@@ -287,7 +289,6 @@ private struct VideosPanel: View {
             Button(collapsed ? "Show" : "Hide") { collapsed.toggle() }.buttonStyle(SiteButton())
             if !collapsed {
                 if !tiktok.connected { NeedsTikTok(tiktok: tiktok) }
-                else if !error.isEmpty { Note(error, Theme.warn) }
                 else if let videos {
                     if videos.isEmpty { Note("No videos found.", Theme.dim) }
                     ForEach(Array(videos.enumerated()), id: \.offset) { _, v in
@@ -306,14 +307,28 @@ private struct VideosPanel: View {
                             }
                         }
                     }
-                } else { Note("Loading…", Theme.dim) }
+                    if next != nil {
+                        Button(loading ? "Loading…" : "Load more") { Task { await load() } }.buttonStyle(SiteButton(wide: true)).disabled(loading)
+                    }
+                } else if loading { Note("Loading…", Theme.dim) }
+                if !error.isEmpty {
+                    Note(error, Theme.warn)
+                    if videos == nil { Button("Try again") { Task { await load() } }.buttonStyle(SiteButton()).disabled(loading) }
+                }
             }
         }
-        .task {
-            guard tiktok.connected else { return }
-            let r = await SiteAPI.call("api/system/videos")
-            if let e = r.error { error = e } else { videos = r.data["videos"] as? [JSON] ?? [] }
-        }
+        .task(id: tiktok.connected) { if tiktok.connected, videos == nil { await load() } }
+    }
+
+    private func load() async {
+        guard !loading else { return }
+        loading = true; error = ""
+        let r = await TikTokAPI.videos(cursor: next ?? "0")
+        loading = false
+        if let e = r.error { error = e; return }
+        let page = r.data["videos"] as? [JSON] ?? []
+        videos = (videos ?? []) + page
+        next = TikTokAPI.more(r) && !page.isEmpty ? r.data.str("cursor") : nil
     }
 }
 
@@ -455,7 +470,7 @@ private struct ScannerPanel: View {
                     }
                     if let s = r.json.str("stoppedEarly") { Note("Stopped early, TikTok said: \(s)", Theme.warn) }
                     if let n = r.json.num("commentErrors"), n > 0 {
-                        Note("Couldn't read comments on \(plural(Int(n), "video")). TikTok said: \(r.json.str("commentError") ?? "unknown")", Theme.warn)
+                        Note("\(plural(Int(n), "request")) to TikTok failed. TikTok said: \(r.json.str("commentError") ?? "unknown")", Theme.warn)
                     }
                 }
                 if !comments.isEmpty {
@@ -487,8 +502,8 @@ private struct ScannerPanel: View {
 
     private func run() async {
         loading = true; result = nil
-        let max: Any = mode == "custom" ? (Int(count).flatMap { $0 > 0 ? $0 : nil } ?? 20) : NSNull()
-        result = await SiteAPI.call("api/system/sync", body: ["maxVideos": max], timeout: 300)
+        let max = mode == "custom" ? (Int(count).flatMap { $0 > 0 ? $0 : nil } ?? 20) : nil
+        result = await TikTokAPI.sync(maxVideos: max)
         loading = false
     }
 }
@@ -540,15 +555,15 @@ private struct CommentsPanel: View {
             }
             Text(c.str("text") ?? "").font(.footnote).foregroundStyle(Theme.lilac)
             HStack {
-                Button(hidden ? "Show" : "Hide") { Task { await act(hidden ? "show" : "hide", ["comment_id": id]) } }
+                Button(hidden ? "Show" : "Hide") { let video = active; Task { await act { await TikTokAPI.hide(!hidden, comment: id, video: video) } } }
                 Button(replyTo == id ? "Cancel" : "↩ Reply") { replyTo = replyTo == id ? "" : id; reply = "" }
             }.buttonStyle(.bordered).font(.footnote).disabled(working)
             if replyTo == id {
                 HStack {
                     Field(placeholder: "Write a reply…", text: $reply)
                     Button("Send") {
-                        let text = reply
-                        Task { if await act("reply", ["comment_id": id, "content": text]) { reply = ""; replyTo = "" } }
+                        let text = reply, video = active
+                        Task { if await act({ await TikTokAPI.reply(text, comment: id, video: video) }) { reply = ""; replyTo = "" } }
                     }
                     .buttonStyle(.borderedProminent).tint(Theme.purple)
                     .disabled(working || reply.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -568,22 +583,20 @@ private struct CommentsPanel: View {
         defer { loading = false }
         var id = videoID(raw)
         if id == nil, raw.lowercased().contains("tiktok.com/t/") {
-            let r = await SiteAPI.call("api/system/resolve-video", query: ["url": raw])
+            let r = await TikTokAPI.resolve(raw)
             if let e = r.error { error = "Could not resolve link: \(e)"; return }
-            id = r.json.str("video_id")
+            id = r.id
         }
         guard let id else { error = "Paste a TikTok video URL, a short share link (tiktok.com/t/…), or a numeric video ID."; return }
         active = id; replyTo = ""; reply = ""
-        let r = await SiteAPI.call("api/system/comments", query: ["video_id": id])
+        let r = await TikTokAPI.comments(id)
         if let e = r.error { error = e } else { comments = r.data["comments"] as? [JSON] ?? [] }
     }
 
-    @discardableResult private func act(_ action: String, _ extra: JSON) async -> Bool {
+    @discardableResult private func act(_ work: @escaping @MainActor () async -> SiteReply) async -> Bool {
         working = true; msg = ""
         defer { working = false }
-        var body: JSON = ["action": action, "video_id": active]
-        body.merge(extra) { _, new in new }
-        let r = await SiteAPI.call("api/system/comments", body: body)
+        let r = await work()
         if let e = r.error { msg = "Error: \(e)"; return false }
         msg = "Done."
         await load(active)
@@ -688,13 +701,11 @@ private struct MentionsPanel: View {
         guard tiktok.connected else { return }
         let wanted = tab
         items = nil; error = ""
-        var query = ["type": wanted]
         if wanted == "tracked_hashtags" {
             // TikTok needs the account's own username here; it comes from the account, never typed in.
-            if username.isEmpty { username = await SiteAPI.call("api/system/account").data.str("username") ?? "" }
-            query["username"] = username
+            if username.isEmpty { username = await TikTokAPI.account().data.str("username") ?? "" }
         }
-        let r = await SiteAPI.call("api/system/mentions", query: query)
+        let r = await TikTokAPI.mentions(wanted, username: username)
         guard wanted == tab, !Task.isCancelled else { return }
         if let e = r.error { error = e } else { items = r.list(Self.lists[wanted] ?? []) }
     }
@@ -702,7 +713,7 @@ private struct MentionsPanel: View {
     private func change(_ action: String, _ value: String) async {
         guard !value.isEmpty else { return }
         msg = ""
-        let r = await SiteAPI.call("api/system/mentions", body: ["action": action, "hashtag": value, "username": username])
+        let r = await TikTokAPI.trackHashtag(action == "add_hashtag", value, username: username)
         if let e = r.error { msg = "Error: \(e)"; return }
         msg = action == "add_hashtag" ? "Hashtag added." : "Hashtag removed."
         if action == "add_hashtag" { hashtag = "" }
@@ -781,11 +792,7 @@ private struct TrendingPanel: View {
         guard tiktok.connected else { return }
         let wanted = tab
         loading = true; error = ""
-        var query = ["type": wanted]
-        let k = keyword.trimmingCharacters(in: .whitespaces)
-        if !k.isEmpty { query["keyword"] = k }
-        if !category.isEmpty { query["business_category"] = category }
-        let r = await SiteAPI.call("api/system/trending", query: query)
+        let r = await TikTokAPI.trending(wanted, keyword: keyword.trimmingCharacters(in: .whitespaces), category: category)
         guard wanted == tab, !Task.isCancelled else { return }
         loading = false
         if let e = r.error { error = e }

@@ -1,7 +1,7 @@
 import Foundation
 
-/// The TikTok connection. The TikTok credentials stay encrypted on the site; the Keychain holds only
-/// the reference the website keeps in its cookie.
+/// The TikTok connection. The lasting TikTok credentials stay encrypted on the site; the Keychain holds only
+/// the reference the website keeps in its cookie, and TikTokAPI borrows a short-lived token in memory.
 @MainActor
 final class TikTokSession: ObservableObject {
     static let account = "acct_token"
@@ -44,6 +44,7 @@ final class TikTokSession: ObservableObject {
 
     func forget() {
         Keychain.delete(Self.account)
+        TikTokAPI.forget()
         connected = false
     }
 }

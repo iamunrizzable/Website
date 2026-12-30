@@ -184,7 +184,7 @@ export default function HallieWriter() {
             <div style={s.card}>
               <button
                 onClick={() => setVoiceOpen(!voiceOpen)}
-                style={{ background: 'none', border: 'none', color: '#d4a5ff', cursor: 'pointer', fontSize: 15, fontWeight: 600, padding: 0, display: 'flex', alignItems: 'center', gap: 8 }}
+                style={{ background: 'rgba(168,85,247,0.3)', border: '1.5px solid rgba(168,85,247,0.8)', borderRadius: 10, minHeight: 44, color: '#d4a5ff', fontWeight: 600, cursor: 'pointer', fontSize: 15, padding: '8px 14px', textAlign: 'left', display: 'flex', alignItems: 'center', gap: 8 }}
               >
                 <span style={{ fontSize: 12 }}>{voiceOpen ? '▼' : '▶'}</span>
                 Your Voice {voiceExamples.trim() ? `(${voiceExamples.split('\n').filter(l => l.trim()).length} extra samples saved)` : '(baseline only — add your own for more range)'}

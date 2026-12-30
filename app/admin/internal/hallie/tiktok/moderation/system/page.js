@@ -177,7 +177,7 @@ function ConnectionCard({ adminKey, status, accountEnabled }) {
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
           <span style={{ fontSize: 13, color: '#06b6d4' }}>TikTok Account Token connected</span>
         </div>
-        <button style={{ background: 'none', border: 'none', color: '#475569', fontSize: 12, cursor: 'pointer', padding: '2px 6px' }} onClick={() => setExpanded(true)}>
+        <button style={{ background: 'rgba(168,85,247,0.3)', border: '1.5px solid rgba(168,85,247,0.8)', borderRadius: 10, minHeight: 44, color: '#d4a5ff', fontWeight: 600, fontSize: 15, cursor: 'pointer', padding: '8px 14px' }} onClick={() => setExpanded(true)}>
           manage
         </button>
       </div>
@@ -188,7 +188,7 @@ function ConnectionCard({ adminKey, status, accountEnabled }) {
     <div style={{ ...s.card, marginBottom: 20, borderColor: needsAttention ? '#7c3aed' : '#334155' }}>
       {accountEnabled && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-          <button style={{ background: 'none', border: 'none', color: '#475569', fontSize: 12, cursor: 'pointer' }} onClick={() => setExpanded(false)}>
+          <button style={{ background: 'rgba(168,85,247,0.3)', border: '1.5px solid rgba(168,85,247,0.8)', borderRadius: 10, minHeight: 44, color: '#d4a5ff', fontWeight: 600, fontSize: 15, cursor: 'pointer', padding: '8px 14px' }} onClick={() => setExpanded(false)}>
             collapse
           </button>
         </div>
@@ -287,7 +287,7 @@ function VideosPanel({ adminKey, enabled }) {
         <h2 style={{ ...s.h2, marginBottom: 0 }}>Videos</h2>
         <button
           onClick={() => setCollapsed(c => !c)}
-          style={{ background: 'transparent', border: 'none', color: '#06b6d4', fontSize: 13, cursor: 'pointer', padding: '4px 8px' }}
+          style={{ background: 'rgba(168,85,247,0.3)', border: '1.5px solid rgba(168,85,247,0.8)', borderRadius: 10, minHeight: 44, color: '#d4a5ff', fontWeight: 600, fontSize: 15, cursor: 'pointer', padding: '8px 14px' }}
         >{collapsed ? 'Show' : 'Hide'}</button>
       </div>
       {!collapsed && (!enabled ? (

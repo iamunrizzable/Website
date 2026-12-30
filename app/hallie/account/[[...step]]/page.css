@@ -45,6 +45,18 @@ h1 { color: #d4a5ff; margin: 0 0 12px; font-size: 30px; }
   color: #000; background: #fff;
 }
 .acct-apple:disabled { opacity: 0.6; }
-.acct-link { background: none; border: none; color: #a855f7; font-size: 15px; cursor: pointer; padding: 4px 0; text-align: left; }
+.acct-link {
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%;
+  min-height: 48px; padding: 8px 14px; border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none;
+  color: #d4a5ff; background: rgba(88, 28, 135, 0.3); border: 1.5px solid rgba(168, 85, 247, 0.8);
+}
+.acct-link:disabled { opacity: 0.5; }
+.acct-link + .acct-link { margin-top: 12px; }
+.acct-form .acct-link + .acct-link { margin-top: 0; }
+.acct-input + .acct-link { margin-top: 12px; }
+.acct-form > .acct-input + .acct-link { margin-top: 0; }
+.acct-row .acct-link { width: auto; min-height: 44px; font-size: 15px; flex-shrink: 0; }
+.acct-link.danger { background: rgba(239, 68, 68, 0.25); border-color: rgba(239, 68, 68, 0.8); }
+.footer { margin-top: 24px; }
 .acct-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(168, 85, 247, 0.25); color: #c4b5fd; }
 .acct-row small { color: #c4b5fd; }

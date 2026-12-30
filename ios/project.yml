@@ -31,6 +31,9 @@ targets:
         buildPhase: resources
       - path: ../public/logo-tjb.jpeg
         buildPhase: resources
+      # The website's comment scorer, run on the phone as it is.
+      - path: ../lib/moderation/scorer.js
+        buildPhase: resources
     dependencies:
       - package: LlamaSwift
         product: LlamaSwift

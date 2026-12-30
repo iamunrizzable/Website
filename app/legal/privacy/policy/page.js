@@ -285,7 +285,7 @@ export default function PrivacyPolicy() {
 
         <div className="section" id="app-tiktok">
           <h2>5. TikTok Connection</h2>
-          <p>If you connect TikTok, sign-in happens on TikTok's own page. The TikTok credentials are stored encrypted on our servers, and your device's Keychain keeps only a reference to them. The connection is used for the same TikTok tools as the Website, under <a href="#tiktok-messaging">Part I, section 2a</a> of this policy.</p>
+          <p>If you connect TikTok, sign-in happens on TikTok's own page. The TikTok credentials are stored encrypted on our servers, and your device's Keychain keeps only a reference to them. When you use the moderation tools, the app receives a short-lived TikTok access token for your own account, holds it in memory only, and sends its requests directly from your device to TikTok, so TikTok also sees your device's IP address. The connection is used for the same TikTok tools as the Website, under <a href="#tiktok-messaging">Part I, section 2a</a> of this policy.</p>
         </div>
 
         <div className="section" id="app-actions">

@@ -23,7 +23,13 @@ enum SiteAPI {
         return URLSession(configuration: c)
     }()
 
+    /// Runs to the end even when the screen that asked goes away: a request cut off by scrolling used to
+    /// come back as "Could not reach the site."
     static func call(_ path: String, query: [String: String] = [:], body: JSON? = nil, method: String? = nil, timeout: TimeInterval = 60) async -> SiteReply {
+        await Task { await send(path, query, body, method, timeout) }.value
+    }
+
+    private static func send(_ path: String, _ query: [String: String], _ body: JSON?, _ method: String?, _ timeout: TimeInterval) async -> SiteReply {
         guard var parts = URLComponents(url: AdminSession.base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
             return SiteReply(json: ["error": "Bad address."], status: 0)
         }
