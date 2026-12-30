@@ -141,6 +141,12 @@ struct ModerationView: View {
                 }
                 MentionsPanel(tiktok: tiktok)
                 TrendingPanel(tiktok: tiktok)
+                if admin.isAdmin {
+                    Panel(title: "Admin Panel") {
+                        Note("Everything you're signed in for, in one place.")
+                        NavigationLink("Open") { AdminToolsView(session: admin) }.buttonStyle(.borderedProminent).tint(Theme.purple)
+                    }
+                }
             }
             .padding()
             // A new login reloads every panel, like the page reload on the website.
