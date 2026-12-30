@@ -1,0 +1,49 @@
+name: iOS screenshots
+# Builds Hallie for the simulator, opens it on the App Store screenshot sizes
+# (iPhone 6.9" and iPad 13"), and commits the PNGs to ios/screenshots/.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: cd ios && xcodegen generate
+      - name: Build for simulator
+        run: |
+          xcodebuild -project ios/Hallie.xcodeproj -scheme Hallie \
+            -sdk iphonesimulator -configuration Debug \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 \
+            || { grep -E "error:" sim.log | sort -u | head -40; exit 1; }
+      - name: Take screenshots
+        run: |
+          set -x
+          APP=$(find build/Build/Products -name "*.app" -maxdepth 3 | head -1)
+          BID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
+          mkdir -p ios/screenshots
+          xcrun simctl list devices available | grep -E "iPhone|iPad" | head -40
+          for NAME in "iPhone 16 Pro Max" "iPad Pro 13-inch (M4)"; do
+            UDID=$(xcrun simctl list devices available | grep -F "$NAME (" | head -1 | grep -oE '[0-9A-F-]{36}')
+            [ -n "$UDID" ] || { echo "no simulator $NAME"; continue; }
+            xcrun simctl boot "$UDID"
+            xcrun simctl bootstatus "$UDID" -b
+            xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+            xcrun simctl install "$UDID" "$APP"
+            xcrun simctl launch "$UDID" "$BID"
+            sleep 12
+            xcrun simctl io "$UDID" screenshot "ios/screenshots/$(echo "$NAME" | tr ' ()' '_--').png"
+            xcrun simctl shutdown "$UDID"
+          done
+          ls -la ios/screenshots
+      - name: Commit screenshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ios/screenshots
+          git commit -m "Hallie App Store screenshots" || exit 0
+          git push
