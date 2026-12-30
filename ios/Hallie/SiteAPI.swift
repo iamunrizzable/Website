@@ -23,7 +23,7 @@ enum SiteAPI {
         return URLSession(configuration: c)
     }()
 
-    static func call(_ path: String, query: [String: String] = [:], body: JSON? = nil, timeout: TimeInterval = 60) async -> SiteReply {
+    static func call(_ path: String, query: [String: String] = [:], body: JSON? = nil, method: String? = nil, timeout: TimeInterval = 60) async -> SiteReply {
         guard var parts = URLComponents(url: AdminSession.base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
             return SiteReply(json: ["error": "Bad address."], status: 0)
         }
@@ -43,6 +43,7 @@ enum SiteAPI {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         }
+        if let method { req.httpMethod = method }
         do {
             let (data, resp) = try await session.data(for: req)
             guard let http = resp as? HTTPURLResponse else { return SiteReply(json: ["error": "No response."], status: 0) }

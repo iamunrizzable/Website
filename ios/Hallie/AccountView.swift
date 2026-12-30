@@ -123,7 +123,9 @@ struct AccountView: View {
                 case .profile: profile
                 }
                 Divider().overlay(Theme.line)
-                NavigationLink(session.isAdmin ? "Signed in as a TJB Administrator" : "Log in as a TJB Administrator") { AdminLoginView(session: session) }
+                NavigationLink(session.isAdmin ? "Admin Panel" : "Log in as a TJB Administrator") {
+                    if session.isAdmin { AdminToolsView(session: session) } else { AdminLoginView(session: session) }
+                }
                 Button("TJB ACCOUNTS") { router.open("/legal/policies/and/procedures/tjb/accounts") }
                 Text("© 2026 TJB Management Inc. All rights reserved.").font(.caption).foregroundStyle(Theme.dim)
             }

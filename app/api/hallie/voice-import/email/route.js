@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
-import * as cheerio from 'cheerio';
+import { parse } from 'parse5';
 import { isValidAdminKey, isAdminSessionValid } from '@/lib/auth';
 
 const SENT_MAILBOX = 'Sent Messages'; // iCloud's standard Sent folder name
@@ -24,7 +24,7 @@ const MIN_SNIPPET_CHARS = 8; // drop "- Tyler" / empty-after-cleanup stubs — n
 // feed garbled text (raw "=E2=80=99" escapes, base64 blobs) into voice
 // samples instead of clean prose. Don't revert to a regex-based parser.
 //
-// Quote/thread stripping goes through the HTML part via cheerio, not
+// Quote/thread stripping goes through the HTML part's own structure, not
 // text-pattern guessing: Apple Mail wraps quoted/forwarded content in
 // <blockquote> elements, not in a ">" prefix or a reliable "On X wrote:"
 // line, so a regex-based stripper let entire other-people's threads
@@ -128,12 +128,14 @@ function buildContextLabel(parsed) {
 // are preserved here — stripSignatureBoilerplate below needs real line
 // breaks to anchor on; whitespace gets collapsed once, at the very end.
 function extractOwnTextFromHtml(html) {
-  const $ = cheerio.load(html);
-  $('blockquote, style, script').remove();
-  // cheerio collapses block-level tags onto one line by default — add
-  // explicit breaks so paragraphs/divs/br still separate as newlines.
-  $('p, div, br').after('\n');
-  return $.root().text();
+  const text = (node) => {
+    if (node.nodeName === '#text') return node.value;
+    if (['blockquote', 'style', 'script'].includes(node.tagName)) return '';
+    const inner = (node.childNodes ?? []).map(text).join('');
+    // Paragraphs, divs and line breaks still separate as newlines.
+    return ['p', 'div', 'br'].includes(node.tagName) ? `${inner}\n` : inner;
+  };
+  return text(parse(html));
 }
 
 // Best-effort fallback for the rare message with no HTML part — same

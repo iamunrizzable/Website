@@ -13,7 +13,7 @@ enum Theme {
     static let good = hex(0x10b981), warn = hex(0xf59e0b), bad = hex(0xef4444)
 }
 
-private struct Panel<Content: View>: View {
+struct Panel<Content: View>: View {
     let title: String
     @ViewBuilder var content: Content
     var body: some View {
