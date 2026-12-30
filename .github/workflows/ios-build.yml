@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26   # the MLX packages need Xcode 26.4 or later
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,9 +19,11 @@ jobs:
         shell: bash
         run: |
           set +e
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           xcodebuild -project ios/Hallie.xcodeproj -scheme Hallie \
+            -skipMacroValidation -skipPackagePluginValidation \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO build > build.log 2>&1
           status=$?
-          grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log | sort -u | head -40
+          grep -E -A3 "error:|BUILD (SUCCEEDED|FAILED)" build.log | cut -c1-400 | head -200
           exit $status
