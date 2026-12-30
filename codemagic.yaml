@@ -31,3 +31,19 @@ workflows:
         key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
         issuer_id: $APP_STORE_CONNECT_ISSUER_ID
         submit_to_testflight: false
+
+  testflight-status:
+    name: TestFlight build status
+    instance_type: linux_x2
+    max_build_duration: 10
+    environment:
+      groups:
+        - appstore
+    scripts:
+      - name: List builds Apple has for TJBAPP
+        script: |
+          APP=$(app-store-connect apps list --bundle-id-identifier TJBAPP --json | python3 -c "import sys,json;a=json.load(sys.stdin);print(a[0]['id']);print(a[0]['attributes']['name'],file=sys.stderr)")
+          app-store-connect builds list --app-id "$APP" --json | python3 -c "
+          import sys,json
+          for b in json.load(sys.stdin):
+              a=b['attributes'];print(a['version'],a['processingState'],a.get('uploadedDate'),a.get('expired'))"
