@@ -269,12 +269,12 @@ export default function PrivacyPolicy() {
 
         <div className="section" id="app-chats">
           <h2>2. Your Chats</h2>
-          <p>Hallie's AI runs on your iPhone or iPad, and no AI company receives your messages from the app. Each message you send is also sent to tjbmanagementinc.com, which looks up any live data or tools it needs and checks it for attempts to access protected information. Your conversations are saved to your TJB account, so they open on the Website and your other devices. You can delete a conversation at any time in the chat.</p>
+          <p>Hallie's AI runs on your iPhone or iPad, and no AI company receives your messages from the app. Each message you send is also sent to tjbmanagementinc.com, which looks up any live data or tools it needs and checks it for attempts to access protected information. When Hallie looks something up on the internet, her search words and the addresses of the pages she opens go through tjbmanagementinc.com to Tavily, a web search provider, without your name or account. Your conversations are saved to your TJB account, so they open on the Website and your other devices. You can delete a conversation at any time in the chat.</p>
         </div>
 
         <div className="section" id="app-model">
           <h2>3. The AI Model Download</h2>
-          <p>The first time you open Hallie's chat, the app downloads Hallie's AI model from Hugging Face, which hosts the model file. Hugging Face sees the download request, including your IP address, under its own privacy policy. The model file stays on your device and is not backed up to iCloud.</p>
+          <p>Hallie's AI model is downloaded from Hugging Face, which hosts the model files, when you tap Download in her chat. Hugging Face sees the download request, including your IP address, under its own privacy policy. The model stays on your device and is not backed up to iCloud.</p>
           <p>If you use Teach Hallie, the app downloads a second model from Hugging Face and trains it on your device. The example comments you enter, and what the model learns from them, stay on your device and are never sent to us.</p>
         </div>
 

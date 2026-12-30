@@ -29,10 +29,12 @@ const TOP_TOOLS = 6;
 // The Writer is not in the app: the phone model writes as Tyler itself.
 const EXCLUDED = new Set(['write_draft']);
 // These are chat-session tools, not things to run from the app.
-const VISITOR_EXCLUDED = new Set(['connect_account', 'disconnect_account', 'delete_saved_chat', 'web_search']);
+const VISITOR_EXCLUDED = new Set(['connect_account', 'disconnect_account', 'delete_saved_chat']);
+// The internet: for everyone with a TJB account, connected to TikTok or not.
+const WEB_SET = { web_search: TOOLS.web_search, read_page: TOOLS.read_page };
 
 const ADMIN_SET = Object.fromEntries(
-  Object.entries({ web_search: TOOLS.web_search, ...ADMIN_TOOLS }).filter(([n]) => !EXCLUDED.has(n)),
+  Object.entries({ ...WEB_SET, ...ADMIN_TOOLS }).filter(([n]) => !EXCLUDED.has(n)),
 );
 // The TikTok tools that need a TikTok login: the visitor tools, with that login.
 const TIKTOK_SET = Object.fromEntries(Object.entries(TOOLS).filter(([n]) => !VISITOR_EXCLUDED.has(n)));
@@ -61,16 +63,20 @@ function bestTools(message, toolset) {
       for (const w of new Set(words(t.description))) if (want.has(w)) score += 1;
       return { name, t, score };
     })
-    .filter((x) => x.score >= 3)
+    .filter((x) => x.score >= 3 && !Object.hasOwn(WEB_SET, x.name))
     .sort((a, b) => b.score - a.score)
     .slice(0, TOP_TOOLS)
-    .map(({ name, t }) => ({
-      name,
-      description: String(t.description ?? '').slice(0, 200),
-      changes: Boolean(t.changesAccount),
-      args: argsText(t.parameters),
-    }));
+    .map(({ name, t }) => forPhone(name, t));
 }
+
+const forPhone = (name, t) => ({
+  name,
+  description: String(t.description ?? '').slice(0, 400),
+  changes: Boolean(t.changesAccount),
+  args: argsText(t.parameters), // read by app builds before the local model swap
+  parameters: t.parameters ?? { type: 'object', properties: {} },
+});
+const WEB_FOR_PHONE = Object.entries(WEB_SET).map(([name, t]) => forPhone(name, t));
 
 // "on: boolean (required)" per argument, for the phone model's tool list.
 function argsText(parameters) {
@@ -100,7 +106,7 @@ export async function POST(req) {
   // Hallie needs a TJB account, exactly like the website chat (app/api/chat).
   if (await isHallieSuspended().catch(() => false)) return json({ suspended: true, reply: OFF_REPLY }, 503);
   if (!(await hasTjbAccess())) return json({ error: 'Create or sign in to a TJB account to chat with me.', needAccount: true }, 401);
-  const toolset = { ...(admin ? ADMIN_SET : {}), ...(tiktokId ? TIKTOK_SET : {}) };
+  const toolset = { ...WEB_SET, ...(admin ? ADMIN_SET : {}), ...(tiktokId ? TIKTOK_SET : {}) };
   // Which login signs a change to this tool: admin tools -> admin, TikTok tools -> that TikTok account.
   const identityFor = (name) => (admin && Object.hasOwn(ADMIN_SET, name) ? ADMIN_IDENTITY : tiktokId);
 
@@ -114,6 +120,8 @@ export async function POST(req) {
       const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
       after(() => auditChatMessage({ message, ip, surface: 'iPhone app chat' }));
     }
+    // Earlier messages only help pick tools for "hide the second one" and the like.
+    const recent = Array.isArray(body.recent) ? body.recent.filter((m) => typeof m === 'string').slice(-2).map((m) => m.slice(0, 500)) : [];
     const prefetched = [];
     const steps = [...(admin ? (adminPrefetchPlan(message) ?? []) : []), ...(tiktokId ? (visitorPrefetchPlan(message) ?? []) : [])];
     const seen = new Set();
@@ -128,7 +136,7 @@ export async function POST(req) {
       prefetched.push({ tool: step.name, result: toolResultForModel(result).slice(0, MAX_RESULT_CHARS) });
       if (prefetched.length >= 2) break;
     }
-    return json({ prefetched, tools: prefetched.length ? [] : bestTools(message, toolset), actionLike: ACTION_WORDS.test(message), admin, tiktok: Boolean(tiktokId) });
+    return json({ prefetched, tools: prefetched.length ? [] : [...WEB_FOR_PHONE, ...bestTools([...recent, message].join(' '), toolset)], actionLike: ACTION_WORDS.test(message), admin, tiktok: Boolean(tiktokId) });
   }
 
   if (action === 'run') {

@@ -2,12 +2,14 @@ import Foundation
 
 /// Hallie's tools in the app. The model runs on the phone; the site does the work with the same
 /// tools as the website chat (app/api/app/tool). It needs a TJB account or the admin login, and a change is never made without a Confirm tap.
-struct ToolInfo { let name: String; let description: String; let changes: Bool; let args: String }
+struct ToolInfo: Sendable {
+    let name: String, description: String
+    let parameters: [String: any Sendable]   // JSON schema, as the site wrote it
+}
 struct PendingAction: Equatable { let id: String; let tool: String; let summary: String }
 struct ToolPlan {
     var prefetched: [(tool: String, result: String)] = []
     var tools: [ToolInfo] = []
-    var actionLike = false
 }
 enum ToolOutcome {
     case result(String)
@@ -16,7 +18,7 @@ enum ToolOutcome {
 }
 enum ToolAPIError: Error { case adminLogin, offline(String), failed(String) }
 
-private let tiktokExpired = "Your TikTok connection is missing or expired. Connect TikTok again in the Account tab."
+let tiktokExpired = "Your TikTok connection is missing or expired. Connect TikTok again in the Account tab."
 
 enum ToolAPI {
     private static func post(_ body: [String: Any]) async throws -> [String: Any] {
@@ -30,8 +32,8 @@ enum ToolAPI {
     }
 
     /// Live data the site can fetch outright, plus the few tools that best match the message.
-    static func plan(_ message: String) async throws -> ToolPlan {
-        let json = try await post(["action": "plan", "message": message])
+    static func plan(_ message: String, recent: [String]) async throws -> ToolPlan {
+        let json = try await post(["action": "plan", "message": message, "recent": recent])
         var plan = ToolPlan()
         for item in (json["prefetched"] as? [[String: Any]]) ?? [] {
             if let tool = item["tool"] as? String, let result = item["result"] as? String {
@@ -43,11 +45,19 @@ enum ToolAPI {
             plan.tools.append(ToolInfo(
                 name: name,
                 description: (item["description"] as? String) ?? "",
-                changes: (item["changes"] as? Bool) ?? false,
-                args: (item["args"] as? String) ?? "none"))
+                parameters: plain(item["parameters"] as? [String: Any] ?? [:])))
         }
-        plan.actionLike = (json["actionLike"] as? Bool) ?? false
         return plan
+    }
+    private static func plain(_ d: [String: Any]) -> [String: any Sendable] { d.mapValues { plainValue($0) } }
+    private static func plainValue(_ v: Any) -> any Sendable {
+        switch v {
+        case let s as String: return s
+        case let n as NSNumber: return CFGetTypeID(n) == CFBooleanGetTypeID() ? n.boolValue : n.stringValue.contains(".") ? n.doubleValue : n.intValue
+        case let a as [Any]: return a.map { plainValue($0) }
+        case let d as [String: Any]: return plain(d)
+        default: return ""
+        }
     }
 
     /// A read runs now. A change only comes back as a pending action to confirm.
@@ -61,14 +71,5 @@ enum ToolAPI {
         if json["adminLogin"] as? Bool == true { throw ToolAPIError.adminLogin }
         if json["tiktokLogin"] as? Bool == true { return .error(tiktokExpired) }
         return .result((json["result"] as? String) ?? "")
-    }
-
-    static func confirm(_ id: String) async throws -> String {
-        let json = try await post(["action": "confirm", "confirm": id])
-        if json["adminLogin"] as? Bool == true { throw ToolAPIError.adminLogin }
-        // TikTok refreshed the login while doing this: keep the new one.
-        if let refreshed = json["acctToken"] as? String, !refreshed.isEmpty { Keychain.save(TikTokSession.account, refreshed) }
-        if json["tiktokLogin"] as? Bool == true { return tiktokExpired }
-        return (json["reply"] as? String) ?? "Done."
     }
 }

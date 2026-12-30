@@ -163,6 +163,7 @@ export async function POST(req) {
           llm: callHallieLLMWithTools,
           tools: {
             web_search: TOOLS.web_search,
+            read_page: TOOLS.read_page,
             ...selectAdminTools([
               ...(Array.isArray(history) ? history.filter((m) => m?.role === 'user' && typeof m.content === 'string').map((m) => m.content) : []),
               message,

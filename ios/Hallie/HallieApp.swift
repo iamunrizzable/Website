@@ -14,7 +14,7 @@ struct HallieApp: App {
     }
 }
 
-/// The app's one set of logins and connections, and the open chat.
+/// The app's one set of logins and connections, the open chat and Hallie's model.
 @MainActor
 final class AppState: ObservableObject {
     let session: AdminSession
@@ -51,7 +51,7 @@ struct RootView: View {
         TabView(selection: $router.tab) {
             HomeView().tabItem { Label("Home", systemImage: "house") }.tag(Router.Tab.home)
             gate {
-                if session.signedIn { ChatView(m: state.chat, session: session, tiktok: state.tiktok) }
+                if session.signedIn { ChatView(m: state.chat, brain: state.chat.brain, session: session, tiktok: state.tiktok) }
                 else { NeedsAccount(text: "Create or sign in to a TJB account to chat with me.") }
             }.tabItem { Label("Hallie", systemImage: "bubble.left.and.bubble.right") }.tag(Router.Tab.chat)
             gate {

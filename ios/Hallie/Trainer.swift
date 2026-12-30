@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import MLX
 import MLXLLM
@@ -36,7 +35,7 @@ private struct TokenizerBridge: MLXLMCommon.Tokenizer {
         try upstream.applyChatTemplate(messages: messages, tools: tools, additionalContext: additionalContext)
     }
 }
-private struct LocalTokenizer: MLXLMCommon.TokenizerLoader {
+struct LocalTokenizer: MLXLMCommon.TokenizerLoader {
     func load(from directory: URL) async throws -> any MLXLMCommon.Tokenizer {
         TokenizerBridge(upstream: try await Tokenizers.AutoTokenizer.from(modelFolder: directory))
     }
@@ -60,7 +59,8 @@ actor Trainer {
     func prepare(_ status: @escaping @Sendable (String) -> Void) async throws {
         guard context == nil else { return }
         let model = Self.folder.appendingPathComponent("model", isDirectory: true)
-        try await download(to: model, status)
+        try await ModelFiles.download(Self.repo, to: model) { p in status("Downloading the training model, one time: \(Int(p * 100))%") }
+        await PhoneModel.shared.unload()   // room for the two of them is tight
         status("Loading the model…")
         Memory.cacheLimit = 64 * 1024 * 1024
         let c = try await LLMModelFactory.shared.load(from: model, using: LocalTokenizer())
@@ -69,42 +69,6 @@ actor Trainer {
         if FileManager.default.fileExists(atPath: Self.learned.path) { try LoRATrain.loadLoRAWeights(model: c.model, url: Self.learned) }
         c.model.train(false)
         context = c
-    }
-
-    private func download(to dir: URL, _ status: @Sendable (String) -> Void) async throws {
-        let done = dir.appendingPathComponent(".complete")
-        if FileManager.default.fileExists(atPath: done.path) { return }
-        try? FileManager.default.removeItem(at: dir)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let base = "https://huggingface.co"
-        let (list, _) = try await URLSession.shared.data(from: URL(string: "\(base)/api/models/\(Self.repo)/tree/main")!)
-        let files = ((try? JSONSerialization.jsonObject(with: list)) as? [JSON] ?? []).filter { f in
-            let name = f.str("path") ?? ""
-            return !name.contains("/") && [".json", ".safetensors", ".txt", ".jinja"].contains { name.hasSuffix($0) }
-        }
-        guard files.contains(where: { $0.str("path") == "tokenizer.json" }) else { throw SignInError("The training model could not be found.") }
-        for (i, f) in files.enumerated() {
-            try Task.checkCancellation()
-            let name = f.str("path") ?? ""
-            let size = Int(f.num("size") ?? 0)
-            status("Downloading the training model, one time: file \(i + 1) of \(files.count) (\(max(1, size / 1_000_000)) MB)")
-            let (tmp, response) = try await URLSession.shared.download(from: URL(string: "\(base)/\(Self.repo)/resolve/main/\(name)")!)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw SignInError("The training model did not download. Try again.") }
-            let got = (try FileManager.default.attributesOfItem(atPath: tmp.path)[.size] as? Int) ?? -1
-            guard got == size else { throw SignInError("The training model did not download completely. Try again.") }
-            if let want = (f["lfs"] as? JSON)?.str("oid"), try Self.sha256(tmp) != want { throw SignInError("The training model did not match its checksum. Try again.") }
-            try FileManager.default.moveItem(at: tmp, to: dir.appendingPathComponent(name))
-        }
-        try Data().write(to: done)
-        var values = URLResourceValues(); values.isExcludedFromBackup = true
-        var d = dir; try? d.setResourceValues(values)
-    }
-    private static func sha256(_ url: URL) throws -> String {
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        var hash = SHA256()
-        while let part = try file.read(upToCount: 4 << 20), !part.isEmpty { hash.update(data: part) }
-        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: Questions and answers
@@ -135,7 +99,7 @@ actor Trainer {
     }
     private func correct(_ tests: [TrainingExample], _ c: ModelContext) throws -> Int {
         var n = 0
-        for e in tests { try Task.checkCancellation(); if (score(e.text, c) > 0) == e.hide { n += 1 } }
+        for e in tests { try Task.checkCancellation(); ScreenGate.shared.wait(); if (score(e.text, c) > 0) == e.hide { n += 1 } }
         return n
     }
 
@@ -174,6 +138,7 @@ actor Trainer {
             if case .train(let i, let loss, let speed, _) = progress {
                 status("Training on the GPU: step \(i + 1) of \(steps) · loss \(String(format: "%.3f", loss)) · \(String(format: "%.1f", speed)) steps a second")
             }
+            ScreenGate.shared.wait()
             return Task.isCancelled ? .stop : .more
         }
         try Task.checkCancellation()
