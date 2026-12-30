@@ -71,7 +71,7 @@ struct DeviceGate<Content: View>: View {
                 Text("•  A network and risk assessment (your network provider, and whether you appear to be using a VPN, Tor or a datacenter).")
                 Text("•  Your device's visit history (first visit, most recent visit, and number of visits).")
                 Text("This data is used to operate and secure our systems and to block devices that violate our policies.")
-                Link("Read the full Privacy Policy", destination: AdminSession.base.appendingPathComponent("legal/privacy/policy")).font(.footnote)
+                Link("Read the full Privacy Policy", destination: AdminSession.base.appendingPathComponent("legal/privacy/policy")).buttonStyle(SiteButton())
                 Button("I Consent") { device.accept() }.buttonStyle(.borderedProminent).tint(Theme.purple)
                 Button("Decline") { device.status = .declined }.buttonStyle(.bordered)
             }

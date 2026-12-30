@@ -60,7 +60,7 @@ struct AdminLoginView: View {
                 if !m.error.isEmpty { Text(m.error).font(.footnote).foregroundStyle(Theme.warn) }
                 if session.isAdmin {
                     Note("Signed in as a TJB Administrator.", Theme.good)
-                    Button("Sign out", role: .destructive) { Task { await session.signOutAdmin() } }
+                    Button("Sign out", role: .destructive) { Task { await session.signOutAdmin() } }.buttonStyle(SiteButton(wide: true))
                 } else { steps }
             }
             .frame(maxWidth: 420, alignment: .leading).padding().frame(maxWidth: .infinity)
@@ -87,6 +87,6 @@ struct AdminLoginView: View {
             InputField(label: m.next == "email" ? "Code we emailed you" : "Authenticator code", kind: .code, text: $code)
             BigButton(title: m.busy ? "Signing in…" : "Continue", disabled: m.busy || code.count != 6) { m.submit(session, code) }
         }
-        if !m.next.isEmpty { Button("Start over") { m.stage = [:]; m.error = "" } }
+        if !m.next.isEmpty { Button("Start over") { m.stage = [:]; m.error = "" }.buttonStyle(SiteButton(wide: true)) }
     }
 }

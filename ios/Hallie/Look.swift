@@ -111,3 +111,26 @@ struct SiteMenu: View {
         .accessibilityLabel("Menu")
     }
 }
+
+/// Every smaller action in the app, so none of them shows as plain text. Red when it removes something.
+struct SiteButton: ButtonStyle {
+    var wide = false
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, wide: wide) }
+
+    private struct Face: View {
+        let configuration: Configuration
+        let wide: Bool
+        @Environment(\.isEnabled) private var enabled
+        var body: some View {
+            let color = configuration.role == .destructive ? Theme.bad : Theme.purple
+            configuration.label.font(Theme.font(wide ? 16 : 15, .semibold)).foregroundStyle(Theme.title)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .frame(maxWidth: wide ? .infinity : nil, minHeight: 44)
+                .background(color.opacity(0.3), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(color.opacity(0.8), lineWidth: 1.5))
+                .contentShape(Rectangle())
+                .opacity(!enabled ? 0.5 : configuration.isPressed ? 0.7 : 1)
+        }
+    }
+}

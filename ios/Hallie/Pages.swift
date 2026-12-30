@@ -120,7 +120,7 @@ struct SitePageView: View {
                         ForEach(page.blocks) { BlockView(block: $0, current: path) }
                     } else if !error.isEmpty {
                         Note(error, Theme.warn)
-                        Button("Try again") { Task { await load() } }
+                        Button("Try again") { Task { await load() } }.buttonStyle(SiteButton())
                     } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 80) }
                 }
                 .frame(maxWidth: 720, alignment: .leading).padding()
@@ -191,7 +191,7 @@ private struct BlockView: View {
             }.padding(.vertical, 8)
         case "img": picture(block.json.str("src"), alt: block.json.str("alt") ?? "", width: block.json.num("w"))
         case "media":
-            if let u = block.json.str("u").flatMap({ Router.url($0) }) { Link(block.json.str("title") ?? "Open", destination: u) }
+            if let u = block.json.str("u").flatMap({ Router.url($0) }) { Link(block.json.str("title") ?? "Open", destination: u).buttonStyle(SiteButton()) }
         case "table":
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(block.rows.indices, id: \.self) { i in

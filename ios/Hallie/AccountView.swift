@@ -130,8 +130,8 @@ struct AccountView: View {
                 Divider().overlay(Theme.line)
                 NavigationLink(session.isAdmin ? "Admin Panel" : "Log in as a TJB Administrator") {
                     if session.isAdmin { AdminToolsView(session: session) } else { AdminLoginView(session: session) }
-                }
-                Button("TJB ACCOUNTS") { router.open("/legal/policies/and/procedures/tjb/accounts") }
+                }.buttonStyle(SiteButton(wide: true))
+                Button("TJB ACCOUNTS") { router.open("/legal/policies/and/procedures/tjb/accounts") }.buttonStyle(SiteButton(wide: true))
                 Text("© 2026 TJB Management Inc. All rights reserved.").font(.caption).foregroundStyle(Theme.dim)
             }
             .font(.callout)
@@ -161,9 +161,9 @@ struct AccountView: View {
             Label("Sign in with Apple", systemImage: "apple.logo").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6)
         }
         .buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black).disabled(m.busy)
-        Button("Create an account") { m.show(.signup) }
-        Button("Reset something") { m.openReset() }
-        Button("Forgot username?") { m.show(.forgot) }
+        Button("Create an account") { m.show(.signup) }.buttonStyle(SiteButton(wide: true))
+        Button("Reset something") { m.openReset() }.buttonStyle(SiteButton(wide: true))
+        Button("Forgot username?") { m.show(.forgot) }.buttonStyle(SiteButton(wide: true))
     }
 
     @ViewBuilder private var signup: some View {
@@ -173,14 +173,14 @@ struct AccountView: View {
         InputField(label: "Email", kind: .email, text: $email)
         InputField(label: "Password (10 or more characters)", kind: .newPassword, text: $password)
         BigButton(title: working ?? "Create account", disabled: m.busy || username.isEmpty || email.isEmpty || password.count < 10) { m.signup(username, email, password) }
-        Button("I already have an account") { m.show(.login) }
+        Button("I already have an account") { m.show(.login) }.buttonStyle(SiteButton(wide: true))
     }
 
     @ViewBuilder private var verify: some View {
         Note("We sent a 6-digit code to your email. Enter it here. It works for 15 minutes.")
         InputField(label: "Code", kind: .code, text: $code)
         BigButton(title: working ?? "Confirm", disabled: m.busy || code.count != 6) { m.verify(code) }
-        Button("Start over") { m.startOver() }
+        Button("Start over") { m.startOver() }.buttonStyle(SiteButton(wide: true))
     }
 
     @ViewBuilder private var chain: some View {
@@ -195,8 +195,8 @@ struct AccountView: View {
             InputField(label: "", kind: .code, text: $code, placeholder: "6-digit code")
             BigButton(title: working ?? "Continue", disabled: m.busy || code.count != 6) { m.submitCode(code) }
         }
-        if m.next.hasPrefix("enroll") { Button("Skip for now (turn on later in account settings)") { m.skip() }.disabled(m.busy) }
-        Button("Start over") { m.startOver() }
+        if m.next.hasPrefix("enroll") { Button("Skip for now (turn on later in account settings)") { m.skip() }.buttonStyle(SiteButton(wide: true)).disabled(m.busy) }
+        Button("Start over") { m.startOver() }.buttonStyle(SiteButton(wide: true))
     }
 
     @ViewBuilder private var forgot: some View {
@@ -204,7 +204,7 @@ struct AccountView: View {
         if !m.resetMessage.isEmpty { Note(m.resetMessage, Theme.good) }
         InputField(label: "Email address", kind: .email, text: $email)
         BigButton(title: working ?? "Email my username", disabled: m.busy || email.isEmpty) { m.forgotUsername(email) }
-        Button("Back to log in") { m.show(.login) }
+        Button("Back to log in") { m.show(.login) }.buttonStyle(SiteButton(wide: true))
     }
 
     @ViewBuilder private var reset: some View {
@@ -214,7 +214,7 @@ struct AccountView: View {
             let last = m.needsPasskey ? "Use passkey and reset" : "Reset"
             BigButton(title: working ?? (m.resetStep == "confirm" ? last : "Continue"), disabled: m.busy || !resetReady) { m.resetNext(form) }
         }
-        Button(["target", "done", "new-email-code"].contains(m.resetStep) ? "Back to log in" : "Back") { m.resetBack() }
+        Button(["target", "done", "new-email-code"].contains(m.resetStep) ? "Back to log in" : "Back") { m.resetBack() }.buttonStyle(SiteButton(wide: true))
     }
     private var resetReady: Bool {
         switch m.resetStep {
@@ -244,7 +244,7 @@ struct AccountView: View {
         case "password": InputField(label: "Password", kind: .password, text: $form.password)
         case "email-code":
             InputField(label: "Emailed code", kind: .code, text: $form.emailCode)
-            Button("Email me a code") { m.resetSendEmail(form.identifier.trimmingCharacters(in: .whitespaces)) }.disabled(m.busy)
+            Button("Email me a code") { m.resetSendEmail(form.identifier.trimmingCharacters(in: .whitespaces)) }.buttonStyle(SiteButton(wide: true)).disabled(m.busy)
         case "authenticator": InputField(label: "Authenticator code", kind: .code, text: $form.totp)
         case "new-password": InputField(label: "New password (10 or more characters)", kind: .newPassword, text: $form.newPassword)
         case "new-email": InputField(label: "New email address", kind: .email, text: $form.newEmail)
@@ -255,14 +255,14 @@ struct AccountView: View {
     }
 
     private func title(_ t: String) -> some View { Text(t).font(.title3.bold()).foregroundStyle(Theme.title).padding(.top, 8) }
-    private func row(_ name: String, _ detail: String, _ button: String, disabled: Bool, action: @escaping () -> Void) -> some View {
+    private func row(_ name: String, _ detail: String, _ button: String, role: ButtonRole? = nil, disabled: Bool, action: @escaping () -> Void) -> some View {
         HStack {
             VStack(alignment: .leading) {
                 Text(name)
                 Text(detail).font(.caption).foregroundStyle(Theme.dim)
             }
             Spacer()
-            Button(button, action: action).disabled(disabled).accessibilityLabel("\(button) \(name)")
+            Button(button, role: role, action: action).buttonStyle(SiteButton()).fixedSize().disabled(disabled).accessibilityLabel("\(button) \(name)")
         }
         .padding(.vertical, 10).foregroundStyle(Theme.lilac)
         .overlay(alignment: .top) { Theme.purple.opacity(0.25).frame(height: 1) }
@@ -288,12 +288,12 @@ struct AccountView: View {
         title("Passkeys")
         ForEach(m.passkeys.indices, id: \.self) { i in
             let k = m.passkeys[i]
-            row(k.str("name") ?? "Passkey", "Added \(dateText(k["createdAt"]))", "Remove", disabled: m.busy) { m.removePasskey(k.str("id") ?? "") }
+            row(k.str("name") ?? "Passkey", "Added \(dateText(k["createdAt"]))", "Remove", role: .destructive, disabled: m.busy) { m.removePasskey(k.str("id") ?? "") }
         }
         InputField(label: "", kind: .plain, text: $keyName, placeholder: "Name, for example iPad")
         BigButton(title: "Add another passkey", disabled: m.busy) { m.addPasskey(String(keyName.prefix(40))) }
         BigButton(title: "Go to Hallie chat") { router.tab = .chat }
-        Button("Log out") { m.logout() }.disabled(m.busy)
+        Button("Log out") { m.logout() }.buttonStyle(SiteButton(wide: true)).disabled(m.busy)
         if !(m.me["deactivated"] is JSON) { deletion }
     }
 
@@ -318,7 +318,7 @@ struct AccountView: View {
         if m.emailChangePending {
             InputField(label: "", kind: .code, text: $emailCode, placeholder: "6-digit email verification code")
             BigButton(title: "Verify and change email", disabled: m.busy || emailCode.count != 6) { m.finishEmailChange(emailCode) }
-            Button("Cancel") { m.cancelEmailChange(); emailCode = "" }.disabled(m.busy)
+            Button("Cancel") { m.cancelEmailChange(); emailCode = "" }.buttonStyle(SiteButton(wide: true)).disabled(m.busy)
         } else {
             InputField(label: "", kind: .email, text: $newEmail, placeholder: "New email address")
             InputField(label: "", kind: .password, text: $emailPassword, placeholder: "Your current password")
@@ -347,7 +347,7 @@ struct TotpSetupView: View {
         QRCodeView(text: uri)
         Note("Or add it by hand. Key:")
         Text(secret).font(.footnote.monospaced()).textSelection(.enabled)
-        if let url = URL(string: uri) { Link("Open in my authenticator app", destination: url) }
+        if let url = URL(string: uri) { Link("Open in my authenticator app", destination: url).buttonStyle(SiteButton(wide: true)) }
     }
 }
 

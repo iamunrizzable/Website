@@ -75,6 +75,7 @@ private struct TabRow: View {
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .foregroundStyle(selected == t.key ? .white : Theme.cyan)
                         .background(selected == t.key ? Theme.purple : .clear, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.purple))
                         .accessibilityAddTraits(selected == t.key ? .isSelected : [])
                 }
             }
@@ -283,7 +284,7 @@ private struct VideosPanel: View {
 
     var body: some View {
         Panel(title: "Videos") {
-            Button(collapsed ? "Show" : "Hide") { collapsed.toggle() }.font(.footnote).foregroundStyle(Theme.cyan)
+            Button(collapsed ? "Show" : "Hide") { collapsed.toggle() }.buttonStyle(SiteButton())
             if !collapsed {
                 if !tiktok.connected { NeedsTikTok(tiktok: tiktok) }
                 else if !error.isEmpty { Note(error, Theme.warn) }
@@ -469,7 +470,7 @@ private struct ScannerPanel: View {
                                     }
                                     let caption = c.str("video_caption") ?? ""
                                     let label = caption.isEmpty ? "Video \(c.str("video_id") ?? "")" : caption
-                                    if let s = c.str("video_url"), let u = URL(string: s) { Link("On \(label)", destination: u).font(.caption) }
+                                    if let s = c.str("video_url"), let u = URL(string: s) { Link("On \(label)", destination: u).lineLimit(2).buttonStyle(SiteButton()) }
                                     else { Note("On \(label)") }
                                     let text = c.str("text") ?? ""
                                     Text(text.isEmpty ? "(no text)" : text).font(.footnote).foregroundStyle(Theme.pink)

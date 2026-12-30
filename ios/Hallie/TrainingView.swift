@@ -102,7 +102,7 @@ struct TrainingView: View {
                 Button("Ask her") { m.test(trial) }.buttonStyle(.borderedProminent).tint(Theme.purple)
                     .disabled(m.busy || trial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if !m.verdict.isEmpty { Note(m.verdict, Theme.title) }
-                Button("Forget what she learned", role: .destructive) { asking = true }.font(.footnote).disabled(m.busy)
+                Button("Forget what she learned", role: .destructive) { asking = true }.buttonStyle(SiteButton()).disabled(m.busy)
             }
             if !m.examples.isEmpty {
                 Panel(title: "Your examples (\(m.examples.count))") {
@@ -111,7 +111,7 @@ struct TrainingView: View {
                             Note(e.hide ? "Hide" : "Keep", e.hide ? Theme.bad : Theme.good)
                             Text(e.text).font(.footnote).foregroundStyle(Theme.lilac)
                             Spacer()
-                            Button { m.remove(e.id) } label: { Image(systemName: "trash") }.disabled(m.busy).accessibilityLabel("Delete example")
+                            Button { m.remove(e.id) } label: { Image(systemName: "trash") }.buttonStyle(SiteButton()).disabled(m.busy).accessibilityLabel("Delete example")
                         }
                     }
                 }

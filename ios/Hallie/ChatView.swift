@@ -281,7 +281,7 @@ struct ChatView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Button("← Back") { router.open("/hallie") }.font(Theme.font(15, .bold)).foregroundStyle(Theme.ice)
+                Button("← Back") { router.open("/hallie") }.buttonStyle(ChatChip())
                 Text("Chat with Hallie™").font(Theme.font(16, .bold)).foregroundStyle(Theme.title).lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
                 SiteMenu()

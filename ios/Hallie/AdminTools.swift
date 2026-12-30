@@ -34,7 +34,7 @@ struct AdminToolsView: View {
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.purple.opacity(0.25), lineWidth: 2))
                 }.buttonStyle(.plain)
             }
-            Button("Log out", role: .destructive) { Task { await session.signOutAdmin() } }
+            Button("Log out", role: .destructive) { Task { await session.signOutAdmin() } }.buttonStyle(SiteButton(wide: true))
         }
     }
     @ViewBuilder private func screen(_ id: String) -> some View {
@@ -321,7 +321,7 @@ private struct AdminAccountsView: View {
                 Spacer()
                 Button("Log out") {
                     Task { if await show(id, ["action": "logout-device", "deviceId": v.str("id") ?? ""]) { msg = "Signed that device out." } }
-                }.font(.footnote)
+                }.buttonStyle(SiteButton())
             }
         }
     }
@@ -440,7 +440,7 @@ private struct RawJSON: View {
     let value: JSON
     @State private var open = false
     var body: some View {
-        Button(open ? "Hide JSON" : "Show JSON") { open.toggle() }.font(.footnote)
+        Button(open ? "Hide JSON" : "Show JSON") { open.toggle() }.buttonStyle(SiteButton())
         if open { Text(jsonText(value, pretty: true)).font(.caption2.monospaced()).foregroundStyle(Theme.good).textSelection(.enabled) }
     }
 }
@@ -545,7 +545,7 @@ private struct VisitorsView: View {
                         HStack {
                             Note("\(ips[i].str("key") ?? "") · expires \(dateText(ips[i]["expiresAt"]))")
                             Spacer()
-                            Button("Lift ban") { lift(ips[i].str("key") ?? "") }.font(.footnote)
+                            Button("Lift ban") { lift(ips[i].str("key") ?? "") }.buttonStyle(SiteButton())
                         }
                     }
                 }
@@ -588,7 +588,7 @@ private struct VisitorsView: View {
             Button(busy == id ? "Banning…" : "Ban this device") { act(id, "Failed to ban device") { await SiteAPI.call("api/admin/blocked-devices", body: ["persistentMarker": marker(v), "banIp": false]) } }
                 .buttonStyle(.borderedProminent).tint(Theme.bad).disabled(busy != nil)
         }
-        Button("Copy device marker") { UIPasteboard.general.string = id; msg = "Copied to clipboard." }.font(.footnote)
+        Button("Copy device marker") { UIPasteboard.general.string = id; msg = "Copied to clipboard." }.buttonStyle(SiteButton())
         let same = v["possibleSameAs"] as? [String] ?? []
         if !same.isEmpty {
             let why = v["sameDeviceReasons"] as? [String: [String]] ?? [:]
@@ -697,7 +697,7 @@ private struct MemoryView: View {
                     return n > 0 ? "Saved. Removed \(n) thing(s) that looked like a password or key." : "Saved."
                 }
             }
-            if !editing.isEmpty { Button("Cancel") { clear() } }
+            if !editing.isEmpty { Button("Cancel") { clear() }.buttonStyle(SiteButton(wide: true)) }
         }
     }
     private var memories: some View {
@@ -740,7 +740,7 @@ private struct MemoryView: View {
                     Note("\(n.str("day") ?? "") · \(n.str("source") ?? "")")
                     Text(n.str("text") ?? "").font(.footnote).foregroundStyle(Theme.lilac)
                     Button("Delete", role: .destructive) { let id = n.str("id") ?? ""; run({ await SiteAPI.call(api, query: ["note": id], method: "DELETE") }) { _ in "Note deleted." } }
-                        .font(.footnote).disabled(busy)
+                        .buttonStyle(SiteButton()).disabled(busy)
                 }
                 Divider().overlay(Theme.line)
             }
