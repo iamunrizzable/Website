@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/copy-wllama.mjs && NODE_OPTIONS='-r @aikidosec/firewall/instrument' next dev",
-    "build": "node scripts/copy-wllama.mjs && node scripts/build-site-knowledge.mjs && next build",
+    "build": "node scripts/copy-wllama.mjs && node scripts/build-site-knowledge.mjs && node scripts/build-app-pages.mjs && next build",
     "start": "NODE_OPTIONS='-r @aikidosec/firewall/instrument' next start"
   },
   "dependencies": {

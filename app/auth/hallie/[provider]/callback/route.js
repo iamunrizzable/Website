@@ -1,3 +1,5 @@
+import { NextResponse } from 'next/server';
+import { sameOriginUrl } from '@/lib/site-url';
 import { finishLogin, LOGIN_PROVIDERS, redirectBack, xStateMatches } from '@/lib/hallie-login';
 import { getStateType } from '@/lib/oauth-state';
 
@@ -28,11 +30,15 @@ export async function GET(request, { params }) {
 
 export async function POST(request, { params }) {
   const { provider } = await params;
+  if (!LOGIN_PROVIDERS[provider]) return new Response('Not found', { status: 404 });
   const form = await request.formData();
-  return complete(request, provider, {
-    code: form.get('code'),
-    state: form.get('state'),
-    user: form.get('user'),
-    error: form.get('error'),
-  });
+  // Apple answers with a form POST from its own site, and browsers do not send
+  // this site's login cookies with that. Send the browser here again as an
+  // ordinary page visit, which does carry them, to finish the sign-in.
+  const url = sameOriginUrl(`/auth/hallie/${provider}/callback`);
+  for (const key of ['code', 'state', 'error']) {
+    const value = form.get(key);
+    if (typeof value === 'string' && value) url.searchParams.set(key, value);
+  }
+  return NextResponse.redirect(url, 303);
 }

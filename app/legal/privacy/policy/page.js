@@ -98,7 +98,7 @@ export default function PrivacyPolicy() {
           <p className="toc-part">Part III — The TJB App (iPhone and iPad)</p>
           <ol>
             <li><a href="#app-what">What the App Is</a></li>
-            <li><a href="#app-chats">Chats Stay on Your Device</a></li>
+            <li><a href="#app-chats">Your Chats</a></li>
             <li><a href="#app-model">The AI Model Download</a></li>
             <li><a href="#app-signin">Signing In</a></li>
             <li><a href="#app-tiktok">TikTok Connection</a></li>
@@ -264,12 +264,12 @@ export default function PrivacyPolicy() {
 
         <div className="section" id="app-what">
           <h2>1. What the App Is</h2>
-          <p>The TJB app runs Hallie, our AI assistant, on your device. Anyone may test the app, as long as they follow our <a href="/legal/policies/and/procedures/hallie/terms">usage policy</a>.</p>
+          <p>The TJB app runs Hallie, our AI assistant, on your device, along with the tools and pages of this Website. Anyone may test the app, as long as they follow our <a href="/legal/policies/and/procedures/hallie/terms">usage policy</a>. Hallie and her tools need a TJB account, the same as on the Website.</p>
         </div>
 
         <div className="section" id="app-chats">
-          <h2>2. Chats Stay on Your Device</h2>
-          <p>Hallie's AI runs on your iPhone or iPad. Your messages are processed on the device and are not sent to us or to any AI company. Chats are not saved after you close the app.</p>
+          <h2>2. Your Chats</h2>
+          <p>Hallie's AI runs on your iPhone or iPad, and no AI company receives your messages from the app. Each message you send is also sent to tjbmanagementinc.com, which looks up any live data or tools it needs and checks it for attempts to access protected information. Your conversations are saved to your TJB account, so they open on the Website and your other devices. You can delete a conversation at any time in the chat.</p>
         </div>
 
         <div className="section" id="app-model">
@@ -279,12 +279,12 @@ export default function PrivacyPolicy() {
 
         <div className="section" id="app-signin">
           <h2>4. Signing In</h2>
-          <p>You can sign in with Apple. Apple sends the app a sign-in token, and the app sends it to tjbmanagementinc.com, where it is checked with Apple and matched to the TJB account that connected that Apple ID. We do not ask Apple for your name or email in the app. Administrators can instead sign in with a username, password and sign-in codes, which the app sends to tjbmanagementinc.com, the same as signing in on the website. Your session is stored only in your device's Keychain. Signing out deletes it.</p>
+          <p>You sign in with your TJB account: your password (or Sign in with Apple, if you connected it to your account), then the emailed code, authenticator code and passkey that are turned on for your account. The app sends these to tjbmanagementinc.com, the same as signing in on the Website. Your session is stored only in your device's Keychain, and signing out deletes it. If you connect Google, Apple or X, we store that provider's account id and a short label, as described in Part I. Before you sign in, and only after you consent, the app also sends a random identifier it created for your device. We use it with your IP address and approximate location to secure our systems and block devices that violate our policies.</p>
         </div>
 
         <div className="section" id="app-tiktok">
           <h2>5. TikTok Connection</h2>
-          <p>If you connect TikTok, sign-in happens on TikTok's own page. The connection is stored only in your device's Keychain. It's used for the same TikTok tools as the website, under <a href="#tiktok-messaging">Part I, section 2a</a> of this policy.</p>
+          <p>If you connect TikTok, sign-in happens on TikTok's own page. The TikTok credentials are stored encrypted on our servers, and your device's Keychain keeps only a reference to them. The connection is used for the same TikTok tools as the Website, under <a href="#tiktok-messaging">Part I, section 2a</a> of this policy.</p>
         </div>
 
         <div className="section" id="app-actions">
@@ -299,7 +299,7 @@ export default function PrivacyPolicy() {
 
         <div className="section" id="app-delete">
           <h2>8. Deleting Your Data</h2>
-          <p>Deleting the app removes everything it stored on your device: your sign-in, your TikTok connection and the AI model.</p>
+          <p>Signing out removes your sign-in and TikTok connection from your device, and deleting the app removes the AI model. The random device identifier stays in your device's Keychain. To delete your TJB account and what is saved to it, use Delete account in your account settings.</p>
         </div>
 
         <footer>

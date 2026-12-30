@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getRedis } from '@/lib/tokens';
 import {
-  SESSION_COOKIE, sessionCookieOptions, connectProvider, applySessionCookie, clearSessionCookie, readLogin, connectionSubject, unlinkProvider,
+  SESSION_COOKIE, sessionCookieOptions, connectProvider, applySessionCookie, clearSessionCookie, readLogin, connectionSubject, unlinkProvider, ownerIdOf,
 } from '@/lib/hallie-identity';
 import {
   signUp, verifyEmail, checkLogin, accountForLogin, linkDevice, banEvadingDevice, publicAccount,
@@ -14,6 +14,7 @@ import {
   beginAuthentication, finishAuthentication,
 } from '@/lib/webauthn';
 import { signStage, openStage } from '@/lib/stage';
+import { readAppleAppToken } from '@/lib/apple-app-token';
 import { getTikTokUserTokenForSubject } from '@/lib/tiktok/user-tokens';
 
 // Hallie accounts. Every action is POST. The sign-in chain is
@@ -115,6 +116,13 @@ async function finish(request, accountId, marker) {
   return res;
 }
 
+// The answer once the first step passed: the next step, or, for an account that
+// has every extra step switched off, a finished sign-in.
+async function afterFirstStep(request, accountId, marker) {
+  if (nextStage(await security(accountId), ['password']) === 'complete') return finish(request, accountId, marker);
+  return NextResponse.json(await stageResponse(request, accountId, ['password']));
+}
+
 async function banEvader(request, accountId, marker) {
   if (!marker) return;
   await banEvadingDevice(accountId, marker, {
@@ -152,7 +160,24 @@ export async function POST(request) {
       if (out.banned) { await banEvader(request, out.accountId, marker); return bad(out.error, 403); }
       if (out.error) { await recordFail(`ident:${ident}`, `ip:${ip}`); return bad(out.error, 401); }
       await clearFails(`ident:${ident}`);
-      return NextResponse.json(await stageResponse(request, out.accountId, ['password']));
+      return afterFirstStep(request, out.accountId, marker);
+    }
+
+    // The iPhone app's Sign in with Apple. It stands in for the password only:
+    // the emailed code, authenticator and passkey still follow. It never makes an
+    // account, and only works for an Apple ID already connected to one.
+    if (action === 'login-apple') {
+      if (await tooMany(`hallie:acct:rl2:apple:${ip}`, 30, 3600)) return bad('Too many tries. Try again later.', 429);
+      if (await isLockedOut(`ip:${ip}`)) return bad('Too many wrong attempts. Try again in 24 hours.', 429);
+      const apple = await readAppleAppToken(body.identityToken);
+      if (!apple) return bad('Apple sign-in could not be verified.', 401);
+      const owner = await ownerIdOf('apple', apple.subject);
+      const accountId = owner ? await connectionSubject(owner, 'account') : null;
+      const acct = accountId ? await accountForLogin(accountId) : null;
+      if (!acct) return bad('This Apple ID is not connected to a TJB account yet. Sign in with your TJB account, then connect Apple in your account settings.', 404);
+      if (acct.banned) { await banEvader(request, accountId, marker); return bad('This account is banned.', 403); }
+      if (await isLockedOut(`acct:${accountId}`)) return bad('Too many wrong attempts. Try again in 24 hours.', 429);
+      return afterFirstStep(request, accountId, marker);
     }
 
     // One call per later step of the chain.

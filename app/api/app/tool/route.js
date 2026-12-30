@@ -1,7 +1,10 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { cookies } from 'next/headers';
 import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 import { isAdminSessionValid } from '@/lib/auth';
+import { hasTjbAccess } from '@/lib/tjb-gate';
+import { isHallieSuspended } from '@/lib/tokens';
+import { auditChatMessage } from '@/lib/hallie-audit';
 import { signPendingAction, verifyPendingAction } from '@/lib/hallie-chat-actions';
 import { ADMIN_TOOLS, ADMIN_IDENTITY, logAdminAction, adminPrefetchPlan } from '@/lib/hallie-admin-tools';
 import { TOOLS, executeConfirmedAction, executeConfirmedBatch, toolResultForModel, visitorPrefetchPlan } from '@/lib/hallie-chat-tools';
@@ -16,10 +19,11 @@ import { TOOLS, executeConfirmedAction, executeConfirmedBatch, toolResultForMode
 //                                   comes back as a signed pending action
 //   confirm { confirm }          -> runs a signed pending action (after the Confirm tap)
 //
-// Admin session only (the same cookie the app keeps in the Keychain), plus a
+// A TJB account or the admin session (the same cookies, kept in the Keychain), plus a
 // custom header a cross-site page cannot send. Nothing here returns tokens,
 // cookies or secrets, and no tool for those exists.
 const APP_HEADER = 'x-hallie-app';
+const OFF_REPLY = 'Hallie is offline right now. Please email support@tjbmanagementinc.com instead.';
 const MAX_RESULT_CHARS = 6000;
 const TOP_TOOLS = 6;
 // The Writer is not in the app: the phone model writes as Tyler itself.
@@ -93,7 +97,9 @@ export async function POST(req) {
   const jar = await cookies();
   const admin = await isAdminSessionValid(jar);
   const tiktokId = await tiktokIdentity();
-  if (!admin && !tiktokId) return json({ error: 'Unauthorized', adminLogin: true }, 401);
+  // Hallie needs a TJB account, exactly like the website chat (app/api/chat).
+  if (await isHallieSuspended().catch(() => false)) return json({ suspended: true, reply: OFF_REPLY }, 503);
+  if (!(await hasTjbAccess())) return json({ error: 'Create or sign in to a TJB account to chat with me.', needAccount: true }, 401);
   const toolset = { ...(admin ? ADMIN_SET : {}), ...(tiktokId ? TIKTOK_SET : {}) };
   // Which login signs a change to this tool: admin tools -> admin, TikTok tools -> that TikTok account.
   const identityFor = (name) => (admin && Object.hasOwn(ADMIN_SET, name) ? ADMIN_IDENTITY : tiktokId);
@@ -104,6 +110,10 @@ export async function POST(req) {
 
   if (action === 'plan') {
     const message = String(body.message ?? '').slice(0, 2000);
+    if (!admin && message) {
+      const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+      after(() => auditChatMessage({ message, ip, surface: 'iPhone app chat' }));
+    }
     const prefetched = [];
     const steps = [...(admin ? (adminPrefetchPlan(message) ?? []) : []), ...(tiktokId ? (visitorPrefetchPlan(message) ?? []) : [])];
     const seen = new Set();
