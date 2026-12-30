@@ -209,10 +209,10 @@ final class ChatModel: ObservableObject {
             return ["role": m.fromUser ? "user" : "assistant", "content": text]
         }
     }
-    /// The same test as lib/chat-wipe.js.
+    /// The same test as lib/chat-wipe.js, except that "delete that email conversation" is about the inbox.
     private func isWipe(_ text: String) -> Bool {
         func has(_ words: String) -> Bool { text.range(of: "\\b(\(words))\\b", options: [.regularExpression, .caseInsensitive]) != nil }
-        if has("comments?|videos?|rules?|filters?|posts?") { return false }
+        if has("comments?|videos?|rules?|filters?|posts?") || MailTools.wants(text) { return false }
         return has("wipe|erase|delete|clear|remove|forget") && has("chats?|conversations?|history|data")
     }
     /// What signing in or out during a reply means for the app.
