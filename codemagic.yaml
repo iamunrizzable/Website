@@ -27,7 +27,12 @@ workflows:
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           xcode-project build-ipa \
             --project ios/Hallie.xcodeproj --scheme Hallie \
-            --archive-xcargs "CURRENT_PROJECT_VERSION=$BUILD_NUMBER DEVELOPMENT_TEAM=6WX7A54624"
+            --archive-xcargs "CURRENT_PROJECT_VERSION=$BUILD_NUMBER DEVELOPMENT_TEAM=6WX7A54624" || {
+              # The summary above can leave out the compiler's own errors: print them.
+              echo "COMPILER ERRORS"
+              grep -hE -A3 "error:|Stack dump|Assertion failed" /tmp/xcodebuild_logs/*.log | cut -c1-400 | head -300
+              exit 1
+            }
     artifacts:
       - build/ios/ipa/*.ipa
     publishing:
