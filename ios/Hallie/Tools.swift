@@ -53,7 +53,10 @@ enum ToolAPI {
     private static func plainValue(_ v: Any) -> any Sendable {
         switch v {
         case let s as String: return s
-        case let n as NSNumber: return CFGetTypeID(n) == CFBooleanGetTypeID() ? n.boolValue : n.stringValue.contains(".") ? n.doubleValue : n.intValue
+        case let n as NSNumber:
+            if CFGetTypeID(n) == CFBooleanGetTypeID() { return n.boolValue }
+            if n.stringValue.contains(".") { return n.doubleValue }
+            return n.intValue
         case let a as [Any]: return a.map { plainValue($0) }
         case let d as [String: Any]: return plain(d)
         default: return ""
