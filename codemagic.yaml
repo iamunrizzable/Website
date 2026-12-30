@@ -1,0 +1,31 @@
+# Codemagic build for the Hallie iOS app (ios/). Signs with the App Store
+# Connect API key saved in Codemagic (Team settings > Integrations >
+# Developer Portal, named "TJB") and uploads to TestFlight.
+workflows:
+  hallie-testflight:
+    name: Hallie to TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: TJB
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: TJBAPP
+      xcode: latest
+    scripts:
+      - name: Generate Xcode project
+        script: brew install xcodegen && cd ios && xcodegen generate
+      - name: Signing profiles
+        script: xcode-project use-profiles
+      - name: Build
+        script: |
+          xcode-project build-ipa \
+            --project ios/Hallie.xcodeproj --scheme Hallie \
+            --archive-xcargs "CURRENT_PROJECT_VERSION=$BUILD_NUMBER"
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
