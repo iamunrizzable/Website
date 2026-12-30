@@ -46,6 +46,14 @@ targets:
         product: MLXLMCommon
       - package: swift-transformers
         product: Tokenizers
+    # "Hallie" is what people call her, so Siri answers to it as well as to the app's name.
+    info:
+      path: Hallie/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        INAlternativeAppNames:
+          - INAlternativeAppName: Hallie
     entitlements:
       path: Hallie/Hallie.entitlements
       properties:
@@ -61,6 +69,8 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_CFBundleDisplayName: The TJB app
         INFOPLIST_KEY_NSCameraUsageDescription: Take a photo for Hallie to read. It stays on this device.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Talk to Hallie. Your voice is not recorded or sent anywhere.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Turns what you say into words for Hallie, on this device.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait

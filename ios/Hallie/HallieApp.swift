@@ -36,12 +36,14 @@ struct RootView: View {
     @ObservedObject var router: Router
     @Environment(\.scenePhase) private var phase
     @State private var maintenance = false
+    @ObservedObject private var siri = SiriAsk.shared
 
     var body: some View {
         Group {
             if session.checking { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(SiteBackground()) } else { tabs }
         }
         .environmentObject(router)
+        .onChange(of: siri.asked, initial: true) { _, _ in if siri.waiting { router.tab = .chat } }
         .task { await checkMaintenance(); await session.restore(); await state.tiktok.refresh() }
         .onChange(of: phase) { _, new in if new == .active { Task { await checkMaintenance(); await state.tiktok.refresh() } } }
     }
@@ -51,7 +53,7 @@ struct RootView: View {
         TabView(selection: $router.tab) {
             HomeView().tabItem { Label("Home", systemImage: "house") }.tag(Router.Tab.home)
             gate {
-                if session.signedIn { ChatView(m: state.chat, brain: state.chat.brain, session: session, tiktok: state.tiktok) }
+                if session.signedIn { ChatView(m: state.chat, brain: state.chat.brain, voice: state.chat.voice, session: session, tiktok: state.tiktok) }
                 else { NeedsAccount(text: "Create or sign in to a TJB account to chat with me.") }
             }.tabItem { Label("Hallie", systemImage: "bubble.left.and.bubble.right") }.tag(Router.Tab.chat)
             gate {

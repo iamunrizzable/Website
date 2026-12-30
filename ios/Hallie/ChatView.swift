@@ -57,7 +57,7 @@ final class ChatModel: ObservableObject {
     private var sawMail = false
     private var mailJobs: [String: MailJob] = [:]
     private static let kept = "(This answer used your email, so it was only shown on your device.)"
-    private func forgetFiles() { sawMail = false; mailJobs = [:]; waiting = []; files = []; sawPrivate = false; fileError = ""; adding?.cancel() }
+    private func forgetFiles() { sawMail = false; mailJobs = [:]; waiting = []; files = []; sawPrivate = false; fileError = ""; adding?.cancel(); voiceTurn = false; voice.hush() }
     private var adding: Task<Void, Never>?
 
     /// Reads files off the main thread, one after another.
@@ -83,6 +83,9 @@ final class ChatModel: ObservableObject {
     let session: AdminSession
     let tiktok: TikTokSession
     let brain = Brain()
+    let voice = Voice()
+    /// The last message was spoken, so the answer is read out.
+    private var voiceTurn = false
     private var turn = 0
     private var tag: String?
     private var holdSave = false
@@ -198,6 +201,7 @@ final class ChatModel: ObservableObject {
         }
         m.local = sawMail
         messages.append(m)
+        if voiceTurn { voice.say([m.text, m.pending.map { $0.summary + " Tap Confirm if that's right." }].compactMap { $0 }.joined(separator: " ")) }
     }
     private var history: [JSON] {
         messages.suffix(8).map { m in
@@ -221,12 +225,14 @@ final class ChatModel: ObservableObject {
         if data["adminLogin"] as? Bool == true || data["needAccount"] as? Bool == true { await session.restore() }
     }
 
-    func send(_ raw: String) {
+    func send(_ raw: String, spoken: Bool = false) {
         let new = waiting
         let raw = raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !new.isEmpty ? (new.count == 1 ? "What is in this?" : "What is in these?") : raw
         guard !typing, !syncBusy, reading.isEmpty, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let wipe = new.isEmpty && isWipe(raw)
         holdSave = wipe
+        voiceTurn = spoken
+        voice.hush()
         let past = history
         messages.append(ChatMessage(text: raw, fromUser: true, files: new.map(\.name)))
         waiting = []; fileError = ""
@@ -563,6 +569,9 @@ final class ChatModel: ObservableObject {
 struct ChatView: View {
     @ObservedObject var m: ChatModel
     @ObservedObject var brain: Brain
+    @ObservedObject var voice: Voice
+    @ObservedObject private var siri = SiriAsk.shared
+    @Environment(\.scenePhase) private var phase
     @ObservedObject var session: AdminSession
     @ObservedObject var tiktok: TikTokSession
     @EnvironmentObject private var router: Router
@@ -622,6 +631,11 @@ struct ChatView: View {
                 if let data { m.add([(name: "Photo", read: { try FileReader.read(data, name: "Photo") })]) }
             }.ignoresSafeArea()
         }
+        .onChange(of: voice.heard) { _, words in if voice.listening { input = words } }
+        .onChange(of: siri.asked, initial: true) { _, _ in answerSiri() }
+        .onChange(of: brain.isReady) { _, _ in answerSiri() }
+        .onChange(of: phase) { _, new in if new == .background { voice.stop(); voice.hush() } }
+        .onDisappear { voice.stop(); voice.hush() }
         .onChange(of: session.isAdmin) { _, on in
             if on, adminLogin { adminLogin = false; m.resume() }
         }
@@ -801,6 +815,7 @@ struct ChatView: View {
                 }
             }
             if !m.reading.isEmpty { HStack(spacing: 8) { ProgressView().tint(Theme.ice); Text(m.reading).lineLimit(1) }.font(Theme.font(13)).foregroundStyle(Theme.ice) }
+            if !voice.note.isEmpty { Text(voice.note).font(Theme.font(13)).foregroundStyle(Theme.warn).frame(maxWidth: .infinity, alignment: .leading) }
             if !m.fileError.isEmpty { Text(m.fileError).font(Theme.font(13)).foregroundStyle(Theme.warn).frame(maxWidth: .infinity, alignment: .leading) }
             HStack(spacing: 8) {
                 Menu {
@@ -813,12 +828,19 @@ struct ChatView: View {
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.hex(0xc084fc)))
                 }
                 .disabled(!m.reading.isEmpty || m.typing).accessibilityLabel("Add a file or photo")
-                TextField("", text: $input, prompt: Text("Message Hallie…").foregroundStyle(Theme.hex(0xff6ab0)))
+                TextField("", text: $input, prompt: Text(voice.listening ? "Listening…" : "Message Hallie…").foregroundStyle(Theme.hex(0xff6ab0)))
                     .foregroundStyle(Theme.ice).padding(.horizontal, 14).frame(minHeight: 48)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.hex(0xc084fc)))
                     .submitLabel(.send).onSubmit(send)
                     .accessibilityLabel("Message Hallie")
+                Button(action: talk) {
+                    Image(systemName: voice.listening ? "stop.fill" : "mic.fill").font(.system(size: 20, weight: .heavy)).foregroundStyle(Theme.ice).frame(width: 48, height: 48)
+                        .background(voice.listening ? Theme.purple : Theme.hex(0x4c1d95), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.hex(0xc084fc)))
+                }
+                .buttonStyle(.plain).disabled(cannotTalk).opacity(cannotTalk ? 0.5 : 1)
+                .accessibilityLabel(voice.listening ? "Stop listening and send" : "Talk to Hallie")
                 Button(action: send) {
                     Text("Send").font(Theme.font(16, .heavy)).foregroundStyle(Theme.ice).padding(.horizontal, 16).frame(minHeight: 48)
                         .background(Theme.hex(0x6d28d9), in: RoundedRectangle(cornerRadius: 8))
@@ -837,8 +859,24 @@ struct ChatView: View {
     private var cannotSend: Bool { !brain.isReady || m.typing || m.syncBusy || !m.reading.isEmpty || (m.waiting.isEmpty && input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
     private func send() {
         guard !cannotSend else { return }
+        voice.stop()
         m.send(input)
         input = ""
+    }
+    private var cannotTalk: Bool { !voice.listening && (!brain.isReady || m.typing || m.syncBusy || !m.reading.isEmpty) }
+    private func talk() {
+        guard !cannotTalk else { return }
+        voice.listen { words in
+            // If she got busy meanwhile, the words stay in the box to send by hand.
+            guard !m.typing, !m.syncBusy, m.reading.isEmpty else { input = words; return }
+            input = ""
+            m.send(words, spoken: true)
+        }
+    }
+    private func answerSiri() {
+        guard siri.waiting, !voice.listening, !cannotTalk else { return }
+        siri.asked = nil
+        talk()
     }
 }
 

@@ -301,7 +301,7 @@ export default function PrivacyPolicy() {
 
         <div className="section" id="app-not">
           <h2>8. What the App Does Not Do</h2>
-          <p>No ads, no analytics, no tracking across other apps or websites, and no selling of data. The app does not use your location, contacts or microphone. It sees only the photos you choose, and uses the camera only when you tap Take a photo.</p>
+          <p>No ads, no analytics, no tracking across other apps or websites, and no selling of data. The app does not use your location or contacts. It uses the microphone only when you tap the mic button or ask Siri to talk to Hallie: your speech is turned into words on your device, and no audio is recorded or sent anywhere. It sees only the photos you choose, and uses the camera only when you tap Take a photo.</p>
         </div>
 
         <div className="section" id="app-delete">
