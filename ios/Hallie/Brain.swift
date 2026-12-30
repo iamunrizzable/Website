@@ -16,14 +16,10 @@ final class Brain: ObservableObject {
     @Published var error = ""
 
     private struct Choice { let repo: String, size: String, bytes: Int64 }
-    /// 4B needs about 3.5 GB while she answers, 2B about 2 GB. iOS gives an app only part of the
-    /// phone's memory, so this asks how much this app may really use.
-    private static let choice: Choice? = {
-        let room = os_proc_available_memory()
-        if room >= 4_300_000_000 { return Choice(repo: "mlx-community/Qwen3.5-4B-MLX-4bit", size: "2.9 GB", bytes: 2_900_000_000) }
-        if room >= 2_500_000_000 { return Choice(repo: "mlx-community/Qwen3.5-2B-4bit", size: "1.7 GB", bytes: 1_700_000_000) }
-        return nil
-    }()
+    /// Google's Gemma 4 (a US model). It needs about 4 GB while she answers. iOS gives an app only part
+    /// of the phone's memory, so this asks how much this app may really use.
+    private static let choice: Choice? = os_proc_available_memory() >= 4_300_000_000
+        ? Choice(repo: "mlx-community/gemma-4-e2b-it-4bit", size: "3.6 GB", bytes: 3_600_000_000) : nil
     private static let saved = "hallie-model"
     private static var root: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Hallie", isDirectory: true) }
     private static func folder(_ repo: String) -> URL { root.appendingPathComponent(repo.replacingOccurrences(of: "/", with: "_"), isDirectory: true) }
@@ -35,7 +31,12 @@ final class Brain: ObservableObject {
     init() {
         // The model this one replaced, about 800 MB on phones that ran the first builds.
         try? FileManager.default.removeItem(at: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Llama-3.2-1B-Instruct-Q4_K_M.gguf"))
-        if let repo = UserDefaults.standard.string(forKey: Self.saved), ModelFiles.complete(Self.folder(repo)) { open(repo) }
+        // Models she used before take gigabytes and are not used any more.
+        let keep = Self.choice.map { Self.folder($0.repo).lastPathComponent }
+        for old in (try? FileManager.default.contentsOfDirectory(at: Self.root, includingPropertiesForKeys: nil)) ?? [] where old.lastPathComponent != keep {
+            try? FileManager.default.removeItem(at: old)
+        }
+        if let repo = Self.choice?.repo, UserDefaults.standard.string(forKey: Self.saved) == repo, ModelFiles.complete(Self.folder(repo)) { open(repo) }
         else if Self.choice == nil { state = .tooSmall }
         let center = NotificationCenter.default
         for name in [UIApplication.didReceiveMemoryWarningNotification, UIApplication.didEnterBackgroundNotification] {
@@ -119,7 +120,7 @@ actor PhoneModel {
         catch { c = try await LLMModelFactory.shared.load(from: folder, using: LocalTokenizer()); sees = false }
         stops = c.configuration.eosTokenIds
         if let end = c.tokenizer.eosTokenId { stops.insert(end) }
-        for name in ["<|im_end|>", "<|endoftext|>"] { if let id = c.tokenizer.convertTokenToId(name) { stops.insert(id) } }
+        for name in ["<turn|>", "<|tool_response>"] { if let id = c.tokenizer.convertTokenToId(name) { stops.insert(id) } }
         context = c
         return c
     }
@@ -139,7 +140,15 @@ actor PhoneModel {
 
         let photos = turns.flatMap(\.photos).compactMap { CIImage(data: $0) }
         guard photos.isEmpty || sees else { throw SignInError("This copy of Hallie can only read the words in a photo.") }
+        var called = ""   // the tool the last call asked for, to label its result
         let messages: [[String: any Sendable]] = turns.map { t in
+            if t.role == "assistant", let call = ModelText.call(in: t.content) {
+                called = call.name
+                let function: [String: any Sendable] = ["name": call.name, "arguments": call.arguments]
+                let calls: [[String: any Sendable]] = [["type": "function", "function": function]]
+                return ["role": t.role, "content": call.before, "tool_calls": calls]
+            }
+            if t.role == "tool" { return ["role": t.role, "content": t.content, "name": called] }
             guard !t.photos.isEmpty else { return ["role": t.role, "content": t.content] }
             var parts: [[String: any Sendable]] = t.photos.map { _ in ["type": "image"] }
             parts.append(["type": "text", "text": t.content])
@@ -170,12 +179,44 @@ actor PhoneModel {
         while !Task.isCancelled, let token = autoreleasepool(invoking: { tokens.next() }) {
             if stops.contains(token) { break }
             words.append(token: token)
-            if let piece = words.next(), !piece.isEmpty { text += piece; onText(text) }
+            if let piece = words.next(), !piece.isEmpty { text += piece; onText(ModelText.readable(text)) }
             ScreenGate.shared.wait()
         }
         if let rest = words.finish() { text += rest }
         Stream.defaultStream.synchronize()   // the step already sent to the GPU finishes before its memory is freed
         try Task.checkCancellation()
-        return text
+        return ModelText.finished(text, specs)
+    }
+}
+
+/// Turns what Gemma writes into what the rest of the app reads: plain words, and a tool call
+/// as <tool_call>{"name": …, "arguments": {…}}</tool_call>.
+enum ModelText {
+    private static let start = "<tool_call>", end = "</tool_call>"
+
+    /// The words for the screen: no thinking, no tool call, none of the model's own markers.
+    static func readable(_ raw: String) -> String {
+        (raw.components(separatedBy: "<|tool_call>").first ?? "")
+            .replacingOccurrences(of: "(?s)<\\|channel>.*?(<channel\\|>|$)", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "<\\|[a-z_]+>|<[a-z_]+\\|>", with: "", options: .regularExpression)
+    }
+
+    static func finished(_ raw: String, _ specs: [[String: any Sendable]]) -> String {
+        let words = readable(raw)
+        guard !specs.isEmpty, let from = raw.range(of: "<|tool_call>") else { return words }
+        let parser = ToolCallProcessor(format: .gemma4, tools: specs)
+        _ = parser.processChunk(String(raw[from.lowerBound...]))
+        parser.processEOS()
+        guard let call = parser.toolCalls.first, let data = try? JSONEncoder().encode(call.function) else { return words }
+        return words + start + String(decoding: data, as: UTF8.self) + end
+    }
+
+    /// Reads a call written by `finished` back out of an earlier turn.
+    static func call(in text: String) -> (before: String, name: String, arguments: [String: any Sendable])? {
+        guard let a = text.range(of: start), let b = text.range(of: end, options: .backwards), a.upperBound <= b.lowerBound,
+              let call = try? JSONDecoder().decode(ToolCall.Function.self, from: Data(text[a.upperBound..<b.lowerBound].utf8)),
+              let data = try? JSONEncoder().encode(call.arguments),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        return (String(text[..<a.lowerBound]), call.name, ToolAPI.plain(object))
     }
 }

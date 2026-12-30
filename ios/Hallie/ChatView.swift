@@ -489,7 +489,7 @@ final class ChatModel: ObservableObject {
         let whole = NSRegularExpression.escapedPattern(for: url) + "(?![\\w%=&?#~+-])"
         return texts.contains { $0.range(of: whole, options: .regularExpression) != nil }
     }
-    /// Qwen writes <function=NAME><parameter=KEY>value</parameter></function>; JSON is also understood.
+    /// PhoneModel writes a call as JSON; <function=NAME><parameter=KEY>value</parameter></function> is also understood.
     private static func toolCall(_ text: String) -> (name: String, args: [String: Any])? {
         guard let start = text.range(of: "<tool_call>") else { return nil }
         let body = String(text[start.upperBound...])

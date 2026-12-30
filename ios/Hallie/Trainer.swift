@@ -44,7 +44,7 @@ struct LocalTokenizer: MLXLMCommon.TokenizerLoader {
 /// Fine-tunes a small model on this device's GPU (Metal, through Apple's MLX). Only small LoRA
 /// layers change; the downloaded model does not. Nothing here is sent anywhere.
 actor Trainer {
-    private static let repo = "mlx-community/Qwen3-0.6B-4bit"
+    private static let repo = "mlx-community/gemma-3-270m-it-4bit"
     private var context: ModelContext?
     private var hideWord = "", keepWord = ""
 
@@ -53,12 +53,14 @@ actor Trainer {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
-    private static var learned: URL { folder.appendingPathComponent("learned.safetensors") }
+    private static var learned: URL { folder.appendingPathComponent("learned-gemma.safetensors") }
 
     // MARK: Model
     func prepare(_ status: @escaping @Sendable (String) -> Void) async throws {
         guard context == nil else { return }
-        let model = Self.folder.appendingPathComponent("model", isDirectory: true)
+        // The model this one replaced, and what was taught to it.
+        for old in ["model", "learned.safetensors"] { try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(old)) }
+        let model = Self.folder.appendingPathComponent("model-gemma", isDirectory: true)
         try await ModelFiles.download(Self.repo, to: model) { p in status("Downloading the training model, one time: \(Int(p * 100))%") }
         await PhoneModel.shared.unload()   // room for the two of them is tight
         status("Loading the model…")

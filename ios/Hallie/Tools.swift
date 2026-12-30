@@ -49,8 +49,8 @@ enum ToolAPI {
         }
         return plan
     }
-    private static func plain(_ d: [String: Any]) -> [String: any Sendable] { d.mapValues { plainValue($0) } }
-    private static func plainValue(_ v: Any) -> any Sendable {
+    nonisolated static func plain(_ d: [String: Any]) -> [String: any Sendable] { d.mapValues { plainValue($0) } }
+    nonisolated private static func plainValue(_ v: Any) -> any Sendable {
         switch v {
         case let s as String: return s
         case let n as NSNumber:
