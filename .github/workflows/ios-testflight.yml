@@ -12,7 +12,7 @@ jobs:
     env:
       ASC_KEY_ID: BL38J8N9G2
       ASC_ISSUER_ID: 3d2660c8-9456-487f-b161-215cc7755531
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_TEAM_ID: 6WX7A54624
     steps:
       - uses: actions/checkout@v4
         with:
