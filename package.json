@@ -12,7 +12,7 @@
     "@mlc-ai/web-llm": "^0.2.89",
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.1",
-    "@sparticuz/chromium": "^153.0.0",
+    "@sparticuz/chromium": "^158.0.1",
     "@upstash/redis": "^1.41.1",
     "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^3.0.1",
