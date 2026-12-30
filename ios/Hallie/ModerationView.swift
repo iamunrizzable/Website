@@ -108,7 +108,7 @@ struct ModerationView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Hallie™").font(.title2.bold()).foregroundStyle(Theme.title)
+                    Text("Hallie™").siteTitle(28)
                     Note("TikTok Account Automation · Powered by TJB Management Inc.")
                 }
                 if !tiktok.connected {
@@ -142,6 +142,8 @@ struct ModerationView: View {
             // A new login reloads every panel, like the page reload on the website.
             .id("\(tiktok.connected)-\(admin.signedIn)")
         }
+        .background(SiteBackground())
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { SiteMenu() } }
         .scrollDismissesKeyboard(.interactively)
     }
 }

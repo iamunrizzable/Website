@@ -32,7 +32,7 @@ final class Router: ObservableObject {
 }
 
 struct SitePage {
-    struct Run { let text: String; let bold: Bool; let italic: Bool; let link: String? }
+    struct Run { let text: String; let bold: Bool; let italic: Bool; let link: String?; let color: String?; let gradient: String? }
     struct TableRow { let header: Bool; let cells: [[Run]] }
     struct Block: Identifiable {
         let id: Int
@@ -40,40 +40,59 @@ struct SitePage {
         let json: JSON
         let runs: [Run]
         let rows: [TableRow]
+        let inner: [Block]
+        /// This block's id when it is, or holds, the place a link points to.
+        func holds(_ anchor: String) -> Bool { (kind == "anchor" && json.str("id") == anchor) || inner.contains { $0.holds(anchor) } }
     }
     let title: String
     let notice: String?
     let redirect: String?
+    let backdrop: Backdrop
     let blocks: [Block]
 
     private static func runs(_ v: Any?) -> [Run] {
-        (v as? [JSON] ?? []).map { Run(text: $0.str("t") ?? "", bold: $0["b"] != nil, italic: $0["i"] != nil, link: $0.str("u")) }
+        (v as? [JSON] ?? []).map { Run(text: $0.str("t") ?? "", bold: $0["b"] != nil, italic: $0["i"] != nil, link: $0.str("u"), color: $0.str("c"), gradient: $0.str("g")) }
     }
     init(_ j: JSON) {
         title = j.str("title") ?? ""
         notice = j.str("notice")
         redirect = j.str("redirect")
-        blocks = (j["blocks"] as? [JSON] ?? []).enumerated().map { i, b in
+        let bg = j["bg"] as? JSON
+        backdrop = bg.map { Backdrop(src: $0.str("src") ?? Backdrop.mark.src, opacity: $0.num("o") ?? 1, photo: $0["photo"] != nil) } ?? .mark
+        blocks = Self.blocks(j["blocks"])
+    }
+    private static func blocks(_ v: Any?) -> [Block] {
+        (v as? [JSON] ?? []).enumerated().map { i, b in
             let rows = (b["rows"] as? [JSON] ?? []).map { r in
                 TableRow(header: r.num("h") == 1, cells: (r["c"] as? [Any] ?? []).map { Self.runs($0) })
             }
-            return Block(id: i, kind: b.str("k") ?? "", json: b, runs: Self.runs(b["r"]), rows: rows)
+            return Block(id: i, kind: b.str("k") ?? "", json: b, runs: Self.runs(b["r"]), rows: rows, inner: blocks(b["blocks"]))
         }
     }
 
-    static func attributed(_ runs: [Run], current: String) -> AttributedString {
-        var out = AttributedString()
+    /// The site's words in the site's own colors and gradients.
+    static func text(_ runs: [Run], current: String) -> Text {
+        var out = Text(verbatim: "")
         for r in runs {
             var piece = AttributedString(r.text)
             var intent: InlinePresentationIntent = []
             if r.bold { intent.insert(.stronglyEmphasized) }
             if r.italic { intent.insert(.emphasized) }
             if !intent.isEmpty { piece.inlinePresentationIntent = intent }
+            let gradient = Theme.cssGradient(r.gradient)
+            let color = Theme.css(r.color) ?? Theme.lilac
             if let l = r.link {
                 piece.link = Router.url(l.hasPrefix("#") ? current + l : l)
-                piece.foregroundColor = Theme.pink
+                // A link cannot hold a gradient, so it takes the gradient's middle color.
+                let stops = (r.gradient ?? "").split(separator: ",").map(String.init)
+                piece.foregroundColor = stops.isEmpty ? color : Theme.css(stops[stops.count / 2])
+                if gradient == nil { piece.underlineStyle = .single }
+                out = out + Text(piece)
+            } else if let gradient {
+                out = out + Text(piece).foregroundStyle(gradient)
+            } else {
+                out = out + Text(piece).foregroundStyle(color)
             }
-            out += piece
         }
         return out
     }
@@ -111,15 +130,16 @@ struct SitePageView: View {
             .task { if page == nil { await load() }; if let fragment { jump(fragment, proxy) } }
             // A link to a section of this same page scrolls instead of opening it again.
             .environment(\.openURL, OpenURLAction { url in
-                if let f = url.fragment, url.path == path, page?.blocks.contains(where: { $0.json.str("id") == f }) == true { jump(f, proxy); return .handled }
+                if let f = url.fragment, url.path == path, page?.blocks.contains(where: { $0.holds(f) }) == true { jump(f, proxy); return .handled }
                 return router.handle(url)
             })
         }
+        .background(SiteBackground(backdrop: page?.backdrop ?? .mark))
         .navigationTitle(page?.title ?? "").navigationBarTitleDisplayMode(.inline)
     }
 
     private func jump(_ id: String, _ proxy: ScrollViewProxy) {
-        guard let block = page?.blocks.first(where: { $0.kind == "anchor" && $0.json.str("id") == id }) else { return }
+        guard let block = page?.blocks.first(where: { $0.holds(id) }) else { return }
         withAnimation { proxy.scrollTo(block.id, anchor: .top) }
     }
 
@@ -142,23 +162,34 @@ private struct BlockView: View {
     let current: String
     @Environment(\.openURL) private var openURL
 
-    private var text: Text { Text(SitePage.attributed(block.runs, current: current)) }
+    private var centered: Bool { block.json["ce"] != nil }
+    private func words(_ size: Double, _ weight: Font.Weight = .regular) -> some View {
+        SitePage.text(block.runs, current: current)
+            .font(Theme.font(block.json.num("z") ?? size, weight))
+            .textCase(block.json["up"] == nil ? nil : .uppercase)
+            .multilineTextAlignment(centered ? .center : .leading).lineSpacing(5)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 
     var body: some View {
         switch block.kind {
-        case "h":
-            let level = Int(block.json.num("l") ?? 2)
-            text.font(level == 1 ? .largeTitle.bold() : level == 2 ? .title2.bold() : .headline)
-                .foregroundStyle(level == 1 ? Theme.title : Theme.heading)
-                .padding(.top, level == 1 ? 0 : 10).accessibilityAddTraits(.isHeader)
-        case "p": text.foregroundStyle(Theme.cyan).textSelection(.enabled)
+        case "h": heading
+        case "p": paragraph
         case "li":
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(block.json.num("n").map { "\(Int($0))." } ?? "•").foregroundStyle(Theme.purple)
-                text.foregroundStyle(Theme.cyan).textSelection(.enabled)
-            }
+                Text(block.json.num("n").map { "\(Int($0))." } ?? "•").foregroundStyle(marker)
+                words(16).textSelection(.enabled)
+            }.frame(maxWidth: .infinity, alignment: .leading)
         case "card": card
-        case "img": picture(block.json.str("src"), alt: block.json.str("alt") ?? "")
+        case "box":
+            VStack(alignment: .leading, spacing: 14) { ForEach(block.inner) { BlockView(block: $0, current: current) } }
+                .padding(20).frame(maxWidth: .infinity)
+                .modifier(CssBox(box: block.json["box"] as? JSON))
+        case "grid":
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: block.json.num("min") ?? 260), spacing: 20, alignment: .top)], spacing: 20) {
+                ForEach(block.inner) { BlockView(block: $0, current: current) }
+            }.padding(.vertical, 8)
+        case "img": picture(block.json.str("src"), alt: block.json.str("alt") ?? "", width: block.json.num("w"))
         case "media":
             if let u = block.json.str("u").flatMap({ Router.url($0) }) { Link(block.json.str("title") ?? "Open", destination: u) }
         case "table":
@@ -167,8 +198,8 @@ private struct BlockView: View {
                     let row = block.rows[i]
                     HStack(alignment: .top, spacing: 10) {
                         ForEach(row.cells.indices, id: \.self) { c in
-                            Text(SitePage.attributed(row.cells[c], current: current)).fontWeight(row.header ? .bold : .regular)
-                                .foregroundStyle(row.header ? Theme.title : Theme.cyan).frame(maxWidth: .infinity, alignment: .leading)
+                            SitePage.text(row.cells[c], current: current).fontWeight(row.header ? .bold : .regular)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     Divider().overlay(Theme.line)
@@ -179,39 +210,94 @@ private struct BlockView: View {
         }
     }
 
+    /// The site's list dots: pink, orange, gold, teal, and again.
+    private var marker: Color {
+        let i = Int(block.json.num("n") ?? block.json.num("m") ?? 1)
+        return [Theme.hex(0x14e0c4), Theme.hex(0xff2e93), Theme.hex(0xff8a3d), Theme.hex(0xffb347)][i % 4]
+    }
+    private var heading: some View {
+        let level = Int(block.json.num("l") ?? 2)
+        let sizes: [Double] = [32, 24, 19, 16, 13, 11]
+        return words(sizes[min(max(level, 1), 6) - 1], .bold)
+            .kerning(level == 1 ? 1.3 : 0)
+            .shadow(color: Theme.hex(0xff2e93).opacity(level == 1 ? 0.55 : level == 2 ? 0.35 : 0), radius: 7)
+            .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+            .padding(.top, level == 1 ? 16 : 12).accessibilityAddTraits(.isHeader)
+    }
+    @ViewBuilder private var paragraph: some View {
+        if let box = block.json["box"] as? JSON {
+            words(16, .bold).padding(.horizontal, 16).padding(.vertical, 6)
+                .modifier(CssBox(box: box))
+                .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+        } else {
+            words(16).textSelection(.enabled).frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+        }
+    }
+
+    // MARK: Cards and buttons
+    private func label(_ key: String, _ style: String, _ size: Double, _ weight: Font.Weight) -> some View {
+        let s = block.json[style] as? JSON ?? [:]
+        let fill = Theme.cssGradient(s.str("g")).map { AnyShapeStyle($0) } ?? AnyShapeStyle(Theme.css(s.str("c")) ?? Theme.lilac)
+        return Text(block.json.str(key) ?? "").font(Theme.font(s.num("z") ?? size, weight))
+            .textCase(s["up"] == nil ? nil : .uppercase)
+            .multilineTextAlignment(s["ce"] == nil ? .leading : .center).lineSpacing(3)
+            .foregroundStyle(fill).fixedSize(horizontal: false, vertical: true)
+    }
+    private func filled(_ key: String) -> Bool { !(block.json.str(key) ?? "").isEmpty }
     private var card: some View {
-        Button {
+        let mid = (block.json["ts"] as? JSON)?["ce"] != nil
+        return Button {
             if let u = block.json.str("u").flatMap({ Router.url($0.hasPrefix("#") ? current + $0 : $0) }) { openURL(u) }
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                if let src = block.json.str("src") { picture(src, alt: block.json.str("title") ?? "") }
-                HStack(alignment: .top, spacing: 10) {
-                    if let icon = block.json.str("icon"), !icon.isEmpty { Text(icon).accessibilityHidden(true) }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(block.json.str("title") ?? "").fontWeight(.semibold).foregroundStyle(Theme.pink)
-                        if let d = block.json.str("desc"), !d.isEmpty { Text(d).font(.footnote).foregroundStyle(Theme.cyan) }
-                        if let l = block.json.str("link"), !l.isEmpty { Text(l).font(.footnote.weight(.semibold)).foregroundStyle(Theme.title) }
+            Group {
+                if block.json["row"] != nil {
+                    HStack(spacing: 10) {
+                        if filled("icon") { Text(block.json.str("icon") ?? "").font(Theme.font(18)).accessibilityHidden(true) }
+                        label("title", "ts", 16, .bold)
+                    }.padding(.vertical, 6)
+                } else {
+                    VStack(alignment: mid ? .center : .leading, spacing: 10) {
+                        if let src = block.json.str("src") { picture(src, alt: block.json.str("title") ?? "", width: nil) }
+                        if filled("icon") { Text(block.json.str("icon") ?? "").font(Theme.font(32)).accessibilityHidden(true) }
+                        label("title", "ts", 16, .bold)
+                        if filled("desc") { label("desc", "descs", 13, .regular) }
+                        if filled("link") { label("link", "links", 12, .semibold).kerning(0.5) }
                     }
-                    Spacer(minLength: 0)
+                    .padding(.horizontal, 24).padding(.vertical, filled("desc") ? 28 : 20)
                 }
             }
-            .multilineTextAlignment(.leading).padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.purple.opacity(0.3)))
+            .frame(maxWidth: .infinity, alignment: mid ? .center : .leading)
+            .modifier(CssBox(box: block.json["box"] as? JSON, glow: true))
+            .contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 
-    @ViewBuilder private func picture(_ src: String?, alt: String) -> some View {
-        if let url = src.flatMap({ Router.url($0) }) {
-            AsyncImage(url: url) { phase in
-                if let image = phase.image { image.resizable().scaledToFit() }
-                else if phase.error != nil { Text(alt).font(.footnote).foregroundStyle(Theme.dim) }
+    @ViewBuilder private func picture(_ src: String?, alt: String, width: Double?) -> some View {
+        if let src {
+            SiteImage(src: src) { image, failed in
+                if let image { image.resizable().scaledToFit() }
+                else if failed { Text(alt).font(.footnote).foregroundStyle(Theme.dim) }
                 else { ProgressView() }
             }
-            .frame(maxWidth: .infinity, maxHeight: 420)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .frame(maxWidth: width ?? .infinity, maxHeight: 480)
+            .clipShape(RoundedRectangle(cornerRadius: width == nil ? 12 : 0))
+            .frame(maxWidth: .infinity)
             .accessibilityLabel(alt)
         }
+    }
+}
+
+/// A background, border and corners as the site's CSS gives them, with the cards' purple glow.
+private struct CssBox: ViewModifier {
+    let box: JSON?
+    var glow = false
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: box?.num("rad") ?? 0)
+        let fill = Theme.cssGradient(box?.str("bgg"), diagonal: true).map { AnyShapeStyle($0) } ?? AnyShapeStyle(Theme.css(box?.str("bg")) ?? .clear)
+        return content
+            .background(fill, in: shape)
+            .overlay(shape.stroke(Theme.css(box?.str("bd")) ?? .clear, lineWidth: box?.num("bw") ?? 0))
+            .background { if glow, box != nil { shape.stroke(Theme.purple.opacity(0.35), lineWidth: 3).blur(radius: 9) } }
     }
 }
 
@@ -234,7 +320,7 @@ struct StatusView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("System Status").font(.largeTitle.bold()).foregroundStyle(Theme.title)
+                Text("System Status").siteTitle()
                 Note("Live status for TJB Management Inc.'s tools and services.")
                 if !error.isEmpty { Note("Couldn't load status: \(error)", Theme.warn) }
                 else if data == nil { Note("Checking…", Theme.dim) }
@@ -262,6 +348,7 @@ struct StatusView: View {
             }
             .frame(maxWidth: 720, alignment: .leading).padding().frame(maxWidth: .infinity)
         }
+        .background(SiteBackground())
         .refreshable { await load() }
         .task { await load() }
     }
@@ -275,21 +362,9 @@ struct HomeView: View {
     @EnvironmentObject private var router: Router
     var body: some View {
         NavigationStack(path: $router.stack) {
-            SitePageView(address: "/")
-                .toolbar { menu }
-                .navigationDestination(for: String.self) { SitePageView(address: $0).toolbar { menu } }
+            SitePageView(address: "/").toolbar { ToolbarItem(placement: .topBarTrailing) { SiteMenu() } }
+                .navigationDestination(for: String.self) { SitePageView(address: $0).toolbar { ToolbarItem(placement: .topBarTrailing) { SiteMenu() } } }
         }
         .environment(\.openURL, OpenURLAction { router.handle($0) })
-    }
-    private var menu: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                ForEach([("Home", "/"), ("Tyler", "/tyler"), ("Hallie™", "/hallie"), ("Newsletters", "/news"), ("Creator Networks", "/agencies"),
-                         ("System Status", "/system/status"), ("Legal", "/legal"), ("TJB ACCOUNT USER LOGIN", "/hallie/account"),
-                         ("Log in as a TJB Administrator", "/admin/login")], id: \.1) { name, path in
-                    Button(name) { router.open(path) }
-                }
-            } label: { Label("Menu", systemImage: "line.3.horizontal") }
-        }
     }
 }

@@ -14,17 +14,18 @@ struct HallieApp: App {
     }
 }
 
-/// The app's one set of logins, connections and model.
+/// The app's one set of logins and connections, and the open chat.
 @MainActor
 final class AppState: ObservableObject {
     let session: AdminSession
     let tiktok: TikTokSession
-    let brain = Brain()
+    let chat: ChatModel
     let router = Router()
     let account: AccountModel
     init() {
         let s = AdminSession(), t = TikTokSession()
         session = s; tiktok = t
+        chat = ChatModel(session: s, tiktok: t)
         account = AccountModel(session: s, tiktok: t)
     }
 }
@@ -38,7 +39,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if session.checking { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) } else { tabs }
+            if session.checking { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(SiteBackground()) } else { tabs }
         }
         .environmentObject(router)
         .task { await checkMaintenance(); await session.restore() }
@@ -50,7 +51,7 @@ struct RootView: View {
         TabView(selection: $router.tab) {
             HomeView().tabItem { Label("Home", systemImage: "house") }.tag(Router.Tab.home)
             gate {
-                if session.signedIn { ChatView(brain: state.brain, session: session) }
+                if session.signedIn { ChatView(m: state.chat, session: session, tiktok: state.tiktok) }
                 else { NeedsAccount(text: "Create or sign in to a TJB account to chat with me.") }
             }.tabItem { Label("Hallie", systemImage: "bubble.left.and.bubble.right") }.tag(Router.Tab.chat)
             gate {
@@ -69,7 +70,7 @@ struct RootView: View {
                 Text("Thank you for your patience, we look forward to bringing our systems back online as soon as our system upgrades and maintenance are complete.").foregroundStyle(Theme.pink)
                 BigButton(title: "System Status →") { router.open("/system/status") }
             }
-            .multilineTextAlignment(.center).frame(maxWidth: 460).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .multilineTextAlignment(.center).frame(maxWidth: 460).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity).background(SiteBackground())
         } else { content() }
     }
 

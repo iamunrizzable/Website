@@ -58,12 +58,13 @@ struct AdminPage<Content: View>: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                Text(title).font(.title2.bold()).foregroundStyle(Theme.title)
+                Text(title).siteTitle(26)
                 if !subtitle.isEmpty { Note(subtitle) }
                 content
             }
             .frame(maxWidth: 720, alignment: .leading).padding().frame(maxWidth: .infinity)
         }
+        .background(SiteBackground())
         .scrollDismissesKeyboard(.interactively)
         .navigationBarTitleDisplayMode(.inline)
     }

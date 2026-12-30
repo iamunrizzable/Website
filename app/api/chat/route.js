@@ -101,7 +101,7 @@ export async function POST(req) {
     // and Tyler is emailed. Runs after the reply is sent, never for the admin.
     if (!admin && typeof message === 'string' && message) {
       const ip = clientIp(req);
-      after(() => auditChatMessage({ message, ip, surface: 'website chat' }));
+      after(() => auditChatMessage({ message, ip, surface: req.headers.get('x-hallie-app') ? 'iPhone app chat' : 'website chat' }));
     }
 
     // Confirm tap on a pending admin change: signed for the admin identity,

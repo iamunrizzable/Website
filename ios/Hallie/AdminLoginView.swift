@@ -65,6 +65,7 @@ struct AdminLoginView: View {
             }
             .frame(maxWidth: 420, alignment: .leading).padding().frame(maxWidth: .infinity)
         }
+        .background(SiteBackground())
         .navigationTitle("Admin").navigationBarTitleDisplayMode(.inline)
         .onChange(of: m.next) { _, _ in code = "" }
     }

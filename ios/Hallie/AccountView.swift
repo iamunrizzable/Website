@@ -53,9 +53,9 @@ struct InputField: View {
         VStack(alignment: .leading, spacing: 6) {
             if !label.isEmpty { Text(label).font(.footnote).foregroundStyle(Theme.lilac) }
             field
-                .padding(12).foregroundStyle(.white)
-                .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.line))
+                .padding(12).foregroundStyle(Theme.title)
+                .background(Theme.navy.opacity(0.7), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.purple.opacity(0.35), lineWidth: 2))
                 .accessibilityLabel(label.isEmpty ? placeholder : label)
         }
     }
@@ -81,8 +81,13 @@ struct BigButton: View {
     var disabled = false
     let action: () -> Void
     var body: some View {
-        Button(action: action) { Text(title).fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6) }
-            .buttonStyle(.borderedProminent).tint(Theme.purple).disabled(disabled)
+        Button(action: action) {
+            Text(title).font(Theme.font(17, .semibold)).foregroundStyle(Theme.title).frame(maxWidth: .infinity).padding(.vertical, 13)
+                .background(Theme.hex(0x581c87).opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.purple, lineWidth: 2))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(disabled).opacity(disabled ? 0.6 : 1)
     }
 }
 
@@ -111,7 +116,7 @@ struct AccountView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("TJB account").font(.largeTitle.bold()).foregroundStyle(Theme.title)
+                Text("TJB account").siteTitle(30)
                 if !m.error.isEmpty { Text(m.error).font(.footnote).foregroundStyle(Theme.warn) }
                 switch m.mode {
                 case .login: login
@@ -133,6 +138,8 @@ struct AccountView: View {
             .frame(maxWidth: 520, alignment: .leading).padding()
             .frame(maxWidth: .infinity)
         }
+        .background(SiteBackground(backdrop: .hallie))
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { SiteMenu() } }
         .scrollDismissesKeyboard(.interactively)
         .task { await m.refresh() }
         // Typed passwords and codes never outlive their step.
@@ -257,7 +264,8 @@ struct AccountView: View {
             Spacer()
             Button(button, action: action).disabled(disabled).accessibilityLabel("\(button) \(name)")
         }
-        .padding(12).background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.vertical, 10).foregroundStyle(Theme.lilac)
+        .overlay(alignment: .top) { Theme.purple.opacity(0.25).frame(height: 1) }
     }
 
     @ViewBuilder private var profile: some View {
@@ -352,6 +360,6 @@ struct NeedsAccount: View {
             Text(text).multilineTextAlignment(.center).foregroundStyle(Theme.pink)
             BigButton(title: "TJB ACCOUNT USER LOGIN") { router.tab = .account }
         }
-        .frame(maxWidth: 420).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: 420).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity).background(SiteBackground(backdrop: .hallie))
     }
 }

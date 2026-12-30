@@ -1,335 +1,454 @@
 import SwiftUI
 
-/// Admin sign-in only. When Tyler asks, Hallie drafts a message as him, in his voice.
-/// Drafts only: she never sends anything, he sends it himself.
-private let writeAsTylerNote: String = {
-    let samples = tylerVoiceBaseline.enumerated().map { "[\($0.offset + 1)] \($0.element)" }.joined(separator: "\n")
-    return """
-
-
-    WRITING AS TYLER: This app is Tyler's own. When he asks you to write an email, DM or reply as him, write it in first person as Tyler, in his own voice, not a generic professional voice. Match the sentence length, capitalization, punctuation and tone of these real things he has written, and do not clean up his grammar:
-    \(samples)
-    Give only the draft. It is a draft only: he reads it and sends it himself, you never send anything. If he asks for it from you instead, write it as Hallie.
-    """
-}()
-
-struct Bubble: Identifiable {
-    let id = UUID()
-    let role: String
+/// The website's chat (app/hallie/ChatWidget.jsx), screen for screen: the same Hallie at /api/chat,
+/// the same saved chats at /api/hallie/chats, the same wording. Change the two together.
+struct ChatMessage: Identifiable {
+    enum State { case open, confirming, done, cancelled }
+    struct Pending { let id: String; let summary: String; let count: Int }
+    var id = UUID().uuidString
     var text: String
-    var pending: PendingAction? = nil
+    var fromUser = false
     var time = Date().formatted(date: .omitted, time: .shortened)
-}
-
-/// Collects the model's streamed text from the engine's background callback.
-private final class TextBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = ""
-    func append(_ piece: String) -> String {
-        lock.lock(); defer { lock.unlock() }
-        value += piece
-        return value
-    }
-    var text: String { lock.lock(); defer { lock.unlock() }; return value }
-}
-
-/// The tool-use instructions for the phone model: a few tools, one line of JSON to call one.
-private func toolsNote(_ tools: [ToolInfo]) -> String {
-    let list = tools.map { "- \($0.name)\($0.changes ? " (changes something)" : ""): \($0.description) Arguments: \($0.args)" }.joined(separator: "\n")
-    return """
-
-
-    TOOLS: You can use these tools on the TJB site. If what the user asked is something a tool does, reply with ONLY one line of JSON and nothing else: {"tool":"NAME","args":{...}} using the exact tool name and argument names. Changes are confirmed by the user before they run. If no tool fits, answer normally.
-    \(list)
-    """
-}
-
-/// Live data the site already fetched for this message.
-private func siteDataNote(_ items: [(tool: String, result: String)]) -> String {
-    let data = items.map { "[\($0.tool)] \($0.result)" }.joined(separator: "\n")
-    return """
-
-
-    SITE DATA: The user's message needed live data from the TJB site, and it was just fetched. Answer using only this data. Do not make anything up.
-    \(data)
-    """
-}
-
-/// Finds {"tool": ..., "args": {...}} in the model's reply.
-private func parseToolCall(_ text: String) -> (tool: String, args: [String: Any])? {
-    guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end,
-          let data = String(text[start...end]).data(using: .utf8),
-          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-          let tool = obj["tool"] as? String else { return nil }
-    return (tool, (obj["args"] as? [String: Any]) ?? [:])
+    var pending: Pending?
+    var state = State.open
+    var connect = false
+    var adminLogin = false
 }
 
 @MainActor
 final class ChatModel: ObservableObject {
-    @Published var bubbles: [Bubble] = []
-    @Published var busy = false
-    var brain: Brain!
-    weak var admin: AdminSession?
-    private var task: Task<Void, Never>?
-
-    // Saved to the TJB account, the same chats as the website.
+    @Published var messages: [ChatMessage] = []
+    @Published var typing = false
+    @Published var accountOn = false
     @Published var chats: [JSON] = []
     @Published var chatId: String?
-    @Published var saveError = ""
+    @Published var syncBusy = false
+    @Published var syncNote = ""
+    @Published var menuOpen = false
+    @Published var loaded = false
 
-    private func take(_ r: SiteReply, showMessages: Bool) {
-        if let e = r.error { saveError = e; return }
-        saveError = ""
-        chats = r.json["chats"] as? [JSON] ?? []
-        chatId = r.json.str("active")
-        guard showMessages else { return }
-        bubbles = (r.json["messages"] as? [JSON] ?? []).map {
-            Bubble(role: $0.str("sender") == "user" ? "user" : "assistant", text: $0.str("text") ?? "", time: $0.str("time") ?? "")
-        }
-    }
+    let session: AdminSession
+    let tiktok: TikTokSession
+    private var tag: String?
+    private var holdSave = false
+    private var saving: Task<Void, Never>?
+
+    init(session: AdminSession, tiktok: TikTokSession) { self.session = session; self.tiktok = tiktok }
+
+    // MARK: Saved chats
+    /// Opens the saved chat of whoever is signed in. A chat already on screen for that login stays.
     func load() async {
-        guard admin?.hasAccount == true, bubbles.isEmpty, !busy else { return }
-        take(await SiteAPI.call("api/hallie/chats"), showMessages: true)
-    }
-    private func chatAction(_ body: JSON) {
-        stopNow()
-        Task { take(await SiteAPI.call("api/hallie/chats", body: body), showMessages: true) }
-    }
-    func open(_ id: String) { chatAction(["action": "open", "chatId": id]) }
-    func delete(_ id: String) { chatAction(["action": "delete", "chatId": id]) }
-
-    private func save() async {
-        guard admin?.hasAccount == true else { return }
-        let messages: [JSON] = bubbles.filter { !$0.text.isEmpty }.map {
-            ["id": $0.id.uuidString, "text": $0.text, "sender": $0.role == "user" ? "user" : "hallie", "time": $0.time]
-        }
-        guard !messages.isEmpty else { return }
-        var body: JSON = ["action": "save", "messages": messages]
-        if let chatId { body["chatId"] = chatId }
-        take(await SiteAPI.call("api/hallie/chats", body: body), showMessages: false)
-    }
-
-    private func stopNow() {
-        task?.cancel()
-        bubbles = []
-        busy = false
-    }
-
-    func newChat() {
-        if admin?.hasAccount == true { chatAction(["action": "new"]) } else { stopNow() }
-    }
-
-    func stop() { task?.cancel() }
-
-    /// Updates one reply. Does nothing when its chat is no longer open.
-    private func put(_ id: UUID, _ text: String) {
-        if let i = bubbles.firstIndex(where: { $0.id == id }) { bubbles[i].text = text }
-    }
-
-    func send(_ text: String) {
-        guard brain.ready, !busy, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        bubbles.append(Bubble(role: "user", text: text))
-        bubbles.append(Bubble(role: "assistant", text: ""))
-        busy = true
-        // Last 8 messages, same as the website.
-        let history = bubbles.dropLast().suffix(8).map { ChatTurn(role: $0.role, content: $0.text) }
-        let idx = bubbles[bubbles.count - 1].id
-        task = Task {
-            var plan = ToolPlan()
-            do { plan = try await ToolAPI.plan(text) }
-            catch ToolAPIError.adminLogin { sessionExpired(idx); busy = false; return }
-            catch ToolAPIError.offline(let reply) { put(idx, reply); busy = false; return }
-            catch { /* no connection: she still answers, without tools */ }
-
-            var system = halliePersona + ((admin?.isAdmin ?? false) ? writeAsTylerNote : "")
-            if !plan.prefetched.isEmpty { system += siteDataNote(plan.prefetched) }
-            let toolMode = plan.prefetched.isEmpty && plan.actionLike && !plan.tools.isEmpty
-            if toolMode { system += toolsNote(plan.tools) }
-            var turns = [ChatTurn(role: "system", content: system)]
-            turns += history
-
-            let out = await generate(turns, idx: idx, hideJSON: toolMode)
-            if toolMode, !Task.isCancelled, let call = parseToolCall(out) {
-                await useTool(call, plan: plan, idx: idx, turns: turns, raw: out)
-            }
-            // This chat was closed while she was answering.
-            guard let i = bubbles.firstIndex(where: { $0.id == idx }) else { return }
-            if bubbles[i].text.isEmpty { bubbles[i].text = "Stopped." }
-            busy = false
-            Task { await save() }   // its own task: Stop must not cancel the save
-        }
-    }
-
-    private func generate(_ turns: [ChatTurn], idx: UUID, hideJSON: Bool) async -> String {
-        let box = TextBox()
-        do {
-            try await brain.engine.reply(to: turns) { piece in
-                let full = box.append(piece)
-                let hide = hideJSON && full.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{")
-                // Late pieces of a chat that was just closed are dropped.
-                if !hide { Task { @MainActor in self.put(idx, full) } }
-            }
-        } catch { put(idx, error.localizedDescription) }
-        return box.text
-    }
-
-    private func useTool(_ call: (tool: String, args: [String: Any]), plan: ToolPlan, idx: UUID, turns: [ChatTurn], raw: String) async {
-        guard plan.tools.contains(where: { $0.name == call.tool }) else {
-            put(idx, "I couldn't match that to one of my tools. Try asking another way.")
+        let r = await SiteAPI.call("api/hallie/chats")
+        defer { loaded = true }
+        guard r.error == nil else { return }   // offline: what is on screen stays
+        guard r.json["connected"] as? Bool == true else {
+            // Logged out: nothing from the last login stays on screen.
+            if tag != nil || !session.signedIn { messages = [] }
+            accountOn = false; tag = nil; chats = []; chatId = nil
             return
         }
-        put(idx, "Working on it…")
-        do {
-            switch try await ToolAPI.run(tool: call.tool, args: call.args) {
-            case .pending(let p):
-                put(idx, "Please confirm this:\n\(p.summary)")
-                if let i = bubbles.firstIndex(where: { $0.id == idx }) { bubbles[i].pending = p }
-            case .error(let message):
-                put(idx, message)
-            case .result(let result):
-                var again = turns
-                again.append(ChatTurn(role: "assistant", content: raw))
-                again.append(ChatTurn(role: "user", content: "TOOL RESULT from the site: \(result)\nAnswer my request using only this result. Do not make anything up."))
-                put(idx, "")
-                _ = await generate(again, idx: idx, hideJSON: false)
-            }
-        } catch ToolAPIError.adminLogin {
-            sessionExpired(idx)
-        } catch {
-            put(idx, "I couldn't reach the site. Try again in a moment.")
+        accountOn = true
+        let sameLogin = tag != nil && tag == r.json.str("tag")
+        tag = r.json.str("tag")
+        if sameLogin && !messages.isEmpty { chats = r.json["chats"] as? [JSON] ?? chats; return }
+        // A chat started before signing in stays unless this login has one saved.
+        let saved = r.json["messages"] as? [JSON] ?? []
+        if !typing, messages.isEmpty || !saved.isEmpty { apply(r.json) } else { chatId = r.json.str("active"); chats = r.json["chats"] as? [JSON] ?? [] }
+    }
+    private func apply(_ data: JSON) {
+        chatId = data.str("active")
+        chats = data["chats"] as? [JSON] ?? []
+        messages = (data["messages"] as? [JSON] ?? []).map {
+            ChatMessage(id: $0.str("id") ?? UUID().uuidString, text: $0.str("text") ?? "", fromUser: $0.str("sender") == "user", time: $0.str("time") ?? "")
         }
     }
-
-    private func sessionExpired(_ idx: UUID) {
-        guard admin?.isAdmin ?? false else {
-            put(idx, "Create or sign in to a TJB account to chat with me.")
-            Task { await admin?.restore() }
-            return
-        }
-        put(idx, "Your admin session expired. Sign in again to use my tools.")
-        Task { await admin?.restore() }
+    private var saveBody: JSON {
+        let list: [JSON] = messages.suffix(50).map { ["id": $0.id, "text": $0.text, "sender": $0.fromUser ? "user" : "hallie", "time": $0.time] }
+        return ["action": "save", "chatId": chatId.map { $0 as Any } ?? NSNull(), "messages": list]
     }
-
-    func confirm(_ id: UUID) {
-        guard let i = bubbles.firstIndex(where: { $0.id == id }), let p = bubbles[i].pending else { return }
-        bubbles[i].pending = nil
+    /// Saves shortly after the last change, like the website.
+    private func saveSoon() {
+        saving?.cancel()
+        guard accountOn, !holdSave, !messages.isEmpty else { return }
+        saving = Task {
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled, !holdSave, !messages.isEmpty else { return }
+            let r = await SiteAPI.call("api/hallie/chats", body: saveBody)
+            if r.status == 401 { accountOn = false }
+            guard r.error == nil, !Task.isCancelled else { return }
+            if chatId == nil { chatId = r.json.str("active") }
+            if let list = r.json["chats"] as? [JSON] { chats = list }
+        }
+    }
+    private func change(_ body: JSON, saveFirst: Bool, _ failed: String, then: @escaping @MainActor (JSON) -> Void = { _ in }) {
+        guard !syncBusy, !typing else { return }
+        saving?.cancel()
+        syncBusy = true; syncNote = ""
         Task {
-            do {
-                let reply = try await ToolAPI.confirm(p.id)
-                bubbles.append(Bubble(role: "assistant", text: reply))
-                await save()
-            } catch ToolAPIError.adminLogin {
-                if admin?.isAdmin ?? false {
-                    bubbles.append(Bubble(role: "assistant", text: "Your admin session expired. Sign in again to use my tools."))
-                    await admin?.restore()
-                } else {
-                    bubbles.append(Bubble(role: "assistant", text: "Create or sign in to a TJB account to chat with me."))
-                }
-            } catch ToolAPIError.failed(let message) {
-                bubbles.append(Bubble(role: "assistant", text: message))
-            } catch {
-                bubbles.append(Bubble(role: "assistant", text: "I couldn't reach the site. Nothing was changed."))
+            defer { syncBusy = false }
+            if saveFirst, !messages.isEmpty, !holdSave {
+                let saved = await SiteAPI.call("api/hallie/chats", body: saveBody)
+                if let id = saved.json.str("active") { chatId = id }
             }
+            let r = await SiteAPI.call("api/hallie/chats", body: body)
+            if let e = r.error { syncNote = e.isEmpty ? failed : e; return }
+            holdSave = false
+            apply(r.json)
+            then(r.json)
+        }
+    }
+    func open(_ id: String) {
+        guard id != chatId else { return }
+        change(["action": "open", "chatId": id], saveFirst: true, "Could not open that conversation.")
+    }
+    func newChat() { change(["action": "new"], saveFirst: true, "Could not start a new conversation.") }
+    func deleteChat() {
+        guard accountOn else {
+            messages = []; chatId = nil
+            syncNote = "This chat is deleted on this device."
+            menuOpen = true
+            return
+        }
+        change(["action": "delete", "chatId": chatId.map { $0 as Any } ?? NSNull()], saveFirst: false, "Could not delete.") { data in
+            let left = data["chats"] as? [JSON] ?? []
+            self.syncNote = left.isEmpty ? "Deleted. Nothing is saved on this login." : "That conversation is deleted."
+            self.menuOpen = true
+        }
+    }
+    func logOut() {
+        guard !syncBusy else { return }
+        syncBusy = true
+        saving?.cancel()
+        Task {
+            defer { syncBusy = false }
+            let r = await SiteAPI.call("api/system/disconnect", body: [:])
+            if r.error != nil { add("I couldn't log you out. Please try again."); return }
+            _ = await SiteAPI.call("api/admin/logout", body: [:])
+            accountOn = false; tag = nil; chats = []; chatId = nil; menuOpen = false
+            messages = [ChatMessage(text: "You're logged out.")]
+            tiktok.forget()
+            await session.restore()
         }
     }
 
-    func cancel(_ id: UUID) {
-        guard let i = bubbles.firstIndex(where: { $0.id == id }) else { return }
-        bubbles[i].pending = nil
-        bubbles.append(Bubble(role: "assistant", text: "Cancelled. Nothing was changed."))
-    }
-}
-
-/// Watches the download itself: the chat screen only watches `brain`, which does not change while it runs.
-private struct ModelStatus: View {
-    @ObservedObject var brain: Brain
-    @ObservedObject var store: ModelStore
-    var body: some View {
-        VStack(spacing: 6) {
-            if store.downloading {
-                ProgressView(value: store.progress)
-                Text("Downloading Hallie (one time, about 800 MB) \(Int(store.progress * 100))%")
-                Text("Keep the app open until it finishes.")
-            } else { Text(brain.status) }
-            if brain.failed { Button("Try again") { Task { await brain.start() } } }
+    // MARK: Talking to Hallie
+    private func add(_ text: String, _ data: JSON = [:]) {
+        var m = ChatMessage(text: text, connect: data["connect"] as? Bool == true, adminLogin: data["adminLogin"] as? Bool == true)
+        if let p = data["pendingAction"] as? JSON, let id = p.str("id"), let summary = p.str("summary") {
+            m.pending = .init(id: id, summary: summary, count: Int(p.num("count") ?? 1))
         }
-        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+        messages.append(m)
+    }
+    private var history: [JSON] {
+        messages.suffix(8).map { m in
+            var text = m.text
+            if let p = m.pending {
+                let state = m.state == .cancelled ? "Cancelled" : m.state == .done ? "Confirmed" : "Waiting for confirmation"
+                text += "\n[\(state): \(p.summary)]"
+            }
+            return ["role": m.fromUser ? "user" : "assistant", "content": text]
+        }
+    }
+    /// The same test as lib/chat-wipe.js.
+    private func isWipe(_ text: String) -> Bool {
+        func has(_ words: String) -> Bool { text.range(of: "\\b(\(words))\\b", options: [.regularExpression, .caseInsensitive]) != nil }
+        if has("comments?|videos?|rules?|filters?|posts?") { return false }
+        return has("wipe|erase|delete|clear|remove|forget") && has("chats?|conversations?|history|data")
+    }
+    /// What signing in or out during a reply means for the app.
+    private func follow(_ data: JSON) async {
+        tiktok.reload()
+        if data["adminLogin"] as? Bool == true || data["needAccount"] as? Bool == true { await session.restore() }
+    }
+
+    func send(_ raw: String) {
+        guard !typing, !syncBusy, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        holdSave = isWipe(raw)
+        let body: JSON = ["message": raw, "history": history]
+        messages.append(ChatMessage(text: raw, fromUser: true))
+        typing = true
+        saveSoon()
+        Task {
+            let r = await SiteAPI.call("api/chat", body: body, timeout: 120)
+            typing = false
+            guard r.status != 0, r.json.str("reply") != nil || r.error == nil else {
+                add("Connection error. Please try emailing me at hallie@tjbmanagementinc.com instead.")
+                saveSoon()
+                return
+            }
+            if r.json["chatDeleted"] as? Bool == true {
+                holdSave = true
+                saving?.cancel()
+                messages = [ChatMessage(text: r.json.str("reply") ?? "Done. This chat is wiped.")]
+                // The copy saved to the TJB account goes too, or it would come back next time.
+                if accountOn, let id = chatId {
+                    let gone = await SiteAPI.call("api/hallie/chats", body: ["action": "delete", "chatId": id])
+                    if let e = gone.error { add("The copy saved to your account is still there: \(e)") }
+                    else { chatId = gone.json.str("active"); chats = gone.json["chats"] as? [JSON] ?? [] }
+                }
+                return
+            }
+            add(r.json.str("reply") ?? "I received your message.", r.json)
+            saveSoon()
+            await follow(r.json)
+        }
+    }
+    private func set(_ id: String, _ state: ChatMessage.State) {
+        if let i = messages.firstIndex(where: { $0.id == id }) { messages[i].state = state }
+    }
+    func confirm(_ m: ChatMessage) {
+        guard let p = m.pending, m.state == .open, !typing else { return }
+        set(m.id, .confirming)
+        typing = true
+        Task {
+            let r = await SiteAPI.call("api/chat", body: ["confirm": p.id], timeout: 120)
+            typing = false
+            guard r.status != 0, r.json.str("reply") != nil || r.error == nil else {
+                set(m.id, .open)
+                add("Connection error. Please try again, or email support@tjbmanagementinc.com.")
+                return
+            }
+            set(m.id, .done)
+            if r.json["disconnected"] as? Bool == true {
+                saving?.cancel()
+                messages = [ChatMessage(text: r.json.str("reply") ?? "Done.")]
+                accountOn = false; tag = nil
+                tiktok.reload()
+                await session.restore()
+                return
+            }
+            add(r.json.str("reply") ?? "Done.", r.json)
+            saveSoon()
+            await follow(r.json)
+        }
+    }
+    func cancel(_ m: ChatMessage) {
+        guard m.state == .open else { return }
+        set(m.id, .cancelled)
+        add("Cancelled — nothing was changed.")
+        saveSoon()
+    }
+    /// After an admin sign-in, asks again for what needed it.
+    func resume() {
+        guard let i = messages.lastIndex(where: { $0.fromUser }) else { return }
+        let ask = messages[i].text
+        messages.removeSubrange(i...)
+        send(ask)
     }
 }
 
 struct ChatView: View {
-    @ObservedObject var brain: Brain
+    @ObservedObject var m: ChatModel
     @ObservedObject var session: AdminSession
-    @StateObject private var m = ChatModel()
+    @ObservedObject var tiktok: TikTokSession
+    @EnvironmentObject private var router: Router
     @State private var input = ""
+    @State private var adminLogin = false
+    private static let termsPath = "/legal/policies/and/procedures/hallie/terms"
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack {
-                Text("Hallie").font(.headline)
-                HStack {
-                    if session.hasAccount { savedChats }
-                    Spacer()
-                    Button("New chat") { m.newChat() }
-                        .font(.footnote)
-                        .disabled(m.bubbles.isEmpty)
-                }
-            }.padding(10)
-            if !m.saveError.isEmpty { Note(m.saveError, Theme.warn) }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(m.bubbles) { b in
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(b.text.isEmpty ? "…" : b.text)
-                                    .padding(10)
-                                    .background(b.role == "user" ? Color(red: 1.0, green: 0.18, blue: 0.58).opacity(0.85) : Color.gray.opacity(0.25))
-                                    .foregroundStyle(b.role == "user" ? .white : .primary)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                                if b.pending != nil {
-                                    HStack(spacing: 12) {
-                                        Button("Confirm") { m.confirm(b.id) }.buttonStyle(.borderedProminent).tint(Color(red: 1.0, green: 0.18, blue: 0.58))
-                                        Button("Cancel", role: .cancel) { m.cancel(b.id) }.buttonStyle(.bordered)
-                                    }
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: b.role == "user" ? .trailing : .leading)
-                            .id(b.id)
-                        }
-                    }.padding()
-                }
-                .onChange(of: m.bubbles.last?.text) { _ in
-                    if let id = m.bubbles.last?.id { proxy.scrollTo(id, anchor: .bottom) }
-                }
-            }
-            if !brain.ready { ModelStatus(brain: brain, store: brain.store) }
-            HStack {
-                TextField("Message Hallie", text: $input).textFieldStyle(.roundedBorder).disabled(!brain.ready)
-                if m.busy {
-                    Button("Stop") { m.stop() }
-                } else {
-                    Button("Send") { m.send(input); input = "" }.disabled(!brain.ready)
-                }
-            }.padding()
+            header
+            if m.menuOpen { menu }
+            list
+            composer
         }
-        .onAppear { m.brain = brain; m.admin = session }
-        .task(id: session.hasAccount) { m.admin = session; await m.load() }
-        .task { await brain.start() }
+        .background {
+            // Hallie's photo is the chat itself, dimmed by half.
+            Color.clear.overlay(alignment: .top) {
+                SiteImage(src: "/bg-hallie.png") { image, _ in if let image { image.resizable().scaledToFill() } }
+            }
+            .overlay(Theme.navy.opacity(0.5))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.toggle, lineWidth: 2))
+        .shadow(color: Theme.purple.opacity(0.4), radius: 8)
+        .padding(8)
+        .background(SiteBackground(backdrop: .mark))
+        .task(id: "\(session.hasAccount)-\(session.isAdmin)-\(tiktok.connected)") { await m.load() }
+        .sheet(isPresented: $adminLogin) {
+            NavigationStack {
+                AdminLoginView(session: session)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { adminLogin = false } } }
+            }
+        }
+        .onChange(of: session.isAdmin) { _, on in
+            if on, adminLogin { adminLogin = false; m.resume() }
+        }
     }
 
-    private var savedChats: some View {
-        Menu {
-            ForEach(m.chats.indices, id: \.self) { i in
-                let c = m.chats[i]
-                let id = c.str("id") ?? ""
-                Button { m.open(id) } label: {
-                    if id == m.chatId { Label(c.str("title") ?? "New chat", systemImage: "checkmark") } else { Text(c.str("title") ?? "New chat") }
+    // MARK: Header
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Button("← Back") { router.open("/hallie") }.font(Theme.font(15, .bold)).foregroundStyle(Theme.ice)
+                Text("Chat with Hallie™").font(Theme.font(16, .bold)).foregroundStyle(Theme.title).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                SiteMenu()
+            }
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Button("Menu") { m.menuOpen.toggle() }.buttonStyle(ChatChip())
+                Button(m.syncBusy ? "Deleting…" : "Delete chat") { m.deleteChat() }.buttonStyle(ChatChip()).disabled(m.syncBusy || m.typing)
+                if m.accountOn { Button("Log out") { m.logOut() }.buttonStyle(ChatChip()).disabled(m.syncBusy) }
+            }
+        }
+        .padding(12).background(Theme.navy.opacity(0.45))
+        .overlay(alignment: .bottom) { Theme.purple.opacity(0.2).frame(height: 1) }
+    }
+    private var menu: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if m.accountOn {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(m.chats.indices, id: \.self) { i in
+                            let id = m.chats[i].str("id") ?? ""
+                            Button { m.open(id) } label: { Text(m.chats[i].str("title") ?? "New chat").lineLimit(1).frame(maxWidth: 140) }
+                                .buttonStyle(ChatChip(on: id == m.chatId))
+                        }
+                        Button("New chat") { m.newChat() }.buttonStyle(ChatChip())
+                    }
+                }.disabled(m.syncBusy || m.typing)
+            } else {
+                Text("Sign in below to keep your chats on every device.")
+            }
+            HStack(spacing: 8) {
+                if !session.hasAccount { Button { router.tab = .account } label: { Text("Log in").frame(maxWidth: .infinity) }.buttonStyle(ChatChip()) }
+                Button { router.tab = .account } label: { Text("Account settings").frame(maxWidth: .infinity) }.buttonStyle(ChatChip())
+            }
+            if !m.syncNote.isEmpty { Text(m.syncNote).foregroundStyle(Theme.hex(0xf9a8d4)) }
+        }
+        .font(Theme.font(13)).foregroundStyle(Theme.hex(0xc084fc))
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.black.opacity(0.35))
+    }
+
+    // MARK: Messages
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    if m.messages.isEmpty, m.loaded { bubble("Hey, I'm Hallie. Ask me anything.", fromUser: false) }
+                    ForEach(m.messages) { row($0) }
+                    if m.typing { bubble("Hallie is typing…", fromUser: false) }
+                    Color.clear.frame(height: 1).id("end")
+                }.padding(16)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .defaultScrollAnchor(.bottom)
+            .onChange(of: m.messages.count) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: m.typing) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+        }
+    }
+    private func bubble(_ text: String, fromUser: Bool) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: fromUser ? 12 : 2, bottomTrailingRadius: fromUser ? 2 : 12, topTrailingRadius: 12)
+        return Text(Self.bold(text)).font(Theme.font(14)).lineSpacing(3).textSelection(.enabled)
+            .foregroundStyle(fromUser ? Theme.hex(0x67e8f9) : Theme.hex(0xc084fc))
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(.black.opacity(0.5), in: shape)
+            .background(.ultraThinMaterial.opacity(0.5), in: shape)
+            .overlay(shape.stroke(Theme.purple.opacity(0.3)))
+            .frame(maxWidth: .infinity, alignment: fromUser ? .trailing : .leading)
+            .padding(fromUser ? .leading : .trailing, 44)
+    }
+    /// **bold**, the only styling her replies use.
+    private static func bold(_ text: String) -> AttributedString {
+        let parts = text.components(separatedBy: "**")
+        guard parts.count > 2, parts.count % 2 == 1 else { return AttributedString(text) }
+        var out = AttributedString()
+        for (i, part) in parts.enumerated() {
+            var piece = AttributedString(part)
+            if i % 2 == 1 { piece.inlinePresentationIntent = .stronglyEmphasized }
+            out += piece
+        }
+        return out
+    }
+    private func row(_ msg: ChatMessage) -> some View {
+        VStack(alignment: msg.fromUser ? .trailing : .leading, spacing: 8) {
+            bubble(msg.text, fromUser: msg.fromUser)
+            if let p = msg.pending { confirmCard(msg, p) }
+            if msg.connect {
+                action(session.hasAccount ? "connect me to your tiktok" : "create or sign in to a TJB account") {
+                    if session.hasAccount { tiktok.connect() } else { router.tab = .account }
+                }.disabled(tiktok.busy)
+                if !tiktok.error.isEmpty { Note(tiktok.error, Theme.warn) }
+            }
+            if msg.adminLogin { action("log in as admin") { adminLogin = true } }
+            Text(msg.time).font(Theme.font(11)).foregroundStyle(Theme.ice).shadow(color: .black, radius: 2)
+        }
+    }
+    private func action(_ title: String, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Text(title).font(Theme.font(15, .semibold)).foregroundStyle(Theme.ice)
+                .padding(.horizontal, 18).frame(minHeight: 44)
+                .background(Theme.toggle, in: RoundedRectangle(cornerRadius: 12))
+        }.buttonStyle(.plain)
+    }
+    private func confirmCard(_ msg: ChatMessage, _ p: ChatMessage.Pending) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(p.summary).font(Theme.font(14)).foregroundStyle(Theme.pink)
+            if msg.state == .open || msg.state == .confirming {
+                HStack(spacing: 8) {
+                    Button { m.confirm(msg) } label: {
+                        Text(msg.state == .confirming ? "Working…" : p.count > 1 ? "Confirm all" : "Confirm")
+                            .foregroundStyle(Theme.ice).frame(maxWidth: .infinity, minHeight: 44).background(Theme.purple, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    Button { m.cancel(msg) } label: {
+                        Text("Cancel").foregroundStyle(Theme.title).frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle()).overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.purple.opacity(0.5)))
+                    }
                 }
+                .buttonStyle(.plain).font(Theme.font(15, .semibold))
+                .disabled(msg.state != .open || m.typing).opacity(msg.state != .open || m.typing ? 0.5 : 1)
+            } else {
+                Text(msg.state == .done ? "Confirmed" : "Cancelled").font(Theme.font(12, .semibold)).foregroundStyle(Theme.dim)
             }
-            if let id = m.chatId {
-                Divider()
-                Button("Delete this chat", role: .destructive) { m.delete(id) }
+        }
+        .padding(12).background(Theme.navy.opacity(0.9), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.purple.opacity(0.5)))
+    }
+
+    // MARK: Composer
+    private var composer: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                TextField("", text: $input, prompt: Text("Message Hallie…").foregroundStyle(Theme.hex(0xff6ab0)))
+                    .foregroundStyle(Theme.ice).padding(.horizontal, 14).frame(minHeight: 48)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.hex(0xc084fc)))
+                    .submitLabel(.send).onSubmit(send)
+                    .accessibilityLabel("Message Hallie")
+                Button(action: send) {
+                    Text("Send").font(Theme.font(16, .heavy)).foregroundStyle(Theme.ice).padding(.horizontal, 16).frame(minHeight: 48)
+                        .background(Theme.hex(0x6d28d9), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.hex(0xc084fc)))
+                }
+                .buttonStyle(.plain).disabled(cannotSend).opacity(cannotSend ? 0.5 : 1)
             }
-        } label: { Label("Chats", systemImage: "list.bullet").labelStyle(.titleAndIcon).font(.footnote) }
+            HStack(spacing: 0) {
+                Text("By chatting you agree to the ")
+                Button { router.open(Self.termsPath) } label: { Text("Hallie Terms").underline().foregroundStyle(Theme.hex(0xc084fc)) }.buttonStyle(.plain)
+                Text(".")
+            }.font(Theme.font(11)).foregroundStyle(Theme.lilac)
+        }
+        .padding(12).background(Theme.navy)
+    }
+    private var cannotSend: Bool { m.typing || m.syncBusy || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private func send() {
+        guard !cannotSend else { return }
+        m.send(input)
+        input = ""
+    }
+}
+
+/// The chat header's buttons.
+private struct ChatChip: ButtonStyle {
+    var on = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(Theme.font(14, .heavy))
+            .foregroundStyle(on ? Theme.hex(0x3b0764) : Theme.ice)
+            .padding(.horizontal, 10).padding(.vertical, 9)
+            .background(on ? Color.white : Theme.hex(0x4c1d95), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.hex(0xc084fc)))
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

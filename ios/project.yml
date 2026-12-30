@@ -20,7 +20,17 @@ targets:
   Hallie:
     type: application
     platform: iOS
-    sources: [Hallie]
+    sources:
+      - Hallie
+      # The site's own pictures, shown at once instead of downloaded.
+      - path: ../public/bg-main.jpeg
+        buildPhase: resources
+      - path: ../public/bg-hallie.png
+        buildPhase: resources
+      - path: ../public/bg-tyler.png
+        buildPhase: resources
+      - path: ../public/logo-tjb.jpeg
+        buildPhase: resources
     dependencies:
       - package: LlamaSwift
         product: LlamaSwift
