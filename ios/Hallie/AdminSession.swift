@@ -4,7 +4,7 @@ import Security
 /// Who is signed in: a TJB account, the admin, or nobody. The logins live only in the Keychain.
 @MainActor
 final class AdminSession: ObservableObject {
-    static let base = URL(string: "https://tjbmanagementinc.com")!
+    nonisolated static let base = URL(string: "https://tjbmanagementinc.com")!
     static let appleAccount = "apple_session"    // hallie_session: the TJB account login
     static let deviceAccount = "apple_device"    // hallie_dev: this device's entry on that account
     private static let adminAccount = "admin_session"

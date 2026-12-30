@@ -28,7 +28,7 @@ final class Router: ObservableObject {
         let path = url.path.isEmpty ? "/" : url.path
         return open(path + (url.fragment.map { "#" + $0 } ?? "")) ? .handled : .systemAction
     }
-    static func url(_ address: String) -> URL? { URL(string: address, relativeTo: AdminSession.base)?.absoluteURL }
+    nonisolated static func url(_ address: String) -> URL? { URL(string: address, relativeTo: AdminSession.base)?.absoluteURL }
 }
 
 struct SitePage {
