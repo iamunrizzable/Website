@@ -21,7 +21,7 @@ targets:
         com.apple.developer.kernel.increased-memory-limit: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.tjbmanagementinc.hallie
+        PRODUCT_BUNDLE_IDENTIFIER: TJBAPP
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
