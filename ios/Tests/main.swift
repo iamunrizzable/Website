@@ -2,6 +2,11 @@
 import UIKit
 
 setvbuf(stdout, nil, _IONBF, 0)   // a crash still shows what came before it
+signal(SIGSEGV) { _ in
+    var at = [UnsafeMutableRawPointer?](repeating: nil, count: 60)
+    backtrace_symbols_fd(&at, backtrace(&at, 60), 1)
+    signal(SIGSEGV, SIG_DFL); raise(SIGSEGV)
+}
 
 struct SignInError: LocalizedError { let text: String; init(_ t: String) { text = t }; var errorDescription: String? { text } }
 struct ToolInfo: Sendable { let name: String, description: String; let parameters: [String: any Sendable] }
