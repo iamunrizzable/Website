@@ -1,7 +1,9 @@
+import CoreImage
 import Foundation
 import MLX
 import MLXLLM
 import MLXLMCommon
+import MLXVLM
 import UIKit
 import os
 
@@ -84,7 +86,7 @@ final class ScreenGate: @unchecked Sendable {
     func wait() { while !isOpen, !Task.isCancelled { Thread.sleep(forTimeInterval: 0.1) } }
 }
 
-struct ChatTurn: Sendable { let role: String; let content: String }
+struct ChatTurn: Sendable { let role: String; let content: String; var photos: [Data] = [] }
 
 /// Hallie's model, run on this device's GPU through Apple's MLX. Nothing here goes to the internet.
 actor PhoneModel {
@@ -92,6 +94,7 @@ actor PhoneModel {
     private var folder: URL?
     private var context: ModelContext?
     private var stops: Set<Int> = []
+    private var sees = false   // this copy of her can look at photos
     private var busy = false
 
     func use(_ dir: URL) { if folder != dir { folder = dir; context = nil } }
@@ -106,7 +109,10 @@ actor PhoneModel {
         if let context { return context }
         guard let folder else { throw SignInError("Hallie is not downloaded yet.") }
         Memory.cacheLimit = 128 * 1024 * 1024
-        let c = try await LLMModelFactory.shared.load(from: folder, using: LocalTokenizer())
+        // The part of her that sees loads by itself with the first photo, so plain chat needs no extra memory.
+        let c: ModelContext
+        do { c = try await VLMModelFactory.shared.load(from: folder, using: LocalTokenizer()); sees = true }
+        catch { c = try await LLMModelFactory.shared.load(from: folder, using: LocalTokenizer()); sees = false }
         stops = c.configuration.eosTokenIds
         if let end = c.tokenizer.eosTokenId { stops.insert(end) }
         for name in ["<|im_end|>", "<|endoftext|>"] { if let id = c.tokenizer.convertTokenToId(name) { stops.insert(id) } }
@@ -118,23 +124,43 @@ actor PhoneModel {
     func reply(to turns: [ChatTurn], tools: [ToolInfo], maxTokens: Int = 900, onText: @Sendable (String) -> Void) async throws -> String {
         guard !busy else { throw SignInError("Hallie is still answering.") }
         busy = true
-        defer { busy = false; Memory.clearCache() }
+        defer {
+            busy = false
+            // Seeing takes a lot of memory. If little is left she loads again for the next message.
+            if turns.contains(where: { !$0.photos.isEmpty }), os_proc_available_memory() < 1_200_000_000 { context = nil }
+            Memory.clearCache()
+        }
         ScreenGate.shared.wait()
         let c = try await load()
 
-        let messages: [[String: any Sendable]] = turns.map { ["role": $0.role, "content": $0.content] }
+        let photos = turns.flatMap(\.photos).compactMap { CIImage(data: $0) }
+        guard photos.isEmpty || sees else { throw SignInError("This copy of Hallie can only read the words in a photo.") }
+        let messages: [[String: any Sendable]] = turns.map { t in
+            guard !t.photos.isEmpty else { return ["role": t.role, "content": t.content] }
+            var parts: [[String: any Sendable]] = t.photos.map { _ in ["type": "image"] }
+            parts.append(["type": "text", "text": t.content])
+            return ["role": t.role, "content": parts]
+        }
         let specs: [[String: any Sendable]] = tools.map { t in
             let function: [String: any Sendable] = ["name": t.name, "description": t.description, "parameters": t.parameters]
             return ["type": "function", "function": function]
         }
-        let prompt = try c.tokenizer.applyChatTemplate(messages: messages, tools: specs.isEmpty ? nil : specs, additionalContext: ["enable_thinking": false])
-        guard prompt.count < 16_000 else { throw SignInError("This conversation is too long. Start a new one.") }
+        let start: LMInput
+        if photos.isEmpty {
+            let prompt = MLXArray(try c.tokenizer.applyChatTemplate(messages: messages, tools: specs.isEmpty ? nil : specs, additionalContext: ["enable_thinking": false]))
+            start = LMInput(tokens: sees ? prompt.expandedDimensions(axis: 0) : prompt)
+        } else {
+            var input = UserInput(messages: messages, images: photos.map { .ciImage($0) }, tools: specs.isEmpty ? nil : specs, additionalContext: ["enable_thinking": false])
+            input.processing = .init(maxPixels: 800_000)
+            start = try await c.processor.prepare(input: input)
+        }
+        guard start.text.tokens.size < 16_000 else { throw SignInError("This conversation is too long. Start a new one.") }
 
         var settings = GenerateParameters(maxTokens: maxTokens, temperature: 0.7, topP: 0.8, topK: 20)
         settings.prefill.stepSize = 512
         settings.prefill.progress = { _, _ in ScreenGate.shared.wait() }
         try Task.checkCancellation()
-        var tokens = try TokenIterator(input: LMInput(tokens: MLXArray(prompt)), model: c.model, parameters: settings)
+        var tokens = try TokenIterator(input: start, model: c.model, parameters: settings)
         var words = NaiveStreamingDetokenizer(tokenizer: c.tokenizer)
         var text = ""
         while !Task.isCancelled, let token = autoreleasepool(invoking: { tokens.next() }) {

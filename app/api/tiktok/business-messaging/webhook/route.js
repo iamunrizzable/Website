@@ -1,26 +1,12 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { waitUntil } from '@vercel/functions';
-import { callHallieLLM, hallieLLMConfigured } from '@/lib/hallie-llm';
 import { getRedis } from '@/lib/tokens';
-import {
-  getConversationHistory,
-  appendToConversation,
-  checkQpsLimit,
-  withinMessagingWindow,
-  canSendAnotherReply,
-  needsHumanApproval,
-  queueForHumanApproval,
-} from '@/lib/tiktok-messaging';
+import { appendToConversation, checkQpsLimit, queueForHumanApproval } from '@/lib/tiktok-messaging';
 
-const SYSTEM_PROMPT = `You are Hallie™, the official AI creator support assistant for TJB Management Inc.
-You help TikTok LIVE creators with RTMP access, ban appeals, growth strategy, and general agency support.
-Keep replies short, clear, and professional. Never invent account details. If the request needs a human (refunds, legal, complex ban appeals), say so and offer to escalate.
-Do not promise specific outcomes on TikTok bans or payouts.`;
-
+// TikTok messages never go to an AI company. Each one waits in the queue for a person.
 function verifyTikTokSignature(rawBody, signatureHeader, clientSecret) {
-  if (!clientSecret) return true;
-  if (!signatureHeader) return false;
+  if (!clientSecret || !signatureHeader) return false;
 
   const parts = Object.fromEntries(
     signatureHeader.split(',').map((part) => {
@@ -84,46 +70,13 @@ async function processIncomingTikTokMessage(payload) {
     return;
   }
 
-  // Append the user message first. This resets both the 48-hour window
-  // (window is measured from the last user message) and the consecutive
-  // outbound counter (it counts trailing assistant messages only).
   await appendToConversation(extracted.key, 'user', extracted.text);
-  const history = await getConversationHistory(extracted.key);
-
-  if (!withinMessagingWindow(history)) {
-    console.log('[tiktok-webhook] outside 48h messaging window', extracted.key);
-    return;
-  }
-
-  if (!canSendAnotherReply(history)) {
-    console.log('[tiktok-webhook] 10 consecutive replies reached — waiting for user', extracted.key);
-    return;
-  }
-
-  if (needsHumanApproval(extracted.text)) {
-    await queueForHumanApproval({
-      conversationId: extracted.conversationId,
-      openId: extracted.openId,
-      text: extracted.text,
-      messageId: extracted.messageId,
-    });
-    return;
-  }
-
-  if (!hallieLLMConfigured()) {
-    console.warn('[tiktok-webhook] no LLM configured');
-    return;
-  }
-
-  const messages = [
-    { role: 'system', content: SYSTEM_PROMPT },
-    ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
-  ];
-
-  const reply = await callHallieLLM(messages, { maxTokens: 400, prefer: 'xai' });
-  await appendToConversation(extracted.key, 'assistant', reply);
-  console.log('[tiktok-webhook] generated reply for', extracted.key, reply.slice(0, 120));
-  // TODO: POST reply back to TikTok messaging API once allowlisted.
+  await queueForHumanApproval({
+    conversationId: extracted.conversationId,
+    openId: extracted.openId,
+    text: extracted.text,
+    messageId: extracted.messageId,
+  });
 }
 
 export async function POST(request) {
@@ -166,7 +119,6 @@ export async function GET(request) {
   return NextResponse.json({
     ok: true,
     endpoint: 'tiktok-business-messaging-webhook',
-    providers: ['xai-grok', 'openrouter', 'groq'],
     limits: { qps: 10, replyWindowHours: 48, maxConsecutiveOutbound: 10 },
   });
 }

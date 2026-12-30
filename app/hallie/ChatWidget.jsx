@@ -6,7 +6,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { isChatWipe } from '@/lib/chat-wipe';
 import { HALLIE_LOCAL_PROMPT } from './local/prompt';
-import { MODEL_CHOICES, availableModelChoices, isApplePhoneOrTablet, readModelChoice, useLocalModel } from './useLocalModel';
+import { isApplePhoneOrTablet, readModelChoice, useLocalModel } from './useLocalModel';
 
 // The Contact Hallie page is a full-page chat with her, so the floating
 // bubble is left off there.
@@ -18,6 +18,9 @@ export const CHAT_PAGE_PATH = '/hallie/chat';
 const CHAT_STORAGE_KEY = 'hallie:chat:v1';
 const CHAT_STORAGE_TTL_MS = 24 * 60 * 60 * 1000;
 const CHAT_STORAGE_MAX = 50;
+
+const WEBSITE_RULES = `You are chatting with a visitor on tjbmanagementinc.com, who is not Tyler. Plain text, short answers.
+You run inside this browser. You cannot look anything up, open links, see accounts, or change anything here: say so if asked, and never invent a fact. The TJB app and the pages of this site do those things. For help from a person: support@tjbmanagementinc.com.`;
 
 const LOGIN_PROVIDERS = [
   { id: 'google', name: 'Google' },
@@ -49,6 +52,7 @@ export default function ChatWidget({ fullPage = false }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [live, setLive] = useState(''); // what she has written so far
   const messagesRef = useRef(null);
   const pageRef = useRef(null);
   const holdSave = useRef(false);
@@ -66,19 +70,14 @@ export default function ChatWidget({ fullPage = false }) {
   const [syncNote, setSyncNote] = useState('');
   const [modelKey, setModelKey] = useState(null);
   const [modelNote, setModelNote] = useState('');
-  // Load the model the first time the bubble opens, then keep it. Closing and
-  // reopening used to unload and reload it, which could pull the engine out
-  // from under a reply that was still being written.
-  const [everOpened, setEverOpened] = useState(false);
-  useEffect(() => { if (isOpen) setEverOpened(true); }, [isOpen]);
-  const [modelChoices, setModelChoices] = useState(MODEL_CHOICES.filter((m) => m.key !== 'mini'));
-  useEffect(() => { setModelChoices(availableModelChoices()); }, []);
+  // She is downloaded only after a tap: it is close to 1 GB the first time.
+  const [wanted, setWanted] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const hasTjb = connections.some((c) => c.provider === 'account');
   // The floating widget stays mounted (but hidden) on the chat page; only the
   // visible one may save, or its empty list would overwrite the real chat.
   const hidden = !fullPage && pathname === CHAT_PAGE_PATH;
-  const { engineRef, status: modelStatus, progress: modelProgress, ready: modelReady, reload: reloadModel } = useLocalModel(null);
+  const { engineRef, status: modelStatus, progress: modelProgress, ready: modelReady, reload: reloadModel } = useLocalModel(wanted ? modelKey : null);
 
   // Full-page chat: fill exactly the screen below whatever sits above it
   // (banner, menu), and refit when that changes (banner loads, rotation).
@@ -232,31 +231,67 @@ export default function ChatWidget({ fullPage = false }) {
     setIsTyping(true);
 
     try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, history })
-      });
-      const data = await res.json();
-      if (data.chatDeleted === true) {
-        holdSave.current = true;
+      if (wiping) {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text }),
+        });
+        const data = await res.json();
+        if (data.chatDeleted !== true) {
+          addHallieMessage(data.reply || 'I could not wipe this chat. Please try again.', { connect: data.connect === true });
+          return;
+        }
         try { localStorage.removeItem(CHAT_STORAGE_KEY); } catch { /* ignore */ }
-        setMessages([{ id: Date.now() + Math.random(), text: data.reply || 'Done. This chat is wiped.', sender: 'hallie', time: now() }]);
+        setMessages([{ id: Date.now() + Math.random(), text: data.reply, sender: 'hallie', time: now() }]);
         return;
       }
-
-      const pa = data.pendingAction;
-      addHallieMessage(data.reply || 'I received your message.', {
-        ...(pa && typeof pa.id === 'string' && typeof pa.summary === 'string'
-          ? { pending: { id: pa.id, summary: pa.summary, count: Number(pa.count) || 1 }, pendingState: 'open' }
-          : {}),
-        connect: data.connect === true,
-        adminLogin: data.adminLogin === true,
-      });
+      // The site only says whether she may answer. The message itself stays here.
+      const gate = await fetch('/api/chat', { cache: 'no-store' });
+      if (!gate.ok) {
+        const data = await gate.json().catch(() => ({}));
+        addHallieMessage(data.reply || 'Connection error. Please try again.', { connect: data.connect === true });
+        return;
+      }
+      await answerHere(text, history);
     } catch (err) {
       addHallieMessage('Connection error. Please try emailing me at hallie@tjbmanagementinc.com instead.');
     } finally {
       setIsTyping(false);
+      setLive('');
+    }
+  };
+
+  // Her answer, made by the model in this browser. Nothing is sent anywhere.
+  const answerHere = async (text, history) => {
+    const small = isApplePhoneOrTablet(); // these get a 2,048-token window
+    let room = small ? 1000 : 6000;
+    const past = [];
+    for (const m of [...history].reverse()) {
+      if (m.content.length > room) break;
+      room -= m.content.length;
+      past.unshift(m);
+    }
+    try {
+      const stream = await engineRef.current.chat.completions.create({
+        messages: [
+          { role: 'system', content: `${HALLIE_LOCAL_PROMPT}\n\n${WEBSITE_RULES}` },
+          ...past,
+          { role: 'user', content: text.slice(0, small ? 1000 : 4000) },
+        ],
+        stream: true,
+        temperature: 0.7,
+        max_tokens: small ? 256 : 600,
+      });
+      let reply = '';
+      for await (const part of stream) {
+        reply += part.choices?.[0]?.delta?.content ?? '';
+        setLive(reply);
+      }
+      addHallieMessage(reply.trim() || "Sorry, I couldn't come up with an answer. Please try asking another way.");
+    } catch (err) {
+      console.error('[hallie] local reply failed:', err);
+      addHallieMessage('I ran out of room on this device. Reload me and ask again.', { reloadModel: true });
     }
   };
 
@@ -265,11 +300,8 @@ export default function ChatWidget({ fullPage = false }) {
     submitText(input);
   };
 
-  // Admin login: remember what the admin just asked for, send them through
-  // the login (password + authenticator code), and re-send it on return.
+  // Admin login: password + authenticator code, then back here.
   const goAdminLogin = () => {
-    const lastAsk = [...messages].reverse().find(m => m.sender === 'user')?.text;
-    try { if (lastAsk) sessionStorage.setItem('hallie:resume', lastAsk); } catch { /* storage blocked: they just ask again */ }
     reopenAfterLogin();
     window.location.assign(`/admin/login?next=${encodeURIComponent(window.location.pathname)}`);
   };
@@ -284,17 +316,11 @@ export default function ChatWidget({ fullPage = false }) {
     try {
       const saved = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) ?? 'null');
       if (saved && Date.now() - saved.savedAt < CHAT_STORAGE_TTL_MS && Array.isArray(saved.messages)) {
-        let msgs = saved.messages
+        const msgs = saved.messages
           .filter(m => m && typeof m.text === 'string' && (m.sender === 'user' || m.sender === 'hallie'))
           .map(({ pending, pendingState, connect, connectPrompt, adminLogin, reloadModel: _rm, ...m }) => (
             pending && pendingState === 'done' ? { ...m, pending, pendingState } : m
           ));
-        // Admin login re-sends the last ask on return; drop its first copy.
-        const ask = sessionStorage.getItem('hallie:resume');
-        if (ask) {
-          const at = msgs.map(m => m.sender === 'user' && m.text === ask).lastIndexOf(true);
-          if (at !== -1) msgs = msgs.slice(0, at);
-        }
         if (msgs.length) setMessages(msgs);
       } else if (saved) {
         localStorage.removeItem(CHAT_STORAGE_KEY);
@@ -472,22 +498,6 @@ export default function ChatWidget({ fullPage = false }) {
     }
   };
 
-  const resumed = useRef(false);
-  useEffect(() => {
-    if (resumed.current) return;
-    resumed.current = true;
-    let ask = null;
-    try {
-      ask = sessionStorage.getItem('hallie:resume');
-      sessionStorage.removeItem('hallie:resume');
-    } catch { /* ignore */ }
-    if (ask) {
-      setIsOpen(true);
-      submitText(ask);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const setPendingState = (msgId, pendingState) => {
     setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, pendingState } : m)));
   };
@@ -659,7 +669,21 @@ export default function ChatWidget({ fullPage = false }) {
             ))}
             {isTyping && (
               <div className="chat-message hallie typing">
-                <span className="bubble">Hallie is typing<span className="dots">…</span></span>
+                <span className="bubble">{live ? bubbleParts(live) : <>Hallie is typing<span className="dots">…</span></>}</span>
+              </div>
+            )}
+            {!modelReady && (
+              <div className="chat-local">
+                <p>Hallie runs in this browser. What you ask her is not sent to any AI company.</p>
+                {modelNote && !wanted && <p>{modelNote}</p>}
+                {wanted ? (
+                  <>
+                    <p>{modelStatus || 'Getting Hallie ready…'}</p>
+                    <progress value={modelProgress} max="100" />
+                  </>
+                ) : (
+                  <button type="button" onClick={() => setWanted(true)}>Start Hallie (up to 1 GB the first time)</button>
+                )}
               </div>
             )}
           </div>
@@ -670,9 +694,9 @@ export default function ChatWidget({ fullPage = false }) {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Message Hallie…"
-              disabled={isTyping}
+              disabled={isTyping || !modelReady}
             />
-            <button type="submit" disabled={!input.trim() || isTyping}>Send</button>
+            <button type="submit" disabled={!input.trim() || isTyping || !modelReady}>Send</button>
           </form>
           </div>
           <div className="chat-terms">

@@ -11,11 +11,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Read real files with the app's file reader
+        run: |
+          sdk=$(xcrun --sdk macosx --show-sdk-path)
+          xcrun swiftc -swift-version 5 -target arm64-apple-ios17.0-macabi -sdk "$sdk" \
+            -Fsystem "$sdk/System/iOSSupport/System/Library/Frameworks" -I "$sdk/System/iOSSupport/usr/lib/swift" -L "$sdk/System/iOSSupport/usr/lib/swift" \
+            ios/Hallie/Files.swift ios/Tests/main.swift -o readfiles
+          ./readfiles ios/Tests
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
         run: cd ios && xcodegen generate
       - name: Build for device (no signing)
+        if: always()
         shell: bash
         run: |
           set +e

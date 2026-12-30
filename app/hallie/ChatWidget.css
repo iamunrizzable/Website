@@ -611,3 +611,26 @@
   font-weight: 800;
 }
 
+
+.chat-widget .chat-local {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(168, 85, 247, 0.5);
+  border-radius: 12px;
+  padding: 14px;
+  color: #f472b6;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.chat-widget .chat-local p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.chat-widget .chat-local progress { width: 100%; accent-color: #a855f7; }
+.chat-widget .chat-local button {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #c084fc;
+  border-radius: 10px;
+  background: #6d28d9;
+  color: #a5f3fc;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}

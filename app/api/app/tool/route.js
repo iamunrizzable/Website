@@ -26,16 +26,12 @@ const APP_HEADER = 'x-hallie-app';
 const OFF_REPLY = 'Hallie is offline right now. Please email support@tjbmanagementinc.com instead.';
 const MAX_RESULT_CHARS = 6000;
 const TOP_TOOLS = 6;
-// The Writer is not in the app: the phone model writes as Tyler itself.
-const EXCLUDED = new Set(['write_draft']);
 // These are chat-session tools, not things to run from the app.
 const VISITOR_EXCLUDED = new Set(['connect_account', 'disconnect_account', 'delete_saved_chat']);
 // The internet: for everyone with a TJB account, connected to TikTok or not.
 const WEB_SET = { web_search: TOOLS.web_search, read_page: TOOLS.read_page };
 
-const ADMIN_SET = Object.fromEntries(
-  Object.entries({ ...WEB_SET, ...ADMIN_TOOLS }).filter(([n]) => !EXCLUDED.has(n)),
-);
+const ADMIN_SET = { ...WEB_SET, ...ADMIN_TOOLS };
 // The TikTok tools that need a TikTok login: the visitor tools, with that login.
 const TIKTOK_SET = Object.fromEntries(Object.entries(TOOLS).filter(([n]) => !VISITOR_EXCLUDED.has(n)));
 
