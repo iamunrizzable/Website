@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// App only (admin sign-in required). When Tyler asks, Hallie drafts a message as him, in his voice.
+/// Admin sign-in only. When Tyler asks, Hallie drafts a message as him, in his voice.
 /// Drafts only: she never sends anything, he sends it himself.
 private let writeAsTylerNote: String = {
     let samples = tylerVoiceBaseline.enumerated().map { "[\($0.offset + 1)] \($0.element)" }.joined(separator: "\n")
@@ -149,7 +149,7 @@ final class ChatModel: ObservableObject {
 
     private func sessionExpired(_ idx: Int) {
         guard admin?.isAdmin ?? false else {
-            bubbles[idx].text = "Connect TikTok in the Account tab to use my tools."
+            bubbles[idx].text = "Sign in or connect TikTok in the Account tab to use my tools."
             return
         }
         bubbles[idx].text = "Your admin session expired. Sign in again to use my tools."
@@ -168,7 +168,7 @@ final class ChatModel: ObservableObject {
                     bubbles.append(Bubble(role: "assistant", text: "Your admin session expired. Sign in again to use my tools."))
                     admin?.signOut()
                 } else {
-                    bubbles.append(Bubble(role: "assistant", text: "Connect TikTok in the Account tab to use my tools."))
+                    bubbles.append(Bubble(role: "assistant", text: "Sign in or connect TikTok in the Account tab to use my tools."))
                 }
             } catch ToolAPIError.failed(let message) {
                 bubbles.append(Bubble(role: "assistant", text: message))

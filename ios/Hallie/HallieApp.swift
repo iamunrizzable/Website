@@ -10,23 +10,30 @@ struct HallieApp: App {
         WindowGroup {
             Group {
                 if admin.checking { ProgressView() }
-                else if !admin.signedIn { SignInView(admin: admin) }
                 else {
+                    // Like the website: Hallie is open to everyone. Signing in only unlocks tools.
                     TabView {
                         ChatView(brain: brain, admin: admin).tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-                        VStack(spacing: 16) {
-                            Text(admin.isAdmin ? "Signed in as admin" : "Signed in with Apple").foregroundStyle(.secondary)
-                            if tiktok.connected {
-                                Text("TikTok connected").foregroundStyle(.secondary)
-                                Button("Disconnect TikTok", role: .destructive) { tiktok.disconnect() }
-                            } else {
-                                Button("Connect TikTok") { tiktok.connect() }.disabled(tiktok.busy)
-                                if !tiktok.error.isEmpty {
-                                    Text(tiktok.error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                        ScrollView {
+                            VStack(spacing: 16) {
+                                if admin.signedIn {
+                                    Text(admin.isAdmin ? "Signed in as admin" : "Signed in with Apple").foregroundStyle(.secondary)
+                                    Button("Sign out", role: .destructive) { admin.signOut() }
+                                } else {
+                                    SignInView(admin: admin)
                                 }
-                            }
-                            Button("Sign out", role: .destructive) { admin.signOut() }
-                        }.padding().tabItem { Label("Account", systemImage: "person.crop.circle") }
+                                Divider()
+                                if tiktok.connected {
+                                    Text("TikTok connected").foregroundStyle(.secondary)
+                                    Button("Disconnect TikTok", role: .destructive) { tiktok.disconnect() }
+                                } else {
+                                    Button("Connect TikTok") { tiktok.connect() }.disabled(tiktok.busy)
+                                    if !tiktok.error.isEmpty {
+                                        Text(tiktok.error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                                    }
+                                }
+                            }.padding()
+                        }.tabItem { Label("Account", systemImage: "person.crop.circle") }
                     }
                     .task { await brain.start() }
                 }

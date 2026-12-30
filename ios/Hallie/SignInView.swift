@@ -14,7 +14,7 @@ struct SignInView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("Hallie").font(.largeTitle.bold())
+            Text("Sign in").font(.title2.bold())
             if admin.awaiting.isEmpty {
                 SignInWithAppleButton(.signIn) { request in
                     request.requestedScopes = []
