@@ -42,8 +42,8 @@ struct RootView: View {
             if session.checking { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(SiteBackground()) } else { tabs }
         }
         .environmentObject(router)
-        .task { await checkMaintenance(); await session.restore() }
-        .onChange(of: phase) { _, new in if new == .active { Task { await checkMaintenance() } } }
+        .task { await checkMaintenance(); await session.restore(); await state.tiktok.refresh() }
+        .onChange(of: phase) { _, new in if new == .active { Task { await checkMaintenance(); await state.tiktok.refresh() } } }
     }
 
     /// Pages are open to everyone. Hallie and the moderation system need a TJB account, as on the website.

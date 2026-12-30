@@ -278,7 +278,8 @@ struct AccountView: View {
         emailChange
         title("Connected accounts")
         ForEach([("google", "Google"), ("apple", "Apple"), ("x", "X"), ("tiktok", "TikTok")], id: \.0) { id, name in
-            let on = m.isConnected(id) || (id == "tiktok" && tiktok.connected)
+            // TikTok counts as connected only when its tools really work.
+            let on = id == "tiktok" ? tiktok.connected : m.isConnected(id)
             row(name, on ? "Connected" : "Not connected", on ? "Disconnect" : "Connect", disabled: m.busy || tiktok.busy) {
                 if on { m.disconnect(id) } else { m.connect(id) }
             }

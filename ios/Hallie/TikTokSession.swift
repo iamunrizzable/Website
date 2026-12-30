@@ -12,8 +12,14 @@ final class TikTokSession: ObservableObject {
 
     init() { connected = Self.hasValidToken() }
 
-    /// Signing in or out of a TJB account can add or remove the TikTok connection.
-    func reload() { connected = Self.hasValidToken() }
+    /// Asks the site. The connection belongs to the TJB account, so it can be made or removed on the
+    /// website or another device; the site's answer also brings this device its reference.
+    func refresh() async {
+        let r = await SiteAPI.call("api/system/status", timeout: 20)
+        guard r.status == 200, let now = r.json["connected"] as? Bool else { return }   // offline: keep what we know
+        if connected != now { connected = now }
+    }
+    func reload() { Task { await refresh() } }
 
     static func hasValidToken() -> Bool {
         guard let raw = Keychain.read(account)?.removingPercentEncoding,
@@ -31,7 +37,7 @@ final class TikTokSession: ObservableObject {
                 guard let r = try await web.run(path: "auth/tiktok/system-login") else { return }
                 let reply = await SiteAPI.call("api/app/tiktok-token", body: ["code": r.code, "verifier": r.verifier])
                 if let e = reply.error { error = e }
-                reload()
+                await refresh()
             } catch { self.error = error.localizedDescription }
         }
     }
