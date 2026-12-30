@@ -16,7 +16,7 @@ actor LlamaEngine {
         guard let m = llama_model_load_from_file(path, mp) else { throw EngineError.load }
         var cp = llama_context_default_params()
         cp.n_ctx = 4096
-        cp.n_batch = 512
+        cp.n_batch = 4096   // the whole prompt goes in at once; llama.cpp aborts the app when it is longer than this
         guard let c = llama_init_from_model(m, cp) else { throw EngineError.load }
         model = m; ctx = c; vocab = llama_model_get_vocab(m)
     }
