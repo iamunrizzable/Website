@@ -1,6 +1,8 @@
 // Runs the app's file reader (Hallie/Files.swift) on a Mac against real files. See ios-build.yml.
 import UIKit
 
+setvbuf(stdout, nil, _IONBF, 0)   // a crash still shows what came before it
+
 struct SignInError: LocalizedError { let text: String; init(_ t: String) { text = t }; var errorDescription: String? { text } }
 struct ToolInfo: Sendable { let name: String, description: String; let parameters: [String: any Sendable] }
 

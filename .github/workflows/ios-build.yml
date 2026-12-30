@@ -24,10 +24,12 @@ jobs:
           sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain good.crt
           python3 ios/Tests/mailserver.py good 1993 1587 good.log & python3 ios/Tests/mailserver.py bad 2993 2587 bad.log &
           sleep 2
-          ./readfiles ios/Tests
+          ./readfiles ios/Tests || { status=$?; tail -n 12 good.log bad.log; sleep 8; ls -t ~/Library/Logs/DiagnosticReports/readfiles* 2>/dev/null | head -1 | xargs grep -oE '"symbol":"[^"]*"|"sourceFile":"[^"]*"|"sourceLine":[0-9]+' | head -40; exit $status; }
       - name: Install XcodeGen
+        if: always()
         run: brew install xcodegen
       - name: Generate Xcode project
+        if: always()
         run: cd ios && xcodegen generate
       - name: Build for device (no signing)
         if: always()
