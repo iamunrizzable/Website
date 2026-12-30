@@ -240,6 +240,23 @@ final class ChatModel: ObservableObject {
     }
 }
 
+/// Watches the download itself: the chat screen only watches `brain`, which does not change while it runs.
+private struct ModelStatus: View {
+    @ObservedObject var brain: Brain
+    @ObservedObject var store: ModelStore
+    var body: some View {
+        VStack(spacing: 6) {
+            if store.downloading {
+                ProgressView(value: store.progress)
+                Text("Downloading Hallie (one time, about 800 MB) \(Int(store.progress * 100))%")
+                Text("Keep the app open until it finishes.")
+            } else { Text(brain.status) }
+            if brain.failed { Button("Try again") { Task { await brain.start() } } }
+        }
+        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+    }
+}
+
 struct ChatView: View {
     @ObservedObject var brain: Brain
     @ObservedObject var session: AdminSession
@@ -285,14 +302,7 @@ struct ChatView: View {
                     if let id = m.bubbles.last?.id { proxy.scrollTo(id, anchor: .bottom) }
                 }
             }
-            if !brain.ready {
-                VStack(spacing: 6) {
-                    if brain.store.downloading { ProgressView(value: brain.store.progress) }
-                    Text(brain.store.downloading ? "Downloading Hallie (one time, about 800 MB) \(Int(brain.store.progress * 100))%" : brain.status)
-                        .font(.footnote).foregroundStyle(.secondary)
-                    if brain.failed { Button("Try again") { Task { await brain.start() } } }
-                }.padding()
-            }
+            if !brain.ready { ModelStatus(brain: brain, store: brain.store) }
             HStack {
                 TextField("Message Hallie", text: $input).textFieldStyle(.roundedBorder).disabled(!brain.ready)
                 if m.busy {

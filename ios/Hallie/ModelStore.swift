@@ -37,6 +37,11 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
 
     nonisolated func urlSession(_ s: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        // An error page is not the model.
+        if let code = (downloadTask.response as? HTTPURLResponse)?.statusCode, code != 200 {
+            Task { @MainActor in self.continuation?.resume(throwing: SignInError("Hallie could not be downloaded (error \(code)). Try again.")); self.continuation = nil }
+            return
+        }
         // The system deletes `location` after this returns, so move it first.
         let keep = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         do {
