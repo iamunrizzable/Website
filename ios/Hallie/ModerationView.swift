@@ -131,6 +131,10 @@ struct ModerationView: View {
                 ScannerPanel(tiktok: tiktok)
                 CommentsPanel(tiktok: tiktok)
                 TestPanel()
+                Panel(title: "Teach Hallie") {
+                    Note("Train a small model on this device's own GPU to spot the comments you would hide.")
+                    NavigationLink("Open") { TrainingView() }.buttonStyle(.borderedProminent).tint(Theme.purple)
+                }
                 MentionsPanel(tiktok: tiktok)
                 TrendingPanel(tiktok: tiktok)
             }

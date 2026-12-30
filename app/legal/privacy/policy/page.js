@@ -275,6 +275,7 @@ export default function PrivacyPolicy() {
         <div className="section" id="app-model">
           <h2>3. The AI Model Download</h2>
           <p>The first time you open Hallie's chat, the app downloads Hallie's AI model from Hugging Face, which hosts the model file. Hugging Face sees the download request, including your IP address, under its own privacy policy. The model file stays on your device and is not backed up to iCloud.</p>
+          <p>If you use Teach Hallie, the app downloads a second model from Hugging Face and trains it on your device. The example comments you enter, and what the model learns from them, stay on your device and are never sent to us.</p>
         </div>
 
         <div className="section" id="app-signin">

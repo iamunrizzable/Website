@@ -7,6 +7,15 @@ packages:
   LlamaSwift:
     url: https://github.com/mattt/llama.swift
     from: 2.9999.0
+  mlx-swift:
+    url: https://github.com/ml-explore/mlx-swift
+    minorVersion: 0.33.1
+  mlx-swift-lm:
+    url: https://github.com/ml-explore/mlx-swift-lm
+    minorVersion: 3.33.0
+  swift-transformers:
+    url: https://github.com/huggingface/swift-transformers
+    from: 1.3.0
 targets:
   Hallie:
     type: application
@@ -15,6 +24,18 @@ targets:
     dependencies:
       - package: LlamaSwift
         product: LlamaSwift
+      - package: mlx-swift
+        product: MLX
+      - package: mlx-swift
+        product: MLXNN
+      - package: mlx-swift
+        product: MLXOptimizers
+      - package: mlx-swift-lm
+        product: MLXLLM
+      - package: mlx-swift-lm
+        product: MLXLMCommon
+      - package: swift-transformers
+        product: Tokenizers
     entitlements:
       path: Hallie/Hallie.entitlements
       properties:

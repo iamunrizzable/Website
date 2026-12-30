@@ -54,7 +54,7 @@ struct RootView: View {
                 else { NeedsAccount(text: "Create or sign in to a TJB account to chat with me.") }
             }.tabItem { Label("Hallie", systemImage: "bubble.left.and.bubble.right") }.tag(Router.Tab.chat)
             gate {
-                if session.signedIn { ModerationView(admin: session, tiktok: state.tiktok) }
+                if session.signedIn { NavigationStack { ModerationView(admin: session, tiktok: state.tiktok) } }
                 else { NeedsAccount(text: "Create or sign in to a TJB account first.") }
             }.tabItem { Label("Moderation", systemImage: "shield.lefthalf.filled") }.tag(Router.Tab.moderation)
             NavigationStack { AccountView(session: session, tiktok: state.tiktok, m: state.account) }

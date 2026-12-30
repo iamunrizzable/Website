@@ -23,6 +23,8 @@ workflows:
           xcode-project use-profiles
       - name: Build
         script: |
+          # MLX compiles GPU shaders; newer Xcodes ship that compiler separately.
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           xcode-project build-ipa \
             --project ios/Hallie.xcodeproj --scheme Hallie \
             --archive-xcargs "CURRENT_PROJECT_VERSION=$BUILD_NUMBER DEVELOPMENT_TEAM=6WX7A54624"
