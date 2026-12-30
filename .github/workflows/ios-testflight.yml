@@ -49,6 +49,7 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             archive > archive.log 2>&1 || { grep -E "error:|ARCHIVE" archive.log | sort -u | head -60; exit 1; }
           grep -E "ARCHIVE (SUCCEEDED|FAILED)" archive.log
