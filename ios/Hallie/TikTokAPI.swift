@@ -39,7 +39,12 @@ enum TikTokAPI {
     /// Runs to the end even when the screen that asked goes away.
     private static func send(_ path: String, _ query: [String: String] = [:], body: JSON? = nil) async -> SiteReply {
         await Task {
-            let first = await attempt(path, query, body, renew: false)
+            var first = await attempt(path, query, body, renew: false)
+            // A dropped connection usually works a moment later. Only reads are sent twice.
+            if body == nil, first.status == 0 {
+                try? await Task.sleep(for: .seconds(1.5))
+                first = await attempt(path, query, body, renew: false)
+            }
             // TikTok's codes for a token it no longer accepts: get a new one, once.
             let refused = first.status == 401 || [40102, 40104, 40105].contains(Int(first.json.num("code") ?? 0))
             return refused && grant != nil ? await attempt(path, query, body, renew: true) : first

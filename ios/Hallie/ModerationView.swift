@@ -165,6 +165,7 @@ private struct AccountPanel: View {
     @ObservedObject var tiktok: TikTokSession
     @State private var account: JSON?
     @State private var error = ""
+    @State private var unreachable = false   // no answer at all, so signing in to TikTok again would not help
     @State private var asking = false
     @State private var disconnecting = false
     @State private var loading = false
@@ -193,7 +194,9 @@ private struct AccountPanel: View {
             } else { Note("Loading…", Theme.dim) }
             if tiktok.connected {
                 HStack {
-                    Button("Reconnect") { tiktok.connect() }.buttonStyle(.bordered).disabled(tiktok.busy)
+                    if error.isEmpty || !unreachable {
+                        Button("Reconnect") { tiktok.connect() }.buttonStyle(.bordered).disabled(tiktok.busy)
+                    }
                     Button(disconnecting ? "Disconnecting…" : "Disconnect", role: .destructive) { asking = true }
                         .buttonStyle(.bordered).disabled(disconnecting)
                 }
@@ -223,7 +226,7 @@ private struct AccountPanel: View {
         let r = await TikTokAPI.account()
         loading = false
         // One missed answer must not stay on screen after a good one, or hide what is already there.
-        if let e = r.error { if account == nil { error = e } } else { account = r.data; error = "" }
+        if let e = r.error { if account == nil { error = e; unreachable = r.status == 0 } } else { account = r.data; error = "" }
     }
 }
 
