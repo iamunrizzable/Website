@@ -269,7 +269,7 @@ export default function PrivacyPolicy() {
 
         <div className="section" id="app-chats">
           <h2>2. Your Chats</h2>
-          <p>Hallie's AI runs on your iPhone or iPad, and no AI company receives your messages from the app. Each message you send is also sent to tjbmanagementinc.com, which looks up any live data or tools it needs and checks it for attempts to access protected information. When Hallie looks something up on the internet, her search words and the addresses of the pages she opens go through tjbmanagementinc.com to Tavily, a web search provider, without your name or account. Your conversations are saved to your TJB account, so they open on the Website and your other devices. You can delete a conversation at any time in the chat.</p>
+          <p>Hallie's AI runs on your iPhone or iPad, and no AI company receives your messages from the app. Each message you send is also sent to tjbmanagementinc.com, which looks up any live data or tools it needs and checks it for attempts to access protected information. When Hallie looks something up on the internet, her search words go through tjbmanagementinc.com to Wikipedia, the GDELT news index or Tavily, a web search provider, without your name or account. The pages she reads are opened by your device, in a private browser that keeps nothing afterwards, so those websites see your IP address, the same as if you visited them yourself. Your conversations are saved to your TJB account, so they open on the Website and your other devices. You can delete a conversation at any time in the chat.</p>
         </div>
 
         <div className="section" id="app-model">

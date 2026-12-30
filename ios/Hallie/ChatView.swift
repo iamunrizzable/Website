@@ -285,6 +285,8 @@ final class ChatModel: ObservableObject {
                 return ("Connect your TikTok account with the button below, then ask me again.", ["connect": true])
             } else if call.name == "read_page", !Self.wasShown(call.args["url"] as? String ?? "", shown) {
                 result = "Only open an address from a search result, from a page you read, or from the user. Search for it first."
+            } else if call.name == "read_page" {
+                result = String(await PageReader.read(call.args["url"] as? String ?? "").prefix(10_000))
             } else if tools.contains(where: { $0.name == call.name }) {
                 do {
                     switch try await ToolAPI.run(tool: call.name, args: call.args) {
