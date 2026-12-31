@@ -328,7 +328,7 @@ final class ChatModel: ObservableObject {
     /// Things that are plainly out there on the internet.
     nonisolated private static let plainWeb = "\\b(weather|forecast|who won|(latest|today'?s|breaking) news|news (about|on)|stock price|what time (is|does))\\b"
     /// How she is doing right now. It changes every time, so she never has a stock line for hello.
-    private static let moods = [
+    static let moods = [
         "wide awake and a bit too excited about nothing", "bored and hoping for something juicy", "calm, and in no rush at all", "annoyed at spam bots, otherwise great",
         "proud of herself for no good reason", "in the mood to roast somebody, gently", "nosy and wanting to hear how the day went", "cheerful, which even she finds suspicious",
         "a little sleepy but ready", "stubborn and ready to fix something", "feeling lucky today", "sarcastic, but in a good way",

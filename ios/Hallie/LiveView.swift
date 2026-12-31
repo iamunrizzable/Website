@@ -13,6 +13,7 @@ final class LiveHost: ObservableObject {
     private var blocked: ((String) -> Bool)?
     private var loop: Task<Void, Never>?
     private var thinking = false
+    private let mood = ChatModel.moods.randomElement() ?? "cheerful"
     private var talk: [ChatTurn] = []   // the last few turns, so she follows along
 
     func open(_ username: String) {
@@ -56,7 +57,7 @@ final class LiveHost: ObservableObject {
         saying = "Thinking…"
         // Her example chats are about made-up people.
         let persona = halliePersona.range(of: "These show your tone.").map { String(halliePersona[..<$0.lowerBound]) } ?? halliePersona
-        let turns = [ChatTurn(role: "system", content: persona + LiveChat.rules)] + talk.suffix(6) + [ChatTurn(role: "user", content: ask)]
+        let turns = [ChatTurn(role: "system", content: persona + LiveChat.rules + "\n\nYour mood on this LIVE: \(mood). Let it show, but do not announce it.")] + talk.suffix(6) + [ChatTurn(role: "user", content: ask)]
         do {
             let raw = try await PhoneModel.shared.reply(to: turns, tools: [], maxTokens: 120, temperature: 0.8) { _ in }
             guard on, !Task.isCancelled, let text = LiveChat.spoken(raw, blocked: blocked) else { saying = ""; return }
