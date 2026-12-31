@@ -240,6 +240,9 @@ enum TikTokAPI {
         return SiteReply(json: out, status: 200)
     }
 
+    /// The user's own filters and rules, for words that are about to be said out loud on a LIVE.
+    static func judge() -> ((String) -> Bool)? { Scorer().map { s in { s.hides($0) } } }
+
     struct Flagged { var rows: [(comment: String, video: String)] = [], checked = 0, missed = 0, error: String?; var bad: Int { rows.count } }
     /// Only looks: the comments the scanner would hide on the newest videos. Changes nothing.
     static func flagged(last: Int) async -> Flagged {
