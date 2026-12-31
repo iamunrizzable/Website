@@ -847,6 +847,18 @@ final class ChatModel: ObservableObject {
             await follow(r.json)
         }
     }
+    /// The comments on an open scan card.
+    func listed(_ m: ChatMessage) -> [Scans.Hit] { m.state == .open || m.state == .confirming ? scans[m.pending?.id ?? ""]?.batch ?? [] : [] }
+    /// Takes one comment off the card, so it stays up.
+    func keep(_ hit: Scans.Hit, in m: ChatMessage) {
+        guard m.state == .open, !typing, let id = m.pending?.id, var scan = scans[id], let i = messages.firstIndex(where: { $0.id == m.id }) else { return }
+        voice.hush()
+        scan.keep(hit)
+        lastScan = scan
+        guard !scan.batch.isEmpty else { scans[id] = nil; set(m.id, .cancelled); add(Scans.allKept); saveSoon(); return }
+        scans[id] = scan
+        messages[i].pending = .init(id: id, summary: scan.card, count: scan.batch.count)
+    }
     func cancel(_ m: ChatMessage) {
         guard m.state == .open else { return }
         voice.hush()
@@ -1099,7 +1111,17 @@ struct ChatView: View {
     }
     private func confirmCard(_ msg: ChatMessage, _ p: ChatMessage.Pending) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(p.summary).font(Theme.font(14)).foregroundStyle(Theme.pink)
+            let hits = m.listed(msg)
+            if hits.isEmpty { Text(p.summary).font(Theme.font(14)).foregroundStyle(Theme.pink) }
+            else {
+                Text("Hide \(hits.count) comment\(hits.count == 1 ? "" : "s"). Tap the X to leave one up.").font(Theme.font(14, .semibold)).foregroundStyle(Theme.pink)
+                ForEach(Array(hits.enumerated()), id: \.offset) { _, hit in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text(Scans.line(hit)).font(Theme.font(14)).foregroundStyle(Theme.pink).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        RemoveButton(who: hit.who) { m.keep(hit, in: msg) }.disabled(msg.state != .open || m.typing)
+                    }
+                }
+            }
             if msg.state == .open || msg.state == .confirming {
                 HStack(spacing: 8) {
                     Button { m.confirm(msg) } label: {

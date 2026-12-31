@@ -8,7 +8,7 @@ struct Scans {
     enum Step { case shown, hidden, left }
     static let most = 20   // in one card, so everything on it can be read
     private(set) var checked = 0, videos = 0, flagged: [Hit] = [], already = 0, missed = 0, why = ""
-    private(set) var step = Step.shown, gone: [Hit] = []
+    private(set) var step = Step.shown, gone: [Hit] = [], kept: [Hit] = []
 
     init(_ j: JSON) {
         func n(_ k: String) -> Int { (j[k] as? NSNumber)?.intValue ?? 0 }
@@ -30,7 +30,15 @@ struct Scans {
             + (missed > 0 ? " TikTok refused \(Self.count(missed, "request")), so I may have missed some\(why.isEmpty ? "." : ": \(why)")" : "")
     }
     /// What the card shows and Confirm hides: nothing else.
-    var batch: [Hit] { Array(flagged.prefix(Self.most)) }
+    var batch: [Hit] { shown.filter { !kept.contains($0) } }
+    private var shown: [Hit] { Array(flagged.prefix(Self.most)) }
+    /// The user took this one off the list, so it stays up. No other comment takes its place on the card.
+    mutating func keep(_ hit: Hit) {
+        if batch.contains(hit) { kept.append(hit) }
+        if batch.isEmpty { step = .left }
+    }
+    static func line(_ h: Hit) -> String { Slurs.bleep("@\(h.who): “\(h.text.prefix(200))”" + (h.video.isEmpty ? "" : " on “\(h.video.prefix(50))”")) }
+    static let allKept = "Okay, nothing left on the list, so I didn't hide anything."
     static let start = "I checked "
     var found: String {
         Self.start + "\(Self.count(checked, "comment")) on \(Self.count(videos, "video"))"
@@ -42,9 +50,10 @@ struct Scans {
 
     mutating func hid(_ hits: [Hit], why: String) -> String {
         step = .hidden; gone = hits
-        let left = flagged.count - batch.count
+        let left = flagged.count - shown.count
         return (hits.count == batch.count ? "Done. I hid \(Self.count(hits.count, "comment"))."
                 : "I hid \(hits.count) of \(Self.count(batch.count, "comment")). TikTok refused the rest\(why.isEmpty ? "." : ": \(why)")")
+            + (kept.isEmpty ? "" : " I left \(kept.count) up, like you wanted.")
             + (left > 0 ? " Ask me to scan again for the other \(left)." : "")
     }
     mutating func cancel() { step = .left }
@@ -52,8 +61,8 @@ struct Scans {
         guard !flagged.isEmpty else { return "No, nothing new got flagged. I checked \(Self.count(checked, "comment")) on \(Self.count(videos, "video"))." + rest }
         switch step {
         case .shown: return "Yes, I flagged \(flagged.count) out of \(Self.count(checked, "comment")). Nothing is hidden until you tap Confirm:\n" + Self.list(batch) + rest
-        case .left: return "Yes, I flagged \(flagged.count) out of \(Self.count(checked, "comment")), and you told me to leave them up:\n" + Self.list(batch) + rest
-        case .hidden: return "Yes, I flagged \(flagged.count) out of \(Self.count(checked, "comment")) and hid \(gone.count):\n" + Self.list(gone) + rest
+        case .left: return "Yes, I flagged \(flagged.count) out of \(Self.count(checked, "comment")), and you told me to leave them up:\n" + Self.list(shown) + rest
+        case .hidden: return "Yes, I flagged \(flagged.count) out of \(Self.count(checked, "comment")) and hid \(gone.count):\n" + Self.list(gone) + (kept.isEmpty ? "" : "\nYou kept \(kept.count) up:\n" + Self.list(kept)) + rest
         }
     }
 

@@ -124,6 +124,20 @@ struct SiteMenuItem: ToolbarContent {
     }
 }
 
+/// Takes one comment off a list of comments to hide.
+struct RemoveButton: View {
+    let who: String
+    let tap: () -> Void
+    @Environment(\.isEnabled) private var enabled
+    var body: some View {
+        Button(action: tap) {
+            Image(systemName: "xmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(Theme.title).frame(width: 44, height: 44)
+                .background(Theme.purple.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.purple.opacity(0.5)))
+        }.buttonStyle(.plain).opacity(enabled ? 1 : 0.5).accessibilityLabel("Leave the comment from \(who) up")
+    }
+}
+
 /// Every smaller action in the app, so none of them shows as plain text. Red when it removes something.
 struct SiteButton: ButtonStyle {
     var wide = false
