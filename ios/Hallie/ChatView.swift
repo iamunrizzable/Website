@@ -311,6 +311,10 @@ final class ChatModel: ObservableObject {
     nonisolated private static let plainDMs = "\\b(dms?|direct messages?|inbox)\\b"
     nonisolated private static let plainScan = "^(?!\\s*(how|why|what|should|write|tell)\\b).*(\\b(scan|check|look|search|go through|clean|hide|remove|delete|find|any|are|is|anyone)\\b.*\\b(negativ\\w*|hate (comments?|speech)|haters?|hateful|toxic\\w*|bull(y|ies|ying)|trolls?|nasty|rude|mean (to|comments?|people)|being mean)\\b|\\bscan\\b.*\\b(tiktok|comments?|videos?|account|page)\\b)"
     nonisolated private static let hello = "^\\s*(hey+|hi+|hello|yo|sup|hiya|good (morning|afternoon|evening))\\b|\\bhow('?s| are| is| r)\\b.*\\b(you|u|it going|your day)\\b|\\b(what'?s up|wyd)\\b|\\byou (good|ok|okay)\\b"
+    /// Only a hello or a thank you, nothing asked: answered at once, with no tools to read first.
+    nonisolated private static let pleasantry = "^\\s*((hey+|hi+|hello|yo|sup|hiya|good (morning|afternoon|evening|night)|thanks?( you)?( so much| a lot)?|ty|lol|haha+|bye)[\\s,!.]*)*((how('?s| are| is| r) (you|u|it going|your day)|what'?s up|wyd|you (good|ok|okay))( doing| going| today| tonight)*)?[\\s,!.?]*(hallie|girl|there)?[\\s,!.?]*$"
+    /// Things that are plainly out there on the internet.
+    nonisolated private static let plainWeb = "\\b(weather|forecast|who won|(latest|today'?s|breaking) news|news (about|on)|stock price|what time (is|does))\\b"
     /// How she is doing right now. It changes every time, so she never has a stock line for hello.
     private static let moods = [
         "wide awake and a bit too excited about nothing", "bored and hoping for something juicy", "calm, and in no rush at all", "annoyed at spam bots, otherwise great",
@@ -395,6 +399,8 @@ final class ChatModel: ObservableObject {
     /// What this message needs: the name of a tool, "web_search", "out_of_reach" or "chat".
     private func choose(_ raw: String, _ past: [JSON], _ plan: ToolPlan) async -> String {
         func says(_ p: String) -> Bool { raw.range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
+        if says(Self.pleasantry) { return "hello" }
+        if says(Self.plainWeb), !says("\\bmy\\b|tik ?tok") { return "web_search" }
         if says("tik ?tok"), says(Self.plainDMs) { return "out_of_reach" }
         if says(Self.plainScan) {
             if !tiktok.connected { return "connect_account" }
@@ -440,6 +446,7 @@ final class ChatModel: ObservableObject {
             case "chat": break   // she keeps every tool, in case this was the wrong pick
             case "web_search": plan.tools = web; must = web.first { $0.name == "web_search" }
             case "out_of_reach": plan.tools = []
+            case "hello": plan.tools = []; choice = "chat"
             default:
                 must = plan.tools.first { $0.name == choice }
                 if must == nil, choice == Self.scanner.name { must = Self.scanner }

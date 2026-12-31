@@ -21,8 +21,11 @@ hello = rule('let hello')
 moods = re.findall(r'"([^"]+)"', re.search(r'let moods = \[([\s\S]*?)\n    \]', swift).group(1))
 def mood(i, said): return '' if not re.search(hello, said, re.I) else f"\n\nYour mood right now: {moods[i % len(moods)]}. Let it show a little in small talk, in your own words. Do not announce it, and drop it when they are upset or need real help."
 
+pleasantry, plain_web = rule('let pleasantry'), rule('let plainWeb')
 def choose(c):
     says = lambda p: re.search(p, c['ask'], re.I)
+    if says(pleasantry): return 'hello'
+    if says(plain_web) and not says(r'\bmy\b|tik ?tok'): return 'web_search'
     if says('tik ?tok') and says(plain_dms): return 'out_of_reach'
     if says(plain_scan): return 'run_comment_scanner' if c['connected'] else 'connect_account'
     lines = c['can'] + ([] if c['connected'] else [router_connect])
@@ -48,6 +51,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         pick = choose(c); trail.append(f'(chose {pick})')
         web = [t for t in tools if t['function']['name'] in ('web_search', 'read_page')]
         named = [t for t in tools + c['find'] if t['function']['name'] == pick]
+        if pick == 'hello': pick, tools = 'chat', []
         if pick == 'out_of_reach': tools = []
         elif pick == 'web_search': tools = web + [t for t in tools if t['function']['name'] == 'connect_account']
         if pick not in ('out_of_reach', 'chat'): must = pick
