@@ -6,7 +6,7 @@ i = src.index('    private static func onlyLoads'); j = src.index('    private s
 part = src[i:j].replace('private static', 'static').replace('.seconds(pause)', '.milliseconds(5)')
 kept = open(os.path.join(here, '../Hallie/Kept.swift')).read().replace(', .completeFileProtection', '')
 kept += open(os.path.join(here, '../Hallie/Knows.swift')).read()
-kept += open(os.path.join(here, '../Hallie/Weather.swift')).read() + open(os.path.join(here, '../Hallie/Planner.swift')).read() + open(os.path.join(here, '../Hallie/MailSetup.swift')).read() + open(os.path.join(here, '../Hallie/LiveChat.swift')).read() + open(os.path.join(here, '../Hallie/Slurs.swift')).read()
+kept += open(os.path.join(here, '../Hallie/Weather.swift')).read() + open(os.path.join(here, '../Hallie/Planner.swift')).read() + open(os.path.join(here, '../Hallie/MailSetup.swift')).read() + open(os.path.join(here, '../Hallie/LiveChat.swift')).read() + open(os.path.join(here, '../Hallie/Slurs.swift')).read() + open(os.path.join(here, '../Hallie/Tone.swift')).read()
 dash = open(os.path.join(here, '../Hallie/Dashboard.swift')).read(); kept += dash[:dash.index('struct DashboardCard')].replace('import SwiftUI', '')
 types = src[src.index('struct SiteReply {'):]
 code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + part + '}\n' + types + kept + '''
@@ -121,6 +121,9 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
   check("slurs: cussing and ordinary words are fine", !["Holy shit, that was fucking great", "damn bitch ass hell", "my Maine coon", "Japan and Pakistan", "a snigger in Niger, Nigeria", "spice, spicy", "tarmac", "van Dyck", "raccoon", "flagged", "fire retardant", "niggle"].contains(where: Slurs.has))
   check("slurs: bleeped", Slurs.bleep("Well shit, a retard and a Kike.") == "Well shit, a r*** and a K***.")
   check("live: cussing is said, a slur is not", LiveChat.spoken("Holy shit, welcome in!", blocked: { _ in false }) != nil && LiveChat.spoken("You retard.", blocked: { _ in false }) == nil)
+  check("tone: machine talk goes", !Tone.says(Tone.human("I'm an AI. I process information and generate responses.", ask: "do you have feelings?"), Tone.robot) && !Tone.says(Tone.human("I'm just here, processing the usual digital noise.", ask: "how are you"), Tone.robot))
+  check("tone: her own words stay", Tone.human("I'm an AI. Still funnier than you.", ask: "are you real") == "I'm an AI. Still funnier than you.")
+  check("tone: notes only when asked", !Tone.note(for: "do you have feelings").isEmpty && Tone.note(for: "how is my page").isEmpty && Tone.note(for: "roast the host").isEmpty && !Tone.note(for: "roast the host", host: true).isEmpty)
   let gripe = "It's just an opinion, but based on what I see, the features are scattered. It feels like a bunch of useful tools thrown together without a clear roadmap. What part of the app are you finding most clunky or missing?"
   check("made-up complaints go", Knows.fair(gripe, ask: "what should we change about the app") == Knows.noComplaint && Knows.fair("The dashboard is a solid addition. The rest is cluttered.", ask: "thoughts on the app") == "The dashboard is a solid addition.")
   check("the user's own complaint stays", Knows.fair("If it is slow, close it and open it again.", ask: "why is the app slow") == "If it is slow, close it and open it again.")

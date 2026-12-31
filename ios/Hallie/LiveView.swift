@@ -59,10 +59,10 @@ final class LiveHost: ObservableObject {
         saying = "Thinking…"
         // Her example chats are about made-up people.
         let persona = halliePersona.range(of: "These show your tone.").map { String(halliePersona[..<$0.lowerBound]) } ?? halliePersona
-        let turns = [ChatTurn(role: "system", content: persona + LiveChat.rules + "\n\nYour mood on this LIVE: \(mood). Let it show, but do not announce it.")] + talk.suffix(6) + [ChatTurn(role: "user", content: ask)]
+        let turns = [ChatTurn(role: "system", content: persona + LiveChat.rules + "\n\nYour mood on this LIVE: \(mood). Let it show, but do not announce it." + Tone.note(for: ask, host: true))] + talk.suffix(6) + [ChatTurn(role: "user", content: ask)]
         do {
             let raw = try await PhoneModel.shared.reply(to: turns, tools: [], maxTokens: 120, temperature: 0.8) { _ in }
-            guard on, !Task.isCancelled, let text = LiveChat.spoken(raw, blocked: ownBlocked) else { saying = ""; return }
+            guard on, !Task.isCancelled, let text = LiveChat.spoken(Tone.human(raw, ask: ask), blocked: ownBlocked) else { saying = ""; return }
             talk = (talk + [ChatTurn(role: "user", content: ask), ChatTurn(role: "assistant", content: text)]).suffix(6)
             saying = text
             voice.say(lead + text, of: UUID().uuidString)

@@ -367,6 +367,7 @@ final class ChatModel: ObservableObject {
         """
         if choice == "chat", ask.range(of: Self.hello, options: [.regularExpression, .caseInsensitive]) != nil, let mood = Self.moods.randomElement() { s += "\n\nYour mood right now: \(mood). Let it show a little in small talk, in your own words. Do not announce it, and drop it when they are upset or need real help." }
         if choice == "out_of_reach" { s += "\n\n" + Self.limits }
+        if facts.isEmpty, choice == "chat" || choice == "hello" { s += Tone.note(for: ask) }
         if !facts.isEmpty { s += "\n\n" + facts }
         if ask.range(of: "\\b(e-?mail|letter)\\b", options: [.regularExpression, .caseInsensitive]) != nil {
             s += "\n\nIf you write an email as yourself, end it on three lines, exactly: All the best, then ✨ℍ𝕒𝕝𝕝𝕚𝕖✨ then (Tyler’s A.I. Assistant.)"
@@ -605,6 +606,7 @@ final class ChatModel: ObservableObject {
                         continue
                     }
                 }
+                if facts.isEmpty, choice == "hello" || choice == "chat" && Tone.says(raw, Tone.real), !text.isEmpty { return (Tone.human(text, ask: raw), [:]) }
                 if facts == Knows.app, !text.isEmpty { return (Knows.fair(text, ask: raw), [:]) }
                 if least == 100, !text.isEmpty { return (Knows.grounded(text, by: facts, ask: raw), [:]) }
                 return (text.isEmpty ? "Sorry, I couldn't come up with an answer. Please try asking another way." : text, [:])
