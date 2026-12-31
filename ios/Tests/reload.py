@@ -144,6 +144,12 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
   check("scan: one taken off the list stays up", pickedScan.batch.count == 19 && !pickedScan.batch.contains(sparedHit) && !pickedScan.batch.contains { $0.id == "c21" } && pickedScan.card.hasPrefix("Hide 19 comments") && pickedScan.hid(pickedScan.batch, why: "") == "Done. I hid 19 comments. I left 1 up, like you wanted. Ask me to scan again for the other 3." && pickedScan.answer.contains("You kept 1 up:"))
   var allUpScan = Scans(["synced": 2, "videos": 1, "comments": Array(mean.prefix(1))]); allUpScan.keep(allUpScan.batch[0])
   check("scan: all taken off", allUpScan.batch.isEmpty && allUpScan.answer.contains("told me to leave them up:\\n1. @amy"))
+  let shelf = UserDefaults(suiteName: "left-up-test")!; shelf.removePersistentDomain(forName: "left-up-test")
+  LeftUp.add(["a", "", "b"], to: shelf); LeftUp.add(["a"], to: shelf)
+  let twice = LeftUp.all(in: shelf); LeftUp.add((1...LeftUp.most).map { "n\\($0)" }, to: shelf)
+  check("left up: remembered", twice == ["a", "b"] && LeftUp.all(in: shelf).count == LeftUp.most && LeftUp.all(in: shelf).contains("n1"))
+  shelf.removePersistentDomain(forName: "left-up-test")
+  check("left up: not flagged again", Scans(["synced": 3, "videos": 1, "comments": [["action": "ok", "left": true]] as [JSON]]).found == "I checked 3 comments on 1 video and nothing new needed hiding. I skipped 1 comment you told me to leave up.")
   few.cancel(); check("scan: left up", few.answer.contains("told me to leave them up"))
   let gripe = "It's just an opinion, but based on what I see, the features are scattered. It feels like a bunch of useful tools thrown together without a clear roadmap. What part of the app are you finding most clunky or missing?"
   check("made-up complaints go", Knows.fair(gripe, ask: "what should we change about the app") == Knows.noComplaint && Knows.fair("The dashboard is a solid addition. The rest is cluttered.", ask: "thoughts on the app") == "The dashboard is a solid addition.")

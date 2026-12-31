@@ -484,6 +484,7 @@ private struct ScannerPanel: View {
         return first.flatMap { a in all.filter { $0.str("action") == a } } + all.filter { !first.contains($0.str("action") ?? "") }
     }
     private var flagged: Int { comments.filter { $0.str("action") == "flagged" }.count }
+    private var skipped: Int { comments.filter { $0["left"] as? Bool == true }.count }
     private var kept: Int { Int(result?.json.num("kept") ?? 0) }
     private func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
 
@@ -503,12 +504,16 @@ private struct ScannerPanel: View {
                         Note("Checked \(plural(Int(r.json.num("synced") ?? 0), "comment"))"
                              + (r.json.num("videos").map { " on \(plural(Int($0), "video"))" } ?? "")
                              + (hidden > 0 ? ". \(hidden) hidden." : flagged == 0 && kept == 0 ? ". Nothing new needs hiding." : ".")
-                             + (kept > 0 ? " You left \(kept) up." : ""), Theme.good)
+                             + (kept > 0 ? " You left \(kept) up." : "")
+                             + (skipped > 0 ? " Skipped \(plural(skipped, "comment")) you left up before." : ""), Theme.good)
                         if flagged > 0 {
                             Note(flagged == 1 ? "1 comment breaks your filters. Hide it, or tap the X to leave it up." : "\(flagged) comments break your filters. Tap the X to leave one up.", Theme.warn)
                             Button(hiding ? "Hiding…" : flagged == 1 ? "Hide this comment" : "Hide these \(flagged) comments") { Task { await hide() } }
                                 .buttonStyle(.borderedProminent).tint(Theme.purple).disabled(hiding || loading)
-                            Button(flagged == 1 ? "Leave it up" : "Leave them all up") { result = nil }.buttonStyle(SiteButton()).disabled(hiding)
+                            Button(flagged == 1 ? "Leave it up" : "Leave them all up") {
+                                LeftUp.add(comments.filter { $0.str("action") == "flagged" }.compactMap { $0.str("comment_id") })
+                                result = nil
+                            }.buttonStyle(SiteButton()).disabled(hiding)
                         }
                     }
                     if let s = r.json.str("stoppedEarly") { Note("Stopped early, TikTok said: \(s)", Theme.warn) }
@@ -555,6 +560,7 @@ private struct ScannerPanel: View {
         guard !hiding, let id = c.str("comment_id"), var json = result?.json, let rows = json["comments"] as? [JSON] else { return }
         json["comments"] = rows.filter { $0.str("comment_id") != id }
         json["kept"] = kept + 1
+        LeftUp.add([id])
         result = SiteReply(json: json, status: 200)
     }
     /// Hides exactly the comments marked on the screen.

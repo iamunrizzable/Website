@@ -854,6 +854,7 @@ final class ChatModel: ObservableObject {
         guard m.state == .open, !typing, let id = m.pending?.id, var scan = scans[id], let i = messages.firstIndex(where: { $0.id == m.id }) else { return }
         voice.hush()
         scan.keep(hit)
+        LeftUp.add([hit.id])
         lastScan = scan
         guard !scan.batch.isEmpty else { scans[id] = nil; set(m.id, .cancelled); add(Scans.allKept); saveSoon(); return }
         scans[id] = scan

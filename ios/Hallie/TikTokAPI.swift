@@ -211,6 +211,7 @@ enum TikTokAPI {
             guard more(r), !batch.isEmpty, videos.count < maxVideos ?? .max, let next = r.data.str("cursor"), next != cursor else { break }
             cursor = next
         }
+        let leftUp = LeftUp.all()
         var processed: [JSON] = [], hidden = 0, errors = 0, problem: String?
         for v in videos {
             let id = v.str("item_id") ?? ""
@@ -224,7 +225,7 @@ enum TikTokAPI {
             for c in r.data["comments"] as? [JSON] ?? [] {
                 let text = c.str("text") ?? ""
                 var gone = false
-                let bad = score.hides(text)
+                let breaks = score.hides(text), left = leftUp.contains(c.str("comment_id") ?? ""), bad = breaks && !left
                 if wanted, bad, c.str("status") != "HIDDEN" {
                     let h = await hide(true, comment: c.str("comment_id") ?? "", video: id)
                     // Counted only when TikTok says it worked.
@@ -232,7 +233,7 @@ enum TikTokAPI {
                 }
                 var row: JSON = ["username": c.str("username") ?? "unknown", "text": text, "action": gone ? "hidden" : !wanted && bad && c.str("status") != "HIDDEN" ? "flagged" : "ok", "video_id": id, "comment_id": c.str("comment_id") ?? "",
                                  "video_caption": caption.count > 90 ? String(caption.prefix(89)) + "…" : caption]
-                if bad, c.str("status") == "HIDDEN" { row["already"] = true }
+                if breaks, c.str("status") == "HIDDEN" { row["already"] = true } else if breaks, left { row["left"] = true }
                 if let link { row["video_url"] = link }
                 processed.append(row)
             }
@@ -254,14 +255,14 @@ enum TikTokAPI {
         let r = await videos(use: .kept)
         if let e = r.error { return Flagged(error: e) }
         var out = Flagged()
-        let list = (r.data["videos"] as? [JSON] ?? []).prefix(last)
+        let list = (r.data["videos"] as? [JSON] ?? []).prefix(last), leftUp = LeftUp.all()
         for v in list where !Task.isCancelled {
             let id = v.str("item_id") ?? ""
             let c = await comments(id)
             if let e = c.error { out.missed += 1; if out.missed == list.count { out.error = e }; continue }
             for one in c.data["comments"] as? [JSON] ?? [] {
                 out.checked += 1
-                if one.str("status") != "HIDDEN", score.hides(one.str("text") ?? ""), let comment = one.str("comment_id") { out.rows.append((comment, id)) }
+                if one.str("status") != "HIDDEN", score.hides(one.str("text") ?? ""), let comment = one.str("comment_id"), !leftUp.contains(comment) { out.rows.append((comment, id)) }
             }
         }
         return out

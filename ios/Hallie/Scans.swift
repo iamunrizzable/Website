@@ -1,5 +1,16 @@
 import Foundation
 
+/// Comments the user took off a list, so no later scan flags them again. Only TikTok's comment numbers are
+/// kept, on this device, never the words or the names. Hiding one by hand still works.
+enum LeftUp {
+    static let key = "comments_left_up", most = 5000
+    static func add(_ ids: [String], to store: UserDefaults = .standard) {
+        let old = store.stringArray(forKey: key) ?? [], new = ids.filter { !$0.isEmpty && !old.contains($0) }
+        if !new.isEmpty { store.set(Array((old + new).suffix(most)), forKey: key) }
+    }
+    static func all(in store: UserDefaults = .standard) -> Set<String> { Set(store.stringArray(forKey: key) ?? []) }
+}
+
 /// The comment scan Hallie runs from the chat. It only looks: she shows what she wants to hide, and hides
 /// exactly those after the Confirm tap. She keeps the result, so she can answer questions about it.
 /// The comments stay on this device and are gone when the app closes.
@@ -7,7 +18,7 @@ struct Scans {
     struct Hit: Equatable { let id: String, videoId: String, who: String, text: String, video: String }
     enum Step { case shown, hidden, left }
     static let most = 20   // in one card, so everything on it can be read
-    private(set) var checked = 0, videos = 0, flagged: [Hit] = [], already = 0, missed = 0, why = ""
+    private(set) var checked = 0, videos = 0, flagged: [Hit] = [], already = 0, spared = 0, missed = 0, why = ""
     private(set) var step = Step.shown, gone: [Hit] = [], kept: [Hit] = []
 
     init(_ j: JSON) {
@@ -19,6 +30,7 @@ struct Scans {
             func s(_ k: String) -> String { c[k] as? String ?? "" }
             if s("action") == "flagged" { flagged.append(Hit(id: s("comment_id"), videoId: s("video_id"), who: s("username"), text: s("text"), video: s("video_caption"))) }
             else if c["already"] as? Bool == true { already += 1 }
+            else if c["left"] as? Bool == true { spared += 1 }
         }
     }
     private static func count(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
@@ -27,6 +39,7 @@ struct Scans {
     }
     private var rest: String {
         (already > 0 ? " \(Self.count(already, "other")) had been hidden before." : "")
+            + (spared > 0 ? " I skipped \(Self.count(spared, "comment")) you told me to leave up." : "")
             + (missed > 0 ? " TikTok refused \(Self.count(missed, "request")), so I may have missed some\(why.isEmpty ? "." : ": \(why)")" : "")
     }
     /// What the card shows and Confirm hides: nothing else.
