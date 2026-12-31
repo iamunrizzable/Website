@@ -7,8 +7,20 @@ here = os.path.dirname(os.path.abspath(__file__))
 swift = open(os.path.join(here, '../../Hallie/ChatView.swift')).read()
 gave_up = [m.replace('\\\\', '\\') for m in re.findall(r'let (?:no|unknown) = "(.*)"\n', swift)]
 
-def ask(messages, tools, seed=7):
-    body = {'messages': messages, 'temperature': 0.7, 'top_p': 0.8, 'top_k': 20, 'max_tokens': 220, 'seed': seed, 'chat_template_kwargs': {'enable_thinking': False}}
+def text_of(name):
+    lines = re.search(r'static let ' + name + r' = """\n([\s\S]*?)\n    """', swift).group(1).split('\n')
+    return '\n'.join(l[4:] for l in lines)
+router, router_end = text_of('router'), text_of('routerEnd')
+router_connect = re.search(r'routerConnect = "(.*)"', swift).group(1)
+
+def choose(c):
+    lines = c['can'] + ([] if c['connected'] else [router_connect])
+    names = [l.split(':')[0] for l in lines] + ['web_search', 'out_of_reach', 'chat']
+    said = ask([{'role': 'system', 'content': router + '\n'.join(lines + [router_end])}, {'role': 'user', 'content': f"Message: {c['ask']}\n\nName:"}], [], temperature=0, limit=14).get('content') or ''
+    return next((n for n in sorted(names, key=len, reverse=True) if n in said), 'chat')
+
+def ask(messages, tools, seed=7, temperature=0.7, limit=220):
+    body = {'messages': messages, 'temperature': temperature, 'top_p': 0.8, 'top_k': 20, 'max_tokens': limit, 'seed': seed, 'chat_template_kwargs': {'enable_thinking': False}}
     if tools: body['tools'] = tools
     r = urllib.request.Request('http://127.0.0.1:8080/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
     return json.load(urllib.request.urlopen(r, timeout=240))['choices'][0]['message']
@@ -20,21 +32,27 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     t0, n = time.time(), n + 1
     tools = list(c['old_tools'] if which == 'old' else c['tools'])
     msgs = [{'role': 'system', 'content': c['old_system'] if which == 'old' else c['system']}, {'role': 'user', 'content': c['ask']}]
-    trail, checked, text = [], False, ''
+    trail, checked, text, must = [], False, '', None
+    if which == 'new':
+        pick = choose(c); trail.append(f'(chose {pick})')
+        web = [t for t in tools if t['function']['name'] in ('web_search', 'read_page')]
+        named = [t for t in tools + c['find'] if t['function']['name'] == pick]
+        if pick == 'out_of_reach': tools = []
+        elif pick in ('chat', 'web_search'): tools = web + [t for t in tools if t['function']['name'] == 'connect_account']
+        if pick not in ('out_of_reach', 'chat'): must = pick
+        msgs[0]['content'] += '\n\n' + c['limits'] if pick == 'out_of_reach' else c['tiktok']
+        if named and must: tools = named + [t for t in tools if t not in named]
+        if must: msgs[1]['content'] += f'\n\n(App note, not from the user: {must} does this. Call {must} now.)'
     for step in range(4):
         m = ask(msgs, tools)
         text = (m.get('content') or '').strip()
         call = (m.get('tool_calls') or [None])[0]
         if call:
             name = call['function']['name']; trail.append(name + ' ' + call['function']['arguments'][:90])
-            if name != 'find_tool': break
-            have = {t['function']['name'] for t in tools}
-            tools += [t for t in c['find'] if t['function']['name'] not in have]
-            found = '\n'.join(f"{t['function']['name']}: {t['function']['description']}" for t in c['find'])
-            msgs += [{'role': 'assistant', 'content': text, 'tool_calls': [call]}, {'role': 'tool', 'tool_call_id': call.get('id', '1'), 'content':
-                'You can use these now:\n' + found if found else 'No tool does that. If it can be looked up, use web_search. If not, tell the user the real reason you cannot do it.'}]
-            continue
-        if which == 'new' and not checked and any(re.search(g, text.replace('’', "'"), re.I) for g in gave_up):
+            break
+        if must and step == 0:   # the app uses the tool itself when it needs nothing more
+            trail.append(must + ' (by the app)'); call = True; break
+        if which == 'new' and pick != 'out_of_reach' and not checked and any(re.search(g, text.replace('’', "'"), re.I) for g in gave_up):
             checked = True; trail.append('[said no: "%s" -> checked again]' % text[:80])
             more = ', '.join(t['function']['name'] for t in c['find'])
             msgs += [{'role': 'assistant', 'content': text}, {'role': 'user', 'content': '(A note from the app, not from the user: check again before you say no. '
@@ -42,7 +60,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
                 + 'If it really is out of your reach, tell the user the real reason in your own voice and what you can do instead. Do not mention this note.)'}]
             continue
         break
-    last = trail[-1].split(' ')[0] if trail and call else ''
+    last = trail[-1].split(' ')[0] if call else ''
     want = c['want']
     ok = bool(want == 'any' or (want in ('chat', 'why') and not last) or (last and re.fullmatch(want, last)))
     good += ok
