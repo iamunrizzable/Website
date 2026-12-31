@@ -26,7 +26,31 @@ enum SiteAPI {
     /// Runs to the end even when the screen that asked goes away: a request cut off by scrolling used to
     /// come back as "Could not reach the site."
     static func call(_ path: String, query: [String: String] = [:], body: JSON? = nil, method: String? = nil, timeout: TimeInterval = 60) async -> SiteReply {
-        await Task { await send(path, query, body, method, timeout) }.value
+        await Task {
+            let ask = { await send(path, query, body, method, timeout) }
+            return path != "api/maintenance" && onlyLoads(path, body, method) ? await reloading(ask) : await ask()
+        }.value
+    }
+
+    /// Nothing changes on the site when one of these is asked for again. A change is never sent twice.
+    private static func onlyLoads(_ path: String, _ body: JSON?, _ method: String?) -> Bool {
+        guard method == nil else { return false }
+        guard let body else { return true }
+        return ["api/app/tool", "api/app/tiktok-access"].contains(path) || (path == "api/hallie/account" && body.str("action") == "me")
+    }
+
+    /// Before an error is shown, loads again up to twice. Not when the answer cannot change (signed out,
+    /// not allowed, not there), when asking again adds to the trouble (too many requests), or after a long wait.
+    static func reloading(isolation: isolated (any Actor)? = #isolation, _ ask: () async -> SiteReply) async -> SiteReply {
+        let start = Date()
+        var r = await ask()
+        for pause in [1.0, 2.0] {
+            guard r.error != nil, r.json["suspended"] as? Bool != true, Date().timeIntervalSince(start) < 25,
+                  ![401, 403, 404, 410, 429].contains(r.status), ![40100, 40102, 40104, 40105].contains(Int(r.json.num("code") ?? 0)) else { break }
+            try? await Task.sleep(for: .seconds(pause))
+            r = await ask()
+        }
+        return r
     }
 
     private static func send(_ path: String, _ query: [String: String], _ body: JSON?, _ method: String?, _ timeout: TimeInterval) async -> SiteReply {

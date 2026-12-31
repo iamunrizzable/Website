@@ -39,25 +39,15 @@ enum TikTokAPI {
     /// Runs to the end even when the screen that asked goes away.
     private static func send(_ path: String, _ query: [String: String] = [:], body: JSON? = nil) async -> SiteReply {
         await Task {
-            var first = await attempt(path, query, body, renew: false)
-            // A dropped connection, or TikTok having a moment, usually works right after. Only reads are sent twice.
-            if body == nil, passing(first) {
-                try? await Task.sleep(for: .seconds(1.5))
-                first = await attempt(path, query, body, renew: false)
-            }
+            // Only loading is tried again: a comment or a post is never sent twice.
+            let (pass, problem) = await access(renew: false)   // this one has already been tried again
+            if pass == nil { return problem ?? failed("TikTok is not connected.") }
+            let ask = { await attempt(path, query, body, renew: false) }
+            let first = body == nil ? await SiteAPI.reloading(ask) : await ask()
             // TikTok's codes for a token it no longer accepts: get a new one, once.
             let refused = first.status == 401 || [40102, 40104, 40105].contains(Int(first.json.num("code") ?? 0))
             return refused && grant != nil ? await attempt(path, query, body, renew: true) : first
         }.value
-    }
-
-    /// Trouble that is likely gone on a second try: no connection, TikTok's own server errors, and its
-    /// "Something went wrong. Please try again later." (40002). Asking too often (40100, 429) is not: a retry adds to it.
-    nonisolated private static func passing(_ r: SiteReply) -> Bool {
-        let code = Int(r.json.num("code") ?? 0)
-        if r.status == 429 || code == 40100 { return false }
-        if r.status == 0 || r.status >= 500 || (50000..<60000).contains(code) { return true }
-        return code != 0 && r.json.str("message")?.range(of: "something went wrong|try again later", options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     private static func attempt(_ path: String, _ query: [String: String], _ body: JSON?, renew: Bool) async -> SiteReply {

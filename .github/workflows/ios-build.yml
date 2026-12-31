@@ -21,6 +21,8 @@ jobs:
           }
           if try Resources; then echo "seconds: the name Resources signs too"; else echo "seconds: the name Resources is refused"; fi
           try VoiceFiles && echo "seconds: the name VoiceFiles signs"
+      - name: Loading again before an error is shown
+        run: python3 ios/Tests/reload.py
       - name: Read real files with the app's file reader
         run: |
           sdk=$(xcrun --sdk macosx --show-sdk-path)
