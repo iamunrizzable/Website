@@ -6,7 +6,7 @@ i = src.index('    private static func onlyLoads'); j = src.index('    private s
 part = src[i:j].replace('private static', 'static').replace('.seconds(pause)', '.milliseconds(5)')
 kept = open(os.path.join(here, '../Hallie/Kept.swift')).read().replace(', .completeFileProtection', '')
 kept += open(os.path.join(here, '../Hallie/Knows.swift')).read()
-kept += open(os.path.join(here, '../Hallie/Weather.swift')).read() + open(os.path.join(here, '../Hallie/Planner.swift')).read()
+kept += open(os.path.join(here, '../Hallie/Weather.swift')).read() + open(os.path.join(here, '../Hallie/Planner.swift')).read() + open(os.path.join(here, '../Hallie/MailSetup.swift')).read()
 dash = open(os.path.join(here, '../Hallie/Dashboard.swift')).read(); kept += dash[:dash.index('struct DashboardCard')].replace('import SwiftUI', '')
 types = src[src.index('struct SiteReply {'):]
 code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + part + '}\n' + types + kept + '''
@@ -85,6 +85,12 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
   check("plan or not", Planner.says("remind me to post", Planner.add) && Planner.says("add lunch to my calendar friday", Planner.add) && !Planner.says("remind me what i said", Planner.add) && !Planner.says("what should i post", Planner.add))
   check("calendar or not", Planner.says("whats on my calendar tomorrow", Planner.look) && Planner.says("do i have any meetings today", Planner.look) && !Planner.says("make me a posting schedule", Planner.look) && !Planner.says("what should i post", Planner.look))
   check("calendar days", Planner.days("what's on my calendar friday", now: noon).name == "on Friday" && cal.component(.day, from: Planner.days("tomorrow", now: noon).from) == 1)
+  // Tyler's own chat, build 22: she forgot it was about email and read out his TikTok numbers.
+  check("work email: says only iCloud", MailSetup.wants("Hell, I want to connect you to my work email") && MailSetup.reply(to: "Hell, I want to connect you to my work email") == MailSetup.work)
+  check("then pulls it up", MailSetup.goesOn("Can you go ahead and pull that tool up for me?", after: MailSetup.work) && MailSetup.goesOn("yes", after: MailSetup.icloud) && MailSetup.goesOn("open it", after: "Tap Connect iCloud email in the Account tab."))
+  check("only right after it was offered", !MailSetup.goesOn("Can you go ahead and pull that tool up for me?", after: "Here are your videos.") && !MailSetup.goesOn("how many followers do I have", after: MailSetup.work))
+  for ask in ["connect my email", "how do I link my gmail account", "add my work email", "can you set up my inbox please"] { check("email setup: " + ask, MailSetup.wants(ask)) }
+  for ask in ["any new emails?", "write an email to connect with a brand", "connect my tiktok", "add a line to my email", "check my email", "reply to that email"] { check("not email setup: " + ask, !MailSetup.wants(ask)) }
   func vid(_ daysAgo: Int, _ hour: Int, _ views: Int, _ cap: String = "a video with a caption that is quite a lot longer than sixty characters") -> JSON {
     let d = cal.date(bySettingHour: hour, minute: 0, second: 0, of: noon.addingTimeInterval(Double(-daysAgo) * 86400))!
     return ["caption": cap, "create_time": "\\(Int(d.timeIntervalSince1970))", "video_views": views]

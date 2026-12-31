@@ -136,7 +136,8 @@ struct MailSettings: View {
     @ObservedObject private var mail = MailAccount.shared
     @State private var address = ""
     @State private var password = ""
-    @State private var steps = false
+    @State private var steps: Bool
+    init(steps: Bool = false) { _steps = State(initialValue: steps) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
