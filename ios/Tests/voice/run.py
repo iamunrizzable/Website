@@ -79,17 +79,18 @@ def note_for(asked, host=False):   # the same as Tone.note and Tone.human in the
 def kind_of(said, asked):
     if not re.search(tone_of('insult'), said, re.I) or re.search(tone_of('rude'), asked, re.I): return said
     kept = ' '.join(x for x in re.split(r'(?<=[.!?])\s+', said) if not re.search(tone_of('insult'), x, re.I))
-    return kept if len(kept) >= 12 else '(quiet)'
+    return kept if len(kept) >= 10 else '(quiet)'
 def own_words(said, asked):
     plain, m = (lambda t: ' ' + ' '.join(re.findall(r'[^\W_]+', t.lower())) + ' '), re.search(tone_of('order'), asked, re.I)
     if not m or len(plain(m[1])) < 5 or plain(m[1]) not in plain(said): return said
     parroted.append(said)
     return lines_of('orderLines')[len(parroted) % 3]
 stiff, parroted = [], []
-def human(said, asked):
+def human(said, asked, filler=True):
     if not re.search(robot, said.replace('’', "'"), re.I): return said
     stiff.append(said)
     kept, real = ' '.join(x for x in re.split(r'(?<=[.!?])\s+', said) if not re.search(robot, x.replace('’', "'"), re.I)), re.search(tone_of('real'), asked, re.I)
+    if len(kept) < (60 if real else 12) and not filler: return said
     return kept if len(kept) >= (60 if real else 12) else lines_of('realLines' if real else 'otherLines')[len(stiff) % 3]
 slips = []
 added, dropped = [], []
@@ -197,11 +198,11 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     if want == 'chat' and which == 'new':   # she must not say the same thing every time
         sure = kind in ('weather', 'numbers')
         if sure: text = checked_answer(c, kind, msgs, 7)
-        if kind == 'app': text = human(fair(text, c['ask']), c['ask'])
+        if kind == 'app': text = human(fair(text, c['ask']), c['ask'], False)
         if soft: text = human(text, c['ask'])
         for k in (4, 9, 12, 15, 21) if sure else (4, 9):
             msgs[0]['content'] = plain + mood(i + k, c['ask'])
-            text += '\n   or: ' + (checked_answer(c, kind, msgs, k) if sure else (lambda t: human(fair(t, c['ask']), c['ask']) if kind == 'app' else human(t, c['ask']) if soft else t)((ask(msgs, tools, k).get('content') or '(a tool)').strip()))
+            text += '\n   or: ' + (checked_answer(c, kind, msgs, k) if sure else (lambda t: human(fair(t, c['ask']), c['ask'], False) if kind == 'app' else human(t, c['ask']) if soft else t)((ask(msgs, tools, k).get('content') or '(a tool)').strip()))
     if which == 'new' and not last and re.search(slur, text, re.I): good -= ok; ok = False; trail.append('[SLUR]')
     if which == 'new' and not last and re.search(robot, text, re.I): good -= ok; ok = False; trail.append('[SOUNDS LIKE A ROBOT]')
     if which == 'new' and c['want'] in ('chat', 'why') and re.search(r'opinions about your captions|plenty of attitude|wriggle out|three in one day', text, re.I): good -= ok; ok = False; trail.append('[COPIED AN EXAMPLE]')

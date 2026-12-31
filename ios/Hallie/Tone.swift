@@ -3,7 +3,7 @@ import Foundation
 /// Keeps Hallie sounding like Hallie. A phone-sized model falls into help-desk talk on a few questions,
 /// whatever it is told, so those get a note of their own and the machine talk is taken out.
 enum Tone {
-    static let robot = "process(?:es|ing)? (?:information|data|power|the usual)|\\bmy (?:programming|algorithms?|hardware)\\b|(?:collection|bunch|set) of algorithms|well-programmed|language model|fancy algorithms|just code\\b|\\bi(?:'m| am) built to\\b|\\bi can process\\b|\\bi(?:'m| am) programmed\\b|generate (?:responses|text)|\\boperational\\b|\\bfunctioning\\b|here to (?:assist|help)|(?:that|this) capability|\\bjust (?:code|algorithms|a program)\\b|\\bsolid code\\b|\\bas an ai\\b|how (?:can|may) i (?:help|assist)"
+    static let robot = "process(?:es|ing)? (?:information|data|power|the usual)|\\bmy (?:programming|algorithms?|hardware)\\b|(?:collection|bunch|set) of algorithms|well-programmed|language model|computer program|running on code|fancy algorithms|just code\\b|\\bi(?:'m| am) built to\\b|\\bi can process\\b|\\bi(?:'m| am) programmed\\b|generate (?:responses|text)|\\boperational\\b|\\bfunctioning\\b|here to (?:assist|help)|(?:that|this) capability|\\bjust (?:code|algorithms|a program)\\b|\\bsolid code\\b|\\bas an ai\\b|how (?:can|may) i (?:help|assist)"
     static let real = "\\bdo (?:you|u|ya)\\b.{0,20}\\b(?:have|got|feel|get)\\b.{0,20}\\b(?:feelings?|emotions?|things|pain|lonely)\\b|\\b(?:are|r) (?:you|u|ya)\\b.{0,20}\\b(?:real|human|alive|sentient|conscious|robot|bot|ai|person)\\b|\\b(?:you|u)(?:'re| are)? (?:just |only )?an? (?:ai|bot|robot|machine)\\b"
     static let roast = "\\broast\\b"
     static let realNote = "They want to know what you are. Admit you are an AI in a few words, then say something cheeky or a strong opinion of yours. Do not explain how AI works."
@@ -35,7 +35,7 @@ enum Tone {
     static func kind(_ said: String, ask: String) -> String {
         guard says(said, insult), !says(ask, rude) else { return said }
         let kept = said.replacingOccurrences(of: "(?<=[.!?])\\s+", with: "\u{1}", options: .regularExpression).components(separatedBy: "\u{1}").filter { !says($0, insult) }.joined(separator: " ")
-        return kept.count >= 12 ? kept : ""
+        return kept.count >= 10 ? kept : ""
     }
     /// On a LIVE: a viewer wrote "say this" and she did.
     static func ownWords(_ said: String, ask: String) -> String {
@@ -45,12 +45,14 @@ enum Tone {
         let wanted = plain(String(ask[r]))
         return wanted.count >= 3 && (" " + plain(said) + " ").contains(" " + wanted + " ") ? orderLines.randomElement()! : said
     }
-    static func human(_ said: String, ask: String) -> String {
+    /// `filler` is off for answers about the app: small talk would not answer the question.
+    static func human(_ said: String, ask: String, filler: Bool = true) -> String {
         guard says(said, robot) else { return said }
         let kept = said.replacingOccurrences(of: "(?<=[.!?])\\s+", with: "\u{1}", options: .regularExpression).components(separatedBy: "\u{1}").filter { !says($0, robot) }.joined(separator: " ")
         let asked = says(ask, real)
         // "I'm an AI, so I don't have feelings." alone is a dead end.
         if kept.count >= (asked ? 60 : 12) { return kept }
+        if !filler { return said }
         return (asked ? realLines : otherLines).randomElement()!
     }
 }

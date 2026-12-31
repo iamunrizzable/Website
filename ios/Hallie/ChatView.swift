@@ -621,7 +621,7 @@ final class ChatModel: ObservableObject {
                     }
                 }
                 if facts.isEmpty, choice == "hello" || choice == "chat" && Tone.says(raw, Tone.real), !text.isEmpty { return (Tone.human(text, ask: raw), [:]) }
-                if facts == Knows.app, !text.isEmpty { return (Tone.human(Knows.fair(text, ask: raw), ask: raw), [:]) }
+                if facts == Knows.app, !text.isEmpty { return (Tone.human(Knows.fair(text, ask: raw), ask: raw, filler: false), [:]) }
                 if least == 100, !text.isEmpty { return (Knows.grounded(text, by: facts, ask: raw), [:]) }
                 return (text.isEmpty ? "Sorry, I couldn't come up with an answer. Please try asking another way." : text, [:])
             }
