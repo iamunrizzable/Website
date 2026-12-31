@@ -92,7 +92,7 @@ struct DashboardCard: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 10) {
                 tile("Followers", countText(d.followers), d.net.map { ($0 > 0 ? "+" : "") + countText($0) + " in 7 days" }, d.net)
-                tile("Usual views", countText(d.newer ?? d.typical), d.trend.map { $0 == 0 ? "Steady" : ($0 > 0 ? "Up " : "Down ") + "\(abs($0))%" }, d.trend.map(Double.init))
+                tile("Usual views", countText(d.typical), d.trend.map { $0 == 0 ? "Steady lately" : ($0 > 0 ? "Up " : "Down ") + "\(abs($0))% lately" }, d.trend.map(Double.init))
             }
             if !d.best.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
