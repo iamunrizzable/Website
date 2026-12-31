@@ -43,11 +43,12 @@ private struct MessageLine: View {
 
 private struct Pill: View {
     let hidden: Bool
+    var flagged = false
     var body: some View {
-        Text(hidden ? "Hidden" : "OK").font(.caption2.weight(.semibold))
+        Text(hidden ? "Hidden" : flagged ? "Flagged" : "OK").font(.caption2.weight(.semibold))
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .foregroundStyle(hidden ? Theme.warn : Theme.good)
-            .background((hidden ? Theme.warn : Theme.good).opacity(0.15), in: Capsule())
+            .foregroundStyle(hidden || flagged ? Theme.warn : Theme.good)
+            .background((hidden || flagged ? Theme.warn : Theme.good).opacity(0.15), in: Capsule())
     }
 }
 
@@ -474,30 +475,39 @@ private struct ScannerPanel: View {
     @State private var mode = "all"
     @State private var count = "20"
     @State private var loading = false
+    @State private var hiding = false
     @State private var result: SiteReply?
 
     private var comments: [JSON] {
         let all = result?.json["comments"] as? [JSON] ?? []
-        return all.filter { $0.str("action") == "hidden" } + all.filter { $0.str("action") != "hidden" }
+        let first = ["flagged", "hidden"]
+        return first.flatMap { a in all.filter { $0.str("action") == a } } + all.filter { !first.contains($0.str("action") ?? "") }
     }
+    private var flagged: Int { comments.filter { $0.str("action") == "flagged" }.count }
     private func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
 
     var body: some View {
         Panel(title: "Comment Scanner") {
-            Note("Scores all new comments and auto-hides anything that triggers the filter.")
+            Note("Checks your comments and shows you the ones that break your filters. Nothing is hidden until you say so.")
             if !tiktok.connected { NeedsTikTok(tiktok: tiktok) }
             else {
                 TabRow(tabs: [("all", "All videos"), ("custom", "Last N videos")], selected: $mode)
                 if mode == "custom" { Field(placeholder: "# of videos", text: $count).keyboardType(.numberPad).frame(width: 140) }
-                Button(loading ? "Syncing…" : "Auto Moderate Your Comments") { Task { await run() } }
-                    .buttonStyle(.borderedProminent).tint(Theme.purple).disabled(loading)
+                Button(loading ? "Checking…" : "Auto Moderate Your Comments") { Task { await run() } }
+                    .buttonStyle(.borderedProminent).tint(Theme.purple).disabled(loading || hiding)
                 if let r = result {
                     if let e = r.error { Note("Error: \(e)", Theme.warn) }
                     else {
                         let hidden = Int(r.json.num("hidden") ?? 0)
-                        Note("Done — \(plural(Int(r.json.num("synced") ?? 0), "comment")) processed"
-                             + (hidden > 0 ? ", \(hidden) hidden" : "")
-                             + (r.json.num("videos").map { " across \(plural(Int($0), "video"))" } ?? ""), Theme.good)
+                        Note("Checked \(plural(Int(r.json.num("synced") ?? 0), "comment"))"
+                             + (r.json.num("videos").map { " on \(plural(Int($0), "video"))" } ?? "")
+                             + (hidden > 0 ? ". \(hidden) hidden." : flagged == 0 ? ". Nothing new needs hiding." : "."), Theme.good)
+                        if flagged > 0 {
+                            Note(flagged == 1 ? "1 comment breaks your filters. Take a look before you hide it." : "\(flagged) comments break your filters. Take a look before you hide them.", Theme.warn)
+                            Button(hiding ? "Hiding…" : flagged == 1 ? "Hide this comment" : "Hide these \(flagged) comments") { Task { await hide() } }
+                                .buttonStyle(.borderedProminent).tint(Theme.purple).disabled(hiding || loading)
+                            Button("Leave them up") { result = nil }.buttonStyle(SiteButton()).disabled(hiding)
+                        }
                     }
                     if let s = r.json.str("stoppedEarly") { Note("Stopped early, TikTok said: \(s)", Theme.warn) }
                     if let n = r.json.num("commentErrors"), n > 0 {
@@ -512,7 +522,7 @@ private struct ScannerPanel: View {
                                     HStack {
                                         Text("@\(c.str("username") ?? "unknown")").font(.footnote.weight(.semibold)).foregroundStyle(Theme.heading)
                                         Spacer()
-                                        Pill(hidden: c.str("action") == "hidden")
+                                        Pill(hidden: c.str("action") == "hidden", flagged: c.str("action") == "flagged")
                                     }
                                     let caption = c.str("video_caption") ?? ""
                                     let label = caption.isEmpty ? "Video \(c.str("video_id") ?? "")" : caption
@@ -534,8 +544,22 @@ private struct ScannerPanel: View {
     private func run() async {
         loading = true; result = nil
         let max = mode == "custom" ? (Int(count).flatMap { $0 > 0 ? $0 : nil } ?? 20) : nil
-        result = await TikTokAPI.sync(maxVideos: max)
+        result = await TikTokAPI.sync(maxVideos: max, hide: false)
         loading = false
+    }
+    /// Hides exactly the comments marked on the screen.
+    private func hide() async {
+        guard var json = result?.json, var rows = json["comments"] as? [JSON] else { return }
+        hiding = true
+        var done = Int(json.num("hidden") ?? 0), errors = 0, why: String?
+        for i in rows.indices where rows[i].str("action") == "flagged" {
+            let r = await TikTokAPI.hide(true, comment: rows[i].str("comment_id") ?? "", video: rows[i].str("video_id") ?? "")
+            if let e = r.error { errors += 1; why = e } else { rows[i]["action"] = "hidden"; done += 1 }
+        }
+        json["comments"] = rows; json["hidden"] = done
+        json["commentErrors"] = errors; json["commentError"] = why
+        result = SiteReply(json: json, status: 200)
+        hiding = false
     }
 }
 

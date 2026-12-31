@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       # Checkout project source
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # Scan code using Bearer CLI. Retried up to 3x as separate steps (not

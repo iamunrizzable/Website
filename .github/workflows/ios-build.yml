@@ -9,7 +9,7 @@ jobs:
     timeout-minutes: 6
     runs-on: macos-26   # the MLX packages need Xcode 26.4 or later
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: The voice files can be signed into an iPhone app
@@ -45,7 +45,7 @@ jobs:
   build:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Check the voice model matches what the app expects

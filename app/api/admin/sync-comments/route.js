@@ -16,6 +16,8 @@ export async function POST(request) {
     return NextResponse.json({
       synced: results.length,
       hidden: results.filter(r => r.hidden).length,
+      commentErrors: results.problems.length,
+      commentError: results.problems[0] ?? null,
       comments: results.map(r => ({
         comment_id: r.comment_id,
         username: r.author,

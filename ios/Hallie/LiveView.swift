@@ -62,7 +62,7 @@ final class LiveHost: ObservableObject {
         let turns = [ChatTurn(role: "system", content: persona + LiveChat.rules + "\n\nYour mood on this LIVE: \(mood). Let it show, but do not announce it." + Tone.note(for: comment ?? ask, host: true, viewer: comment != nil))] + talk.suffix(6) + [ChatTurn(role: "user", content: ask)]
         do {
             let raw = try await PhoneModel.shared.reply(to: turns, tools: [], maxTokens: 120, temperature: 0.8) { _ in }
-            guard on, !Task.isCancelled, let text = LiveChat.spoken(Tone.ownWords(Tone.human(raw, ask: ask), ask: comment ?? ""), blocked: ownBlocked) else { saying = ""; return }
+            guard on, !Task.isCancelled, let text = LiveChat.spoken(Tone.kind(Tone.ownWords(Tone.human(raw, ask: ask), ask: comment ?? ""), ask: comment ?? "roast"), blocked: ownBlocked) else { saying = ""; return }
             talk = (talk + [ChatTurn(role: "user", content: ask), ChatTurn(role: "assistant", content: text)]).suffix(6)
             saying = text
             voice.say(lead + text, of: UUID().uuidString)

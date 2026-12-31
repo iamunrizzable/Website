@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isValidAdminKey } from '@/lib/auth';
 import {
   getConversationHistory,
   appendToConversation,
@@ -7,7 +8,7 @@ import {
   withinMessagingWindow,
 } from '@/lib/tiktok-messaging';
 
-// Test-only route. Disable in production by setting TIKTOK_MSG_TEST_ENABLED=false
+// Test-only route, for the admin. It writes to message history, so nobody else may call it. Disable in production by setting TIKTOK_MSG_TEST_ENABLED=false
 // or by removing this file before going live.
 //
 // Actions:
@@ -25,6 +26,8 @@ export async function POST(req) {
     return NextResponse.json({ error: 'test endpoint disabled' }, { status: 403 });
   }
 
+  if (!(await isValidAdminKey(req))) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
   const body = await req.json().catch(() => ({}));
   const { action, conversationId, count = 1, text } = body;
   if (!conversationId) {
@@ -32,7 +35,7 @@ export async function POST(req) {
   }
 
   if (action === 'inject-assistant') {
-    for (let i = 0; i < Number(count); i++) {
+    for (let i = 0; i < Math.min(Number(count) || 0, 20); i++) {
       await appendToConversation(conversationId, 'assistant', text || `outbound ${i + 1}`);
     }
   } else if (action === 'inject-user') {
