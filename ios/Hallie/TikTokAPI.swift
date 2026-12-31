@@ -3,7 +3,7 @@ import JavaScriptCore
 
 /// The moderation tools' own line to TikTok: the same requests as the website's app/api/system routes,
 /// sent from this device. The site only hands over the account's short-lived access token, which stays
-/// in memory. Change a request here and in its website route together.
+/// in memory; good answers are kept on this device for a few minutes (Kept.swift). Change a request here and in its website route together.
 @MainActor
 enum TikTokAPI {
     private struct Grant { let token: String; let business: String; let until: Date; let login: String }
@@ -19,7 +19,7 @@ enum TikTokAPI {
         return URLSession(configuration: c)
     }()
 
-    static func forget() { grant = nil }
+    static func forget() { grant = nil; kept.clear() }
 
     private static func failed(_ message: String) -> SiteReply { SiteReply(json: ["error": message], status: 0) }
 
@@ -36,18 +36,52 @@ enum TikTokAPI {
         return (g, nil)
     }
 
+    private static var kept = Kept()
+    private static var asking: [String: Task<SiteReply, Never>] = [:]
+    private static var nextTurn = Date.distantPast
+
+    /// Whether a load may use an answer from the last few minutes, or has to ask TikTok now.
+    enum Use { case new, kept }
+
     /// Runs to the end even when the screen that asked goes away.
-    private static func send(_ path: String, _ query: [String: String] = [:], body: JSON? = nil) async -> SiteReply {
-        await Task {
+    private static func send(_ path: String, _ query: [String: String] = [:], body: JSON? = nil, use: Use = .new) async -> SiteReply {
+        let (pass, problem) = await access(renew: false)   // this one has already been tried again
+        guard let pass else { return problem ?? failed("TikTok is not connected.") }
+        let key = pass.business + "|" + path + "?" + query.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&")
+        if use == .kept, body == nil {
+            if let json = kept.get(key, within: Kept.fresh) { return SiteReply(json: json, status: 200) }
+            // Two panels asking for the same thing at once share one request.
+            if let same = asking[key] { return await same.value }
+        }
+        let job = Task { () -> SiteReply in
             // Only loading is tried again: a comment or a post is never sent twice.
-            let (pass, problem) = await access(renew: false)   // this one has already been tried again
-            if pass == nil { return problem ?? failed("TikTok is not connected.") }
             let ask = { await attempt(path, query, body, renew: false) }
-            let first = body == nil ? await SiteAPI.reloading(ask) : await ask()
+            var r = body == nil ? await SiteAPI.reloading(ask) : await ask()
             // TikTok's codes for a token it no longer accepts: get a new one, once.
-            let refused = first.status == 401 || [40102, 40104, 40105].contains(Int(first.json.num("code") ?? 0))
-            return refused && grant != nil ? await attempt(path, query, body, renew: true) : first
-        }.value
+            let refused = r.status == 401 || [40102, 40104, 40105].contains(Int(r.json.num("code") ?? 0))
+            if refused, grant != nil { r = await attempt(path, query, body, renew: true) }
+            guard grant != nil else { return r }   // disconnected meanwhile: keep nothing
+            if body != nil { if r.error == nil { kept.clear() } }   // what was kept may show the old state
+            else if use == .kept || path == "business/get/" {
+                if r.error == nil { kept.put(key, r.json) }
+                // TikTok is having trouble: what it said earlier today beats an error.
+                else if use == .kept, r.status != 401, !refused, let old = kept.get(key, within: Kept.oldest) { r = SiteReply(json: old, status: 200) }
+            }
+            return r
+        }
+        guard use == .kept, body == nil else { return await job.value }
+        asking[key] = job
+        let r = await job.value
+        asking[key] = nil
+        return r
+    }
+
+    /// Requests leave a little apart, so opening a screen full of panels is not a burst.
+    private static func waitTurn() async {
+        let mine = max(Date(), nextTurn)
+        nextTurn = mine.addingTimeInterval(0.25)
+        let wait = mine.timeIntervalSinceNow
+        if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
     }
 
     private static func attempt(_ path: String, _ query: [String: String], _ body: JSON?, renew: Bool) async -> SiteReply {
@@ -68,6 +102,7 @@ enum TikTokAPI {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try? JSONSerialization.data(withJSONObject: full)
         }
+        await waitTurn()
         do {
             let (data, resp) = try await session.data(for: req)
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -87,18 +122,18 @@ enum TikTokAPI {
 
     // MARK: Account
     static func account() async -> SiteReply {
-        await send("business/get/", ["fields": list(["display_name", "profile_image", "followers_count", "likes", "videos_count", "username"])])
+        await send("business/get/", ["fields": list(["display_name", "profile_image", "followers_count", "likes", "videos_count", "username"])], use: .kept)
     }
 
     /// The last 60 days, ending yesterday (UTC), as the website asks for them.
-    static func followers() async -> SiteReply {
+    static func followers(use: Use = .kept) async -> SiteReply {
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX"); day.timeZone = TimeZone(identifier: "UTC"); day.dateFormat = "yyyy-MM-dd"
         let end = Date().addingTimeInterval(-86400)
         let r = await send("business/get/", [
             "fields": list(["username", "followers_count", "daily_new_followers", "daily_lost_followers", "daily_total_followers"]),
             "start_date": day.string(from: end.addingTimeInterval(-59 * 86400)), "end_date": day.string(from: end),
-        ])
+        ], use: use)
         guard r.error == nil else { return r }
         var out = r.data
         out["metrics"] = (out["metrics"] as? [JSON] ?? []).filter { $0.str("date") != nil }.sorted { ($0.str("date") ?? "") < ($1.str("date") ?? "") }
@@ -107,11 +142,11 @@ enum TikTokAPI {
 
     // MARK: Videos and comments
     /// One page; `data` has the next `cursor` and `has_more`.
-    static func videos(cursor: String = "0", size: Int = 20) async -> SiteReply {
+    static func videos(cursor: String = "0", size: Int = 20, use: Use = .new) async -> SiteReply {
         await send("business/video/list/", [
             "fields": list(["item_id", "caption", "share_url", "create_time", "thumbnail_url", "video_views", "likes", "comments", "shares"]),
             "cursor": cursor, "page_size": "\(size)",
-        ])
+        ], use: use)
     }
 
     /// Every comment on a video. A later page failing keeps what came before it.
@@ -232,13 +267,13 @@ enum TikTokAPI {
     // MARK: Mentions
     static func mentions(_ type: String, username: String) async -> SiteReply {
         switch type {
-        case "comments": return await send("business/mention/comment/list/")
-        case "top_words": return await send("business/mention/top_word/list/")
-        case "top_hashtags": return await send("business/mention/top_hashtag/list/")
+        case "comments": return await send("business/mention/comment/list/", use: .kept)
+        case "top_words": return await send("business/mention/top_word/list/", use: .kept)
+        case "top_hashtags": return await send("business/mention/top_hashtag/list/", use: .kept)
         case "tracked_hashtags":
             if username.isEmpty { return failed("A TikTok username is required") }
-            return await send("business/mention/hashtag/manage/list/", ["username": username])
-        default: return await send("business/mention/video/list/")
+            return await send("business/mention/hashtag/manage/list/", ["username": username], use: .kept)
+        default: return await send("business/mention/video/list/", use: .kept)
         }
     }
     static func trackHashtag(_ add: Bool, _ tag: String, username: String) async -> SiteReply {
@@ -252,10 +287,10 @@ enum TikTokAPI {
     static func trending(_ type: String, keyword: String, category: String) async -> SiteReply {
         let word = keyword.isEmpty ? [:] : ["keyword": keyword]
         switch type {
-        case "keywords": return await send("discovery/trending/search/keyword/", ["query": keyword])
-        case "hashtags": return await send("business/hashtag/suggestion/", word)
-        case "benchmark": return await send("business/benchmark/", ["business_category": category])
-        default: return await send("discovery/trending/search/", word)
+        case "keywords": return await send("discovery/trending/search/keyword/", ["query": keyword], use: .kept)
+        case "hashtags": return await send("business/hashtag/suggestion/", word, use: .kept)
+        case "benchmark": return await send("business/benchmark/", ["business_category": category], use: .kept)
+        default: return await send("discovery/trending/search/", word, use: .kept)
         }
     }
 }

@@ -33,6 +33,7 @@ final class AdminSession: ObservableObject {
 
     static func forgetAccount() {
         for item in [appleAccount, deviceAccount] { Keychain.delete(item) }
+        TikTokAPI.forget()   // what TikTok answered for this account goes too
     }
 
     func signOutAdmin() async {

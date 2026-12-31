@@ -4,8 +4,9 @@ here = os.path.dirname(os.path.abspath(__file__))
 src = open(os.path.join(here, '../Hallie/SiteAPI.swift')).read()
 i = src.index('    private static func onlyLoads'); j = src.index('    private static func send(')
 part = src[i:j].replace('private static', 'static').replace('.seconds(pause)', '.milliseconds(5)')
+kept = open(os.path.join(here, '../Hallie/Kept.swift')).read().replace(', .completeFileProtection', '')
 types = src[src.index('struct SiteReply {'):]
-code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + part + '}\n' + types + '''
+code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + part + '}\n' + types + kept + '''
 @main struct T { static func main() async {
   var bad = 0
   func times(_ name: String, _ want: Int, _ answers: [SiteReply]) async {
@@ -30,6 +31,14 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
     ("deleting", SiteAPI.onlyLoads("api/admin/visitors", nil, "DELETE"), false), ("a new rule", SiteAPI.onlyLoads("api/system/rules", ["name": "x"], nil), false)] {
     if got != want { bad += 1 }; print(got == want ? "ok  " : "FAIL", "may repeat:", name, got)
   }
+  let f = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  func check(_ name: String, _ ok: Bool) { if !ok { bad += 1 }; print(ok ? "ok  " : "FAIL", name) }
+  var k = Kept(file: f); let t0 = Date()
+  k.put("a|x", ["code": 0, "data": ["n": 5]], now: t0)
+  check("kept after closing the app", Kept(file: f).get("a|x", within: Kept.fresh, now: t0.addingTimeInterval(60)) != nil)
+  check("asked again after ten minutes", Kept(file: f).get("a|x", within: Kept.fresh, now: t0.addingTimeInterval(601)) == nil)
+  check("another account sees nothing", k.get("b|x", within: Kept.fresh) == nil)
+  k.clear(); check("gone after Disconnect", Kept(file: f).get("a|x", within: Kept.oldest) == nil && !FileManager.default.fileExists(atPath: f.path))
   print(bad == 0 ? "RELOAD ALL PASSED" : "RELOAD FAILED"); exit(bad == 0 ? 0 : 1)
 } }
 '''

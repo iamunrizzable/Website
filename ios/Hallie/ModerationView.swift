@@ -245,7 +245,7 @@ private struct FollowerPanel: View {
 
     var body: some View {
         Panel(title: "Follower Tracking") {
-            Button(loading ? "Refreshing…" : "Refresh data") { Task { await refresh() } }.buttonStyle(.bordered).disabled(loading)
+            Button(loading ? "Refreshing…" : "Refresh data") { Task { await refresh(.new) } }.buttonStyle(.bordered).disabled(loading)
             Note((data?.str("username").map { "@\($0) · " } ?? "") + "TikTok Business Analytics · daily figures may be delayed 24–48 hours.")
             if !error.isEmpty { Note(error, Theme.warn) }
             else if data == nil { Note("Loading follower analytics…") }
@@ -292,10 +292,10 @@ private struct FollowerPanel: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func refresh() async {
+    private func refresh(_ use: TikTokAPI.Use = .kept) async {
         guard !loading else { return }
         loading = true; error = ""
-        let r = await TikTokAPI.followers()
+        let r = await TikTokAPI.followers(use: use)
         if let e = r.error { error = e } else { data = r.json }
         loading = false
     }
@@ -353,7 +353,7 @@ private struct VideosPanel: View {
     private func load() async {
         guard !loading else { return }
         loading = true; error = ""
-        let r = await TikTokAPI.videos(cursor: next ?? "0")
+        let r = await TikTokAPI.videos(cursor: next ?? "0", use: .kept)
         loading = false
         if let e = r.error { error = e; return }
         let page = r.data["videos"] as? [JSON] ?? []
