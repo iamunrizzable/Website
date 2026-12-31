@@ -7,8 +7,8 @@ here = os.path.dirname(os.path.abspath(__file__))
 swift = open(os.path.join(here, '../../Hallie/ChatView.swift')).read()
 gave_up = [m.replace('\\\\', '\\') for m in re.findall(r'let (?:no|unknown) = "(.*)"\n', swift)]
 
-def ask(messages, tools):
-    body = {'messages': messages, 'temperature': 0.7, 'top_p': 0.8, 'top_k': 20, 'max_tokens': 220, 'seed': 7, 'chat_template_kwargs': {'enable_thinking': False}}
+def ask(messages, tools, seed=7):
+    body = {'messages': messages, 'temperature': 0.7, 'top_p': 0.8, 'top_k': 20, 'max_tokens': 220, 'seed': seed, 'chat_template_kwargs': {'enable_thinking': False}}
     if tools: body['tools'] = tools
     r = urllib.request.Request('http://127.0.0.1:8080/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
     return json.load(urllib.request.urlopen(r, timeout=240))['choices'][0]['message']
@@ -44,7 +44,9 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         break
     last = trail[-1].split(' ')[0] if trail and call else ''
     want = c['want']
-    ok = want == 'any' or (want in ('chat', 'why') and not last) or (last and re.fullmatch(want, last) is not None)
+    ok = bool(want == 'any' or (want in ('chat', 'why') and not last) or (last and re.fullmatch(want, last)))
     good += ok
+    if want == 'chat' and which == 'new':   # she must not say the same thing every time
+        text += ''.join('\n   or: ' + (ask(msgs, tools, k).get('content') or '(a tool)').strip() for k in (11, 23))
     print(f"RESULT {which} {'ok ' if ok else 'BAD'} [{'connected' if c['connected'] else 'not connected'}] {c['ask']}\n   tools: {' > '.join(trail) or '-'}\n   says: {text if not last else '(uses the tool)'}\n   {time.time()-t0:.0f}s", flush=True)
 print(f'RESULT total {which} {good}/{n}')
