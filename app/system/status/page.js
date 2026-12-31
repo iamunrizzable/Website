@@ -67,7 +67,7 @@ export default function SystemStatus() {
           {error ? (
             <p style={{ fontSize: 13, color: '#f59e0b' }}>Couldn't load status: {error}</p>
           ) : !data ? (
-            <p style={{ fontSize: 13, color: '#64748b' }}>Checking…</p>
+            <p className="checking">Checking…</p>
           ) : (
             <>
               <p className="checked-at">Last checked {new Date(data.checkedAt).toLocaleString()}</p>

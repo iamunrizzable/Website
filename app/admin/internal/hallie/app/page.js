@@ -15,23 +15,23 @@ export default function HallieAppPage() {
     <div style={s.page}>
       <a href="/admin" style={s.back}>← Admin tools</a>
       <h1 style={s.h1}>Hallie App</h1>
-      <p style={s.p}>The native iPhone and iPad app. Hallie runs on the device itself, so there is no server model and no rate limit. The app is locked: it opens only after you sign in with the same admin username, password and authenticator code as this site.</p>
+      <p style={s.p}>The native iPhone and iPad app. Hallie runs on the device itself, so there is no server model and no rate limit. Hallie and her tools need a TJB account, the same as on this site.</p>
 
       <div style={s.card}>
         <h2 style={s.h2}>What is in the app</h2>
         <p style={s.p}>• Chat with Hallie, with her full persona, on-device.</p>
         <p style={s.p}>• Ask Hallie in chat to write as you: she drafts emails and DMs in your voice. Drafts only, you send everything yourself.</p>
-        <p style={s.p}>• Admin sign-in. The session is stored in the device Keychain and the app can sign out.</p>
+        <p style={s.p}>• TJB account sign-in, the TikTok moderation tools, the admin tools with an admin sign-in, and the pages of this site. The session is stored in the device Keychain and the app can sign out.</p>
       </div>
 
       <div style={s.card}>
         <h2 style={s.h2}>Status</h2>
-        <p style={s.p}>In development. The app builds in the cloud on every change, but it has not been installed on a device yet. It needs the Apple Developer account and TestFlight before it can be installed.</p>
+        <p style={s.p}>In testing on TestFlight, version 1.0.</p>
       </div>
 
       <div style={s.card}>
         <h2 style={s.h2}>Not in the app yet</h2>
-        <p style={s.p}>Memory, kill switches, security log and the TikTok moderation tools are still on this site only.</p>
+        <p style={s.p}>The security log is still on this site only.</p>
       </div>
     </div>
   );

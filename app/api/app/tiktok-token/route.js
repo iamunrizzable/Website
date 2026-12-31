@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { takeAppLoginCode } from '@/lib/tokens';
 import { SESSION_COOKIE, applySessionCookie, connectProvider } from '@/lib/hallie-identity';
 import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
+import { sealAcct } from '@/lib/tiktok/acct-cookie';
 
 // The Hallie iPhone app trades the one-time code from its TikTok sign-in for
 // the login. The code is single use, lives 2 minutes, and only works with the
@@ -32,7 +33,7 @@ export async function POST(req) {
   // keeps only this reference, the same one the site puts in its cookie.
   const { open_id, business_id, scope } = parked.token;
   const res = json({ ok: true });
-  res.cookies.set('acct_token', JSON.stringify({ open_id, business_id, scope, token_ref: true }), {
+  res.cookies.set('acct_token', sealAcct({ open_id, business_id, scope, token_ref: true }), {
     httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 60 * 60 * 24 * 90, path: '/',
   });
   const subject = String(business_id || open_id || '');

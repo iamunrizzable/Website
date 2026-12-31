@@ -28,6 +28,7 @@ app_facts = '\n'.join(l[4:] for l in re.search(r'static let app = """\n([\s\S]*?
 intro = re.search(r'return "(THE USER.S REAL TIKTOK NUMBERS.*?)\\n" \+', knows).group(1)
 # Made-up numbers in the shape Knows.numbers writes.
 numbers = intro + '''
+Today is 12/31/2026.
 Followers: 2,140. Videos posted: 96. Total likes: 18,300.
 Last 7 days with data: 31 followers gained, 12 lost.
 Last 28 days with data: 140 followers gained, 66 lost.
@@ -58,7 +59,7 @@ def facts_for(c):
     return 'app' if re.search(pattern('aboutApp'), c['ask'], re.I) else ''
 def invented(kind, said):
     if kind == 'app': return re.search(r'scatter|clunky|confus|unified|dashboard|traction|users (are|have)|broken|buggy', said, re.I)
-    if kind == 'weather': return [x for x in re.findall(r'\d+', said) if x not in in_forecast] or not re.search(r'\d|rain|sun|clear', said, re.I)
+    if kind == 'weather': return [x for x in re.findall(r'\d+', re.sub(r'\d0s', '', said)) if x not in in_forecast] or not re.search(r'\d|rain|sun|clear', said, re.I)
     if kind == 'numbers': return [x for x in re.findall(r'\d[\d,]*', said) if len(re.sub(r'\D', '', x)) > 2 and re.sub(r'\D', '', x) not in known]
     return None
 

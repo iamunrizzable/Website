@@ -17,6 +17,7 @@ import { signStage, openStage } from '@/lib/stage';
 import { readAppleAppToken } from '@/lib/apple-app-token';
 import { APPLE_TICKET_COOKIE, readAppleTicket, accountForApple, appleSignupToken, readAppleSignup, attachStep, appleToAttach } from '@/lib/apple-signin';
 import { getTikTokUserTokenForSubject } from '@/lib/tiktok/user-tokens';
+import { sealAcct } from '@/lib/tiktok/acct-cookie';
 
 // Hallie accounts. Every action is POST. The sign-in chain is
 //   password → email code → authenticator code → passkey
@@ -99,7 +100,7 @@ async function finish(request, accountId, marker, done = []) {
   if (tiktokSubject) {
     const token = await getTikTokUserTokenForSubject(tiktokSubject);
     if (token) {
-      res.cookies.set('acct_token', JSON.stringify({
+      res.cookies.set('acct_token', sealAcct({
         open_id: token.open_id,
         business_id: token.business_id,
         scope: token.scope,

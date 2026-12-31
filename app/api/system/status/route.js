@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { getTikTokUserToken, getTikTokUserTokenForSubject } from '@/lib/tiktok/user-tokens';
 import { SESSION_COOKIE, connectionSubject } from '@/lib/hallie-identity';
 import { hasTjbAccess } from '@/lib/tjb-gate';
+import { openAcct, sealAcct } from '@/lib/tiktok/acct-cookie';
 
 // The TikTok connection belongs to the TJB account, but each browser (and the
 // iPhone app) keeps its own reference to it. One that signed in before TikTok
@@ -25,8 +26,9 @@ export async function GET() {
   if (!token) return NextResponse.json({ connected: false });
   const { open_id, business_id, scope } = token;
   const res = NextResponse.json({ connected: true, open_id, business_id, scope });
-  if (!own) {
-    res.cookies.set('acct_token', JSON.stringify({ open_id, business_id, scope, token_ref: true }), {
+  // None yet, or one from before cookies were signed.
+  if (!own || !openAcct(store.get('acct_token')?.value)) {
+    res.cookies.set('acct_token', sealAcct({ open_id, business_id, scope, token_ref: true }), {
       httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 60 * 60 * 24 * 90, path: '/',
     });
   }

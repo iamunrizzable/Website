@@ -116,7 +116,7 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         request = nil; task = nil
         release()
     }
-    private func fail(_ why: String) { stop(); note = why }
+    private func fail(_ why: String) { stop(); release(); note = why }
 
     // These are called back off the main thread, so they are kept apart from it.
     private nonisolated static func allowed() async -> Bool {

@@ -238,6 +238,7 @@ final class ChatModel: ObservableObject {
         guard !typing, !syncBusy, reading.isEmpty, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let wipe = new.isEmpty && isWipe(raw)
         holdSave = wipe
+        syncNote = ""   // about an earlier chat
         voiceTurn = spoken
         voice.hush()
         let past = history

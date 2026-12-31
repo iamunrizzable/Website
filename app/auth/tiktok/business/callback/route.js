@@ -3,6 +3,7 @@ import { exchangeBusinessCode, exchangeBusinessPortalAccountCode } from '@/lib/t
 import { storeBusinessTokens, storeTikTokAccountToken } from '@/lib/tokens';
 import { verifyState, getStateType } from '@/lib/oauth-state';
 import { knownPageUrl } from '@/lib/site-url';
+import { sealAcct } from '@/lib/tiktok/acct-cookie';
 
 const ALLOWED_PATHS = ['/admin/internal/hallie/tiktok/moderation/system'];
 
@@ -37,7 +38,7 @@ export async function GET(request) {
       if (raw.code !== 0) throw new Error(raw.message ?? 'Account token exchange failed');
       const stored = await storeTikTokAccountToken(raw.data ?? raw);
       const response = safeRedirect('/admin/internal/hallie/tiktok/moderation/system?account_connected=1');
-      response.cookies.set('acct_token', JSON.stringify(stored), {
+      response.cookies.set('acct_token', sealAcct(stored), {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',

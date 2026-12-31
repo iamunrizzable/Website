@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getRedis } from '@/lib/tokens';
 import { accountTag, saveHallieChat, loadHallieChats, deleteHallieChat, createHallieChat, openHallieChat, accountIdFromToken } from '@/lib/hallie-chats';
+import { openAcct } from '@/lib/tiktok/acct-cookie';
 import {
   SESSION_COOKIE, connectProvider, readLogin, unlinkProvider, clearSessionCookie, applySessionCookie,
 } from '@/lib/hallie-identity';
@@ -30,8 +31,9 @@ async function signedInAccount() {
     const raw = cookieStore.get('acct_token')?.value;
     if (raw) {
       try {
-        const token = JSON.parse(raw);
-        if (!token.expires_at || Date.now() <= token.expires_at) {
+        // Only a cookie this site signed may open the login that TikTok account belongs to.
+        const token = openAcct(raw);
+        if (token && (!token.expires_at || Date.now() <= token.expires_at)) {
           const subject = accountIdFromToken(token);
           if (subject) {
             try {

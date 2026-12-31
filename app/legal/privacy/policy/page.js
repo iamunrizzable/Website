@@ -44,7 +44,7 @@ export default function PrivacyPolicy() {
         <h1>Privacy Policy</h1>
         <p className="subtitle">
           TJB Management Inc. · Privacy Policy for tjbmanagementinc.com<br />
-          Effective Date: July 24, 2026 · Last Updated: December 30, 2026
+          Effective Date: July 24, 2026 · Last Updated: December 31, 2026
         </p>
 
         <p className="disclaimer disclaimer--intro">
@@ -205,7 +205,7 @@ export default function PrivacyPolicy() {
           </p>
           <ul>
             <li><strong>tiktok_oauth_state</strong> — a short-lived cookie set during TikTok OAuth login flows to prevent cross-site request forgery. Expires after 10 minutes.</li>
-            <li><strong>acct_token</strong> — stores an Operator's TikTok Account Login token for the Hallie Platform. HttpOnly, Secure. Expires after 30 days. See Part II for full detail.</li>
+            <li><strong>acct_token</strong> — a signed reference to an Operator's TikTok connection for the Hallie Platform. The TikTok credentials themselves are stored encrypted on our servers. HttpOnly, Secure. Expires after 90 days. See Part II for full detail.</li>
             <li><strong>hallie_session</strong> — the Hallie login for this browser. It can hold a Google, Apple, X, and TikTok connection at the same time. The login record stores the provider, that provider's account id, and a short label (an email, a name, or an X username). HttpOnly, Secure. Expires after 90 days.</li>
             <li><strong>hallie_return</strong> — where to send you back after Google, Apple, or X sign-in. HttpOnly, Secure. Expires after 10 minutes.</li>
             <li><strong>hallie_pkce</strong> and <strong>hallie_x_state</strong> — set only during X sign-in, to confirm the sign-in was not forged. HttpOnly, Secure. Expire after 10 minutes.</li>
@@ -270,7 +270,7 @@ export default function PrivacyPolicy() {
 
         <div className="section" id="app-chats">
           <h2>2. Your Chats</h2>
-          <p>Hallie's AI runs on your iPhone or iPad, and no AI company receives your messages from the app. Each message you send is also sent to tjbmanagementinc.com, which looks up any live data or tools it needs and checks it for attempts to access protected information. When Hallie looks something up on the internet, her search words go through tjbmanagementinc.com to Wikipedia and the GDELT news index, without your name or account. The pages she reads are opened by your device, in a private browser that keeps nothing afterwards, so those websites see your IP address, the same as if you visited them yourself. Files and photos you give Hallie are read on your device and are not uploaded. Your conversations are saved to your TJB account, so they open in the app on your other devices. You can delete a conversation at any time in the chat.</p>
+          <p>Hallie's AI runs on your iPhone or iPad, and no AI company receives your messages from the app. Each message you send is also sent to tjbmanagementinc.com, which looks up any live data or tools it needs and checks it for attempts to access protected information. When Hallie looks something up on the internet, her search words go through tjbmanagementinc.com to Wikipedia and the GDELT news index, without your name or account. The pages she reads are opened by your device, in a private browser that keeps nothing afterwards, so those websites see your IP address, the same as if you visited them yourself. When you ask Hallie about the weather, your device sends the place you named to Apple, to find it on a map, and its map location to the U.S. National Weather Service, to get the forecast. Your name and account are not sent. Files and photos you give Hallie are read on your device and are not uploaded. Your conversations are saved to your TJB account, so they open in the app on your other devices. You can delete a conversation at any time in the chat.</p>
         </div>
 
         <div className="section" id="app-model">
@@ -310,7 +310,7 @@ export default function PrivacyPolicy() {
         </div>
 
         <footer>
-          <p>Last Updated: December 30, 2026</p>
+          <p>Last Updated: December 31, 2026</p>
           <p>© 2026 TJB Management Inc. All rights reserved.</p>
           <p>The TJB Management Inc. name, logo, website, and Hallie™ are the property of TJB Management Inc. and may not be copied, reproduced, or reused without prior written permission.</p>
           <p>All other logos and trademarks are the property of their respective owners and are not affiliated with or endorsed by TJB Management Inc.</p>
