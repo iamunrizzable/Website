@@ -12,6 +12,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: The voice files can be signed into an iPhone app
+        run: |
+          try() { # a bundle laid out the way Xcode makes it, with the folder under the name given
+            rm -rf t.bundle; mkdir t.bundle; cp -R ios/HallieVoice/Sources/KokoroSwift/VoiceFiles "t.bundle/$1"
+            plutil -create xml1 t.bundle/Info.plist; plutil -insert CFBundleIdentifier -string t.voice t.bundle/Info.plist; plutil -insert CFBundlePackageType -string BNDL t.bundle/Info.plist
+            codesign --force --sign - t.bundle
+          }
+          if try Resources; then echo "seconds: the name Resources signs too"; else echo "seconds: the name Resources is refused"; fi
+          try VoiceFiles && echo "seconds: the name VoiceFiles signs"
       - name: Read real files with the app's file reader
         run: |
           sdk=$(xcrun --sdk macosx --show-sdk-path)

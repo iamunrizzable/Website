@@ -2,6 +2,7 @@
 // Hallie's voice: the Kokoro speech model in Swift. Copied from github.com/mlalma (kokoro-ios 4d6d1d8,
 // MisakiSwift 1.0.6, MLXUtilsLibrary 0.0.6; see each LICENSE) because those pin an older MLX than
 // Hallie's model uses.
+// The copied folders are not called "Resources": iPhone app signing refuses a bundle with a folder of that name.
 import PackageDescription
 
 let mlx: [Target.Dependency] = [.product(name: "MLX", package: "mlx-swift"), .product(name: "MLXNN", package: "mlx-swift")]
@@ -16,8 +17,8 @@ let package = Package(
   ],
   targets: [
     .target(name: "MLXUtilsLibrary", dependencies: mlx + [.product(name: "ZIPFoundation", package: "ZIPFoundation")], exclude: ["LICENSE"]),
-    .target(name: "MisakiSwift", dependencies: mlx + ["MLXUtilsLibrary"], exclude: ["LICENSE"], resources: [.copy("Resources")]),
-    .target(name: "KokoroSwift", dependencies: mlx + [.product(name: "MLXRandom", package: "mlx-swift"), .product(name: "MLXFFT", package: "mlx-swift"), "MisakiSwift", "MLXUtilsLibrary"], exclude: ["LICENSE"], resources: [.copy("Resources")]),
+    .target(name: "MisakiSwift", dependencies: mlx + ["MLXUtilsLibrary"], exclude: ["LICENSE"], resources: [.copy("VoiceFiles")]),
+    .target(name: "KokoroSwift", dependencies: mlx + [.product(name: "MLXRandom", package: "mlx-swift"), .product(name: "MLXFFT", package: "mlx-swift"), "MisakiSwift", "MLXUtilsLibrary"], exclude: ["LICENSE"], resources: [.copy("VoiceFiles")]),
   ],
   swiftLanguageModes: [.v5]
 )
