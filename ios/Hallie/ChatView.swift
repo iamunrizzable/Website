@@ -302,6 +302,11 @@ final class ChatModel: ObservableObject {
     chat: Just answer. No tool needed.
     """
     private static let routerConnect = "connect_account: Anything on the user's own TikTok: check it, scan it, comments, videos, followers, posting."
+    /// Known to the app itself, so a scan never depends on what the site suggests for a message.
+    private static let scanner = ToolInfo(
+        name: "run_comment_scanner",
+        description: "Run the Comment Scanner: scores the comments on the user's TikTok videos and hides the ones that break their filters and rules. All videos, or only the last N.",
+        parameters: ["type": "object", "properties": ["last_n_videos": ["type": "integer"] as [String: any Sendable]] as [String: any Sendable]])
     /// Requests too plain to leave to a guess.
     nonisolated private static let plainDMs = "\\b(dms?|direct messages?|inbox)\\b"
     nonisolated private static let plainScan = "^(?!\\s*(how|why|what|should|write|tell)\\b).*(\\b(scan|check|look|search|go through|clean|hide|remove|delete|find|any|are|is|anyone)\\b.*\\b(negativ\\w*|hate (comments?|speech)|haters?|hateful|toxic\\w*|bull(y|ies|ying)|trolls?|nasty|rude|mean (to|comments?|people)|being mean)\\b|\\bscan\\b.*\\b(tiktok|comments?|videos?|account|page)\\b)"
@@ -393,7 +398,7 @@ final class ChatModel: ObservableObject {
         if says("tik ?tok"), says(Self.plainDMs) { return "out_of_reach" }
         if says(Self.plainScan) {
             if !tiktok.connected { return "connect_account" }
-            if plan.can.contains(where: { $0.hasPrefix("run_comment_scanner:") }) { return "run_comment_scanner" }
+            return Self.scanner.name
         }
         let list = plan.can + (tiktok.connected ? [] : [Self.routerConnect])
         let names = list.compactMap { $0.split(separator: ":").first.map(String.init) } + ["web_search", "out_of_reach", "chat"]
@@ -432,10 +437,12 @@ final class ChatModel: ObservableObject {
             if choice == "connect_account" { return ("Connect your TikTok account with the button below, then ask me again.", ["connect": true]) }
             let web = plan.tools.filter { ["web_search", "read_page"].contains($0.name) }
             switch choice {
-            case "chat", "web_search": plan.tools = web; must = choice == "chat" ? nil : web.first { $0.name == "web_search" }
+            case "chat": break   // she keeps every tool, in case this was the wrong pick
+            case "web_search": plan.tools = web; must = web.first { $0.name == "web_search" }
             case "out_of_reach": plan.tools = []
             default:
                 must = plan.tools.first { $0.name == choice }
+                if must == nil, choice == Self.scanner.name { must = Self.scanner }
                 if must == nil { must = (try? await ToolAPI.find(choice))?.first { $0.name == choice } }
                 if let must { plan.tools = [must] + plan.tools.filter { $0.name != must.name } }
             }
@@ -463,6 +470,7 @@ final class ChatModel: ObservableObject {
 
         let steps = 8
         var checked = false   // a "no" was already looked into once
+        var blank = false     // she already got a second try after writing nothing
         var used: Set<String> = []
         for step in 1...steps {
             turn += 1
@@ -491,6 +499,7 @@ final class ChatModel: ObservableObject {
             }
             guard step < steps, let call = Self.toolCall(out) else {
                 let text = Self.clean(out)
+                if text.isEmpty, !blank, step < steps { blank = true; continue }
                 // She said no, or that she does not know. Look for a tool or the web before the user gets that answer.
                 if !checked, choice != "out_of_reach", step < steps - 1, mail == nil, !sawMail, !plan.tools.isEmpty, Self.gaveUp(text) {
                     checked = true

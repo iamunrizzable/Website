@@ -126,7 +126,7 @@ actor PhoneModel {
     }
 
     /// One reply, or one tool call. `onText` gets everything written so far, every time it grows.
-    func reply(to turns: [ChatTurn], tools: [ToolInfo], maxTokens: Int = 900, temperature: Float = 0.7, onText: @Sendable (String) -> Void) async throws -> String {
+    func reply(to turns: [ChatTurn], tools: [ToolInfo], maxTokens: Int = 900, temperature: Float = 1, onText: @Sendable (String) -> Void) async throws -> String {
         guard !busy else { throw SignInError("Hallie is still answering.") }
         busy = true
         defer {
@@ -169,7 +169,7 @@ actor PhoneModel {
         }
         guard start.text.tokens.size < 16_000 else { throw SignInError("This conversation is too long. Start a new one.") }
 
-        var settings = GenerateParameters(maxTokens: maxTokens, temperature: temperature, topP: 0.8, topK: 20)
+        var settings = GenerateParameters(maxTokens: maxTokens, temperature: temperature, topP: 0.95, topK: 64)   // Google's own settings for this model
         settings.prefill.stepSize = 512
         settings.prefill.progress = { _, _ in ScreenGate.shared.wait() }
         try Task.checkCancellation()

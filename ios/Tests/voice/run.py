@@ -5,6 +5,8 @@ import json, os, re, sys, time, urllib.request
 which, shard, shards = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 here = os.path.dirname(os.path.abspath(__file__))
 swift = open(os.path.join(here, '../../Hallie/ChatView.swift')).read()
+brain = open(os.path.join(here, '../../Hallie/Brain.swift')).read()
+sample = [float(x) for x in (re.search(r'temperature: Float = ([\d.]+)', brain).group(1), *re.search(r'topP: ([\d.]+), topK: (\d+)\)', brain).groups())]
 gave_up = [m.replace('\\\\', '\\') for m in re.findall(r'let (?:no|unknown) = "(.*)"\n', swift)]
 
 def text_of(name):
@@ -28,8 +30,8 @@ def choose(c):
     said = ask([{'role': 'system', 'content': router + '\n'.join(lines + [router_end])}, {'role': 'user', 'content': f"Message: {c['ask']}\n\nName:"}], [], temperature=0, limit=14).get('content') or ''
     return next((n for n in sorted(names, key=len, reverse=True) if n in said), 'chat')
 
-def ask(messages, tools, seed=7, temperature=0.7, limit=220):
-    body = {'messages': messages, 'temperature': temperature, 'top_p': 0.8, 'top_k': 20, 'max_tokens': limit, 'seed': seed, 'chat_template_kwargs': {'enable_thinking': False}}
+def ask(messages, tools, seed=7, temperature=sample[0], limit=220):
+    body = {'messages': messages, 'temperature': temperature, 'top_p': sample[1], 'top_k': int(sample[2]), 'max_tokens': limit, 'seed': seed, 'chat_template_kwargs': {'enable_thinking': False}}
     if tools: body['tools'] = tools
     r = urllib.request.Request('http://127.0.0.1:8080/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
     return json.load(urllib.request.urlopen(r, timeout=240))['choices'][0]['message']
@@ -47,7 +49,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         web = [t for t in tools if t['function']['name'] in ('web_search', 'read_page')]
         named = [t for t in tools + c['find'] if t['function']['name'] == pick]
         if pick == 'out_of_reach': tools = []
-        elif pick in ('chat', 'web_search'): tools = web + [t for t in tools if t['function']['name'] == 'connect_account']
+        elif pick == 'web_search': tools = web + [t for t in tools if t['function']['name'] == 'connect_account']
         if pick not in ('out_of_reach', 'chat'): must = pick
         msgs[0]['content'] += '\n\n' + c['limits'] if pick == 'out_of_reach' else c['tiktok']
         plain = msgs[0]['content']
