@@ -196,7 +196,8 @@ enum TikTokAPI {
 
     // MARK: Comment scanner
     /// Scores every comment with the website's own scorer and hides what it says to hide.
-    static func sync(maxVideos: Int?) async -> SiteReply {
+    /// With `hide` off it only looks, and marks what it would hide as "flagged".
+    static func sync(maxVideos: Int?, hide wanted: Bool = true) async -> SiteReply {
         guard let score = Scorer() else { return failed("The comment scorer could not start.") }
         var videos: [JSON] = [], cursor = "0", stopped: String?
         while true {
@@ -224,12 +225,12 @@ enum TikTokAPI {
                 let text = c.str("text") ?? ""
                 var gone = false
                 let bad = score.hides(text)
-                if bad, c.str("status") != "HIDDEN" {
+                if wanted, bad, c.str("status") != "HIDDEN" {
                     let h = await hide(true, comment: c.str("comment_id") ?? "", video: id)
                     // Counted only when TikTok says it worked.
                     if let e = h.error { errors += 1; problem = problem ?? e } else { gone = true; hidden += 1 }
                 }
-                var row: JSON = ["username": c.str("username") ?? "unknown", "text": text, "action": gone ? "hidden" : "ok", "video_id": id,
+                var row: JSON = ["username": c.str("username") ?? "unknown", "text": text, "action": gone ? "hidden" : !wanted && bad && c.str("status") != "HIDDEN" ? "flagged" : "ok", "video_id": id, "comment_id": c.str("comment_id") ?? "",
                                  "video_caption": caption.count > 90 ? String(caption.prefix(89)) + "…" : caption]
                 if bad, c.str("status") == "HIDDEN" { row["already"] = true }
                 if let link { row["video_url"] = link }

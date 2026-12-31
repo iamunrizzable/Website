@@ -1,35 +1,60 @@
 import Foundation
 
-/// The comment scan Hallie runs from the chat, and what it found, so she can answer questions about it.
+/// The comment scan Hallie runs from the chat. It only looks: she shows what she wants to hide, and hides
+/// exactly those after the Confirm tap. She keeps the result, so she can answer questions about it.
 /// The comments stay on this device and are gone when the app closes.
 struct Scans {
-    struct Hit: Equatable { let who: String, text: String, video: String }
-    private(set) var checked = 0, videos = 0, hidden: [Hit] = [], already = 0, failed = 0, why = ""
+    struct Hit: Equatable { let id: String, videoId: String, who: String, text: String, video: String }
+    enum Step { case shown, hidden, left }
+    static let most = 20   // in one card, so everything on it can be read
+    private(set) var checked = 0, videos = 0, flagged: [Hit] = [], already = 0, missed = 0, why = ""
+    private(set) var step = Step.shown, gone: [Hit] = []
 
     init(_ j: JSON) {
         func n(_ k: String) -> Int { (j[k] as? NSNumber)?.intValue ?? 0 }
-        checked = n("synced"); videos = n("videos"); failed = n("commentErrors")
+        checked = n("synced"); videos = n("videos"); missed = n("commentErrors")
         why = j["commentError"] as? String ?? j["stoppedEarly"] as? String ?? ""
-        if j["stoppedEarly"] is String { failed += 1 }
+        if j["stoppedEarly"] is String { missed += 1 }
         for c in j["comments"] as? [JSON] ?? [] {
-            if c["action"] as? String == "hidden" { hidden.append(Hit(who: c["username"] as? String ?? "unknown", text: c["text"] as? String ?? "", video: c["video_caption"] as? String ?? "")) }
+            func s(_ k: String) -> String { c[k] as? String ?? "" }
+            if s("action") == "flagged" { flagged.append(Hit(id: s("comment_id"), videoId: s("video_id"), who: s("username"), text: s("text"), video: s("video_caption"))) }
             else if c["already"] as? Bool == true { already += 1 }
         }
     }
     private static func count(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+    private static func list(_ hits: [Hit]) -> String {
+        hits.enumerated().map { "\($0.offset + 1). @\($0.element.who): “\($0.element.text.prefix(200))”" + ($0.element.video.isEmpty ? "" : " on “\($0.element.video.prefix(50))”") }.joined(separator: "\n")
+    }
     private var rest: String {
         (already > 0 ? " \(Self.count(already, "other")) had been hidden before." : "")
-            + (failed > 0 ? " TikTok refused \(Self.count(failed, "request")), so I may have missed some\(why.isEmpty ? "." : ": \(why)")" : "")
+            + (missed > 0 ? " TikTok refused \(Self.count(missed, "request")), so I may have missed some\(why.isEmpty ? "." : ": \(why)")" : "")
     }
-    static let start = "Done. I checked "
-    var done: String {
+    /// What the card shows and Confirm hides: nothing else.
+    var batch: [Hit] { Array(flagged.prefix(Self.most)) }
+    static let start = "I checked "
+    var found: String {
         Self.start + "\(Self.count(checked, "comment")) on \(Self.count(videos, "video"))"
-            + (hidden.isEmpty ? " and nothing new needed hiding." : " and hid \(hidden.count). Ask me which ones if you want to see them.") + rest
+            + (flagged.isEmpty ? " and nothing new needed hiding."
+               : ". \(flagged.count == 1 ? "This one breaks" : "These \(batch.count) break") your filters. Take a look before I hide \(flagged.count == 1 ? "it" : "them")."
+                 + (flagged.count > batch.count ? " There are \(flagged.count - batch.count) more after this." : "")) + rest
     }
+    var card: String { Slurs.bleep("Hide \(Self.count(batch.count, "comment")):\n" + Self.list(batch)) }
+
+    mutating func hid(_ hits: [Hit], why: String) -> String {
+        step = .hidden; gone = hits
+        let left = flagged.count - batch.count
+        return (hits.count == batch.count ? "Done. I hid \(Self.count(hits.count, "comment"))."
+                : "I hid \(hits.count) of \(Self.count(batch.count, "comment")). TikTok refused the rest\(why.isEmpty ? "." : ": \(why)")")
+            + (left > 0 ? " Ask me to scan again for the other \(left)." : "")
+    }
+    mutating func cancel() { step = .left }
     var answer: String {
-        guard !hidden.isEmpty else { return "No, nothing new got flagged. I checked \(Self.count(checked, "comment")) on \(Self.count(videos, "video"))." + rest }
-        let list = hidden.prefix(8).map { "@\($0.who): “\($0.text.prefix(140))”" + ($0.video.isEmpty ? "" : " on “\($0.video.prefix(50))”") }.joined(separator: "\n")
-        return "Yes, I flagged and hid \(hidden.count) out of \(Self.count(checked, "comment")):\n" + list + (hidden.count > 8 ? "\nand \(hidden.count - 8) more. The Comment Scanner in Moderation can show every one." : "") + rest
+        guard !flagged.isEmpty else { return "No, nothing new got flagged. I checked \(Self.count(checked, "comment")) on \(Self.count(videos, "video"))." + rest }
+        switch step {
+        case .shown: return "Yes, I flagged \(flagged.count) out of \(Self.count(checked, "comment")). Nothing is hidden until you tap Confirm:\n" + Self.list(batch) + rest
+        case .left: return "Yes, I flagged \(flagged.count) out of \(Self.count(checked, "comment")), and you told me to leave them up:\n" + Self.list(batch) + rest
+        case .hidden: return "Yes, I flagged \(flagged.count) out of \(Self.count(checked, "comment")) and hid \(gone.count):\n" + Self.list(gone) + rest
+        }
     }
 
     static let none = "I don't have a scan to look back at right now. Say “scan my comments” and I'll run one, then I can tell you exactly what I flagged."
@@ -44,10 +69,9 @@ struct Scans {
         return says(past) && says(found) || ran && says(result)
     }
     /// "my last 5 videos"
-    static func most(_ s: String) -> Int? {
+    static func newest(_ s: String) -> Int? {
         guard let r = s.range(of: "(?:last|latest|newest|recent) \\d{1,3} (?:tiktok )?(?:videos?|posts?|tiktoks?)", options: [.regularExpression, .caseInsensitive]),
               let n = Int(s[r].filter(\.isNumber)), n > 0 else { return nil }
         return n
     }
-    static func summary(_ most: Int?) -> String { "Scan comments and auto-hide flagged ones on " + (most.map { "your last \(count($0, "video"))" } ?? "all your videos") }
 }
