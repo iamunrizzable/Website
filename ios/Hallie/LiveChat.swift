@@ -27,7 +27,7 @@ struct LiveChat {
     mutating func next(onlyCalled: Bool, now: Date = Date(), skip: (Comment) -> Bool) -> Comment? {
         waiting.removeAll { now.timeIntervalSince($0.at) > 45 }
         func worth(_ c: Comment) -> Int {
-            let called = Self.says(c.text, "\\b(hallie|halley|hallie's|@hallie)\\b")
+            let called = Self.says(c.text, "\\b(hallie|halley|halle|hali)\\b")
             if onlyCalled, !called { return 0 }
             if !called, let last = answered[c.name], now.timeIntervalSince(last) < 60 { return 0 }
             return (called ? 4 : 0) + (Self.says(c.text, "\\?|^(who|what|when|where|why|how|can|do|does|did|is|are|will|should)\\b") ? 2 : 0) + (c.text.count >= 12 ? 1 : 0)

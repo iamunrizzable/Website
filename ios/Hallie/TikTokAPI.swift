@@ -223,13 +223,15 @@ enum TikTokAPI {
             for c in r.data["comments"] as? [JSON] ?? [] {
                 let text = c.str("text") ?? ""
                 var gone = false
-                if score.hides(text), c.str("status") != "HIDDEN" {
+                let bad = score.hides(text)
+                if bad, c.str("status") != "HIDDEN" {
                     let h = await hide(true, comment: c.str("comment_id") ?? "", video: id)
                     // Counted only when TikTok says it worked.
                     if let e = h.error { errors += 1; problem = problem ?? e } else { gone = true; hidden += 1 }
                 }
                 var row: JSON = ["username": c.str("username") ?? "unknown", "text": text, "action": gone ? "hidden" : "ok", "video_id": id,
                                  "video_caption": caption.count > 90 ? String(caption.prefix(89)) + "…" : caption]
+                if bad, c.str("status") == "HIDDEN" { row["already"] = true }
                 if let link { row["video_url"] = link }
                 processed.append(row)
             }

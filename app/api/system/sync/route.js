@@ -104,13 +104,15 @@ export async function POST(request) {
         synced++;
         let wasHidden = false;
         if (action === 'hide' && comment.status !== 'HIDDEN') {
-          await fetch(`${BASE}/business/comment/hide/`, {
+          const res = await fetch(`${BASE}/business/comment/hide/`, {
             method: 'POST',
             headers,
             body: JSON.stringify({ business_id: businessId, comment_id: comment.comment_id, action: 'HIDE', video_id: video.item_id }),
           });
-          hidden++;
-          wasHidden = true;
+          // Counted only when TikTok says it worked.
+          const answer = await parseSafe(res);
+          if (answer.code) { commentErrors++; commentError = commentError || answer.message || `TikTok error ${answer.code}`; }
+          else { hidden++; wasHidden = true; }
         }
         processed.push({
           comment_id: comment.comment_id,

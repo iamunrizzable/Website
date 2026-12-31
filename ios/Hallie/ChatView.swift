@@ -60,7 +60,7 @@ final class ChatModel: ObservableObject {
     private var mailJobs: [String: MailJob] = [:]
     private var plans: [String: Planner.Plan] = [:]
     private static let kept = "(This answer used your email, so it was only shown on your device.)"
-    private func forgetFiles() { sawMail = false; mailJobs = [:]; waiting = []; files = []; sawPrivate = false; fileError = ""; adding?.cancel(); voiceTurn = false; voice.hush() }
+    private func forgetFiles() { lastScan = nil; scans = [:]; sawMail = false; mailJobs = [:]; waiting = []; files = []; sawPrivate = false; fileError = ""; adding?.cancel(); voiceTurn = false; voice.hush() }
     private var adding: Task<Void, Never>?
 
     /// Reads files off the main thread, one after another.
@@ -94,6 +94,8 @@ final class ChatModel: ObservableObject {
         didSet { UserDefaults.standard.set(speakReplies, forKey: "speak_replies"); if !speakReplies { voice.hush() } }
     }
     private var turn = 0
+    private var scans: [String: Int?] = [:]   // scans waiting for Confirm, and for how many videos
+    private var lastScan: Scans?
     private var tag: String?
     private var holdSave = false
     private var saving: Task<Void, Never>?
@@ -475,9 +477,18 @@ final class ChatModel: ObservableObject {
         if new.isEmpty, MailSetup.wants(raw) { return (MailAccount.shared.login == nil ? MailSetup.reply(to: raw) : MailSetup.already, [:]) }
         if new.isEmpty, MailAccount.shared.login == nil, MailSetup.goesOn(raw, after: said) { mailSheet = true; return (MailSetup.opened, [:]) }
 
+        let wantsMail = MailTools.wants(raw)
+        // Scans need no thinking: the app does them itself. Leaving it to her, or to what the site fetched
+        // for "my videos", is how she ended up only saying she would scan.
+        if new.isEmpty, !wantsMail, (files.isEmpty && !sawMail) || Knows.says(raw, "\\b(tik ?tok|comments?|videos?)\\b") {
+            if Scans.asks(raw, ran: lastScan != nil) {
+                sawPrivate = true
+                return (lastScan?.answer ?? messages.last { !$0.fromUser && $0.text.hasPrefix(Scans.start) }.map { "Here is what that scan found: " + $0.text.dropFirst("Done. ".count) } ?? Scans.none, [:])
+            }
+            if Knows.says(raw, Self.plainScan) { return scan(Scans.most(raw)) }
+        }
         if !files.isEmpty || !plan.prefetched.isEmpty { sawPrivate = true }
         let own = FileTools.list(files)
-        let wantsMail = MailTools.wants(raw)
         let mail = wantsMail || sawMail ? MailAccount.shared.login : nil
         // With a file or email in front of her, or live data already fetched, that is what the message is about.
         var choice = "chat", must: ToolInfo?, facts = "", least = 0.0   // least: from what size her figures are checked
@@ -645,6 +656,8 @@ final class ChatModel: ObservableObject {
                         return (note, ["pendingAction": ["id": id, "summary": job.summary(from: mail.address)] as JSON])
                     }
                 } catch { result = "Error: \(error.localizedDescription)" }
+            } else if call.name == Self.scanner.name {
+                return scan((call.args["last_n_videos"] as? NSNumber)?.intValue)
             } else if call.name == "web_search", sawPrivate, leaks(call.args["query"] as? String ?? "", typed) {
                 result = "Not searched, to keep private information on this device. Search again with only words the user wrote, or ask the user what to look up."
             } else if call.name == "connect_account" {
@@ -673,6 +686,15 @@ final class ChatModel: ObservableObject {
             turns.append(ChatTurn(role: "tool", content: result))
         }
         return ("Sorry, that took too many steps for me. Try asking for one thing at a time.", [:])
+    }
+    /// The card that starts a scan. Nothing is hidden before the Confirm tap.
+    private func scan(_ most: Int?) -> (text: String, data: JSON) {
+        guard tiktok.connected else { return ("Connect your TikTok account with the button below, then ask me again.", ["connect": true]) }
+        // An older card still open must not be tapped by mistake.
+        for i in messages.indices where messages[i].state == .open && scans[messages[i].pending?.id ?? ""] != nil { messages[i].state = .cancelled }
+        let most = most.flatMap { $0 > 0 ? $0 : nil }, id = "scan-" + UUID().uuidString
+        scans[id] = .some(most)
+        return ("Please confirm this:", ["pendingAction": ["id": id, "summary": Scans.summary(most)] as JSON])
     }
     private func signedOut() -> (text: String, data: JSON) {
         session.isAdmin ? ("Your admin session expired. Log in again with the button below and ask me again.", ["adminLogin": true])
@@ -752,6 +774,24 @@ final class ChatModel: ObservableObject {
                 catch { said = error.localizedDescription; set(m.id, .open) }
                 typing = false
                 add(said)
+                saveSoon()
+            }
+            return
+        }
+        if let most = scans[p.id] {
+            set(m.id, .confirming)
+            typing = true
+            activity = "Scanning your comments…"
+            Task {
+                let r = await TikTokAPI.sync(maxVideos: most)
+                typing = false; activity = ""
+                if let e = r.error { set(m.id, .open); add("The scan didn't go through. TikTok said: \(e)") }
+                else {
+                    let found = Scans(r.json)
+                    lastScan = found; scans[p.id] = nil; sawPrivate = true
+                    set(m.id, .done)
+                    add(found.done)
+                }
                 saveSoon()
             }
             return
