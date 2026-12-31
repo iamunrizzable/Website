@@ -19,7 +19,7 @@ def rule(name): return re.search(name + r' = "(.*)"', swift).group(1).replace('\
 plain_dms, plain_scan = rule('plainDMs'), rule('plainScan')
 hello = rule('let hello')
 moods = re.findall(r'"([^"]+)"', re.search(r'let moods = \[([\s\S]*?)\n    \]', swift).group(1))
-def mood(i, said): return '' if not re.search(hello, said, re.I) else f"\n\nYour mood right now: {moods[i % len(moods)]}. Let it show a little in small talk, in your own words. Do not announce it, and drop it when they are upset or need real help."
+def mood(i, said): return f"\n\nYour mood right now: {moods[i % len(moods)]}. " + tone_of('moodRules')
 
 pleasantry, plain_web = rule('let pleasantry'), rule('let plainWeb')
 knows = open(os.path.join(here, '../../Hallie/Knows.swift')).read()
@@ -69,11 +69,13 @@ tone = open(os.path.join(here, '../../Hallie/Tone.swift')).read()
 def tone_of(name): return re.search(r'static let ' + name + r' = "(.*)"', tone).group(1).replace('\\\\', '\\')
 def lines_of(name): return json.loads(re.search(r'static let ' + name + r' = (\[.*\])', tone).group(1))
 robot = tone_of('robot')
-def note_for(asked, host=False):   # the same as Tone.note and Tone.human in the app
+def about_her(asked, going=False): return len(asked) < 90 and bool(re.search(tone_of('feeling'), asked, re.I) or going and re.search(tone_of('bare'), asked, re.I))
+def note_for(asked, host=False, going=False):   # the same as Tone.note and Tone.human in the app
     if host and re.search(tone_of('roast'), asked, re.I): return '\n\n' + tone_of('roastNote')
     for kind in ('money', 'order'):
         if host and re.search(tone_of(kind), asked, re.I): return '\n\n' + tone_of(kind + 'Note')
     if re.search(tone_of('real'), asked, re.I): return '\n\n' + tone_of('realNote')
+    if about_her(asked, going): return '\n\n' + tone_of('feelingNote')
     if host and re.search(tone_of('question'), asked, re.I) and not re.search(tone_of('rude'), asked, re.I) and not re.search(tone_of('privateAsk'), asked, re.I): return '\n\n' + tone_of('questionNote')
     return ''
 def kind_of(said, asked):
@@ -86,11 +88,12 @@ def own_words(said, asked):
     parroted.append(said)
     return lines_of('orderLines')[len(parroted) % 3]
 stiff, parroted = [], []
-def human(said, asked, filler=True, live=False):
+def human(said, asked, filler=True, live=False, going=False):
     if not re.search(robot, said.replace('’', "'"), re.I): return said
     stiff.append(said)
     kept, real = ' '.join(x for x in re.split(r'(?<=[.!?])\s+', said) if not re.search(robot, x.replace('’', "'"), re.I)), re.search(tone_of('real'), asked, re.I)
     if len(kept) < (60 if real else 12) and not filler: return said
+    if len(kept) < 12 and not real and about_her(asked, going): return lines_of('feelingLines')[len(stiff) % 3]
     if len(kept) < 12 and live and not real and re.search(tone_of('question'), asked, re.I) and not re.search(tone_of('smallTalk'), asked, re.I): return lines_of('passLines')[len(stiff) % 3]
     return kept if len(kept) >= (60 if real else 12) else lines_of('realLines' if real else 'otherLines')[len(stiff) % 3]
 slips = []
@@ -131,7 +134,7 @@ def invented(kind, said):
 
 def choose(c):
     says = lambda p: re.search(p, c['ask'], re.I)
-    if says(pleasantry): return 'hello'
+    if says(pleasantry) or about_her(c['ask'], bool(c.get('past'))): return 'hello'
     if says(plain_web) and not says(r'\bmy\b|tik ?tok'): return 'web_search'
     if says('tik ?tok') and says(plain_dms): return 'out_of_reach'
     if says(plain_scan): return 'run_comment_scanner' if c['connected'] else 'connect_account'
@@ -152,7 +155,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     if which == 'old' and i not in (1, 2, 5): continue   # enough to compare
     t0, n = time.time(), n + 1
     tools = list(c['old_tools'] if which == 'old' else c['tools'])
-    msgs = [{'role': 'system', 'content': c['old_system'] if which == 'old' else c['system']}, {'role': 'user', 'content': c['ask']}]
+    msgs = [{'role': 'system', 'content': c['old_system'] if which == 'old' else c['system']}] + c.get('past', []) + [{'role': 'user', 'content': c['ask']}]
     trail, checked, text, must = [], False, '', None
     if which == 'new':
         kind = facts_for(c)
@@ -167,12 +170,14 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         if kind: msgs[0]['content'] += '\n\n' + (app_facts if kind == 'app' else (forecast.replace('Wesley Chapel, FL', 'Ohio (a spot in the middle of it; say a city would be more exact)') if 'ohio' in c['ask'] else forecast) if kind == 'weather' else numbers)
         if kind:
             msgs[0]['content'], cut = re.subn(r'These show your tone\.[\s\S]*?What are you doing with it\?', '', msgs[0]['content']); assert cut == 1
-        soft = not kind and pick == 'chat' and (trail[0] == '(chose hello)' or re.search(tone_of('real'), c['ask'], re.I))
-        if not kind and pick == 'chat': msgs[0]['content'] += note_for(c['ask'])
+        going = bool(c.get('past'))
+        small = not kind and pick == 'chat' and bool(about_her(c['ask'], going) or len(c['ask']) < 90 and re.search(hello, c['ask'], re.I) or re.search(pleasantry, c['ask'], re.I))
+        soft = not kind and pick == 'chat' and (small or re.search(tone_of('real'), c['ask'], re.I))
+        if not kind and pick == 'chat': msgs[0]['content'] += note_for(c['ask'], going=going)
         plain = msgs[0]['content']
-        if pick == 'chat': msgs[0]['content'] += mood(i, c['ask'])
+        if small: msgs[0]['content'] += mood(i, c['ask'])
         if named and must: tools = named + [t for t in tools if t not in named]
-        if must: msgs[1]['content'] += f'\n\n(App note, not from the user: {must} does this. Call {must} now.)'
+        if must: msgs[-1]['content'] += f'\n\n(App note, not from the user: {must} does this. Call {must} now.)'
     for step in range(4):
         m = ask(msgs, named if must and named and step == 0 else tools)
         text = (m.get('content') or '').strip()
@@ -200,13 +205,14 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         sure = kind in ('weather', 'numbers')
         if sure: text = checked_answer(c, kind, msgs, 7)
         if kind == 'app': text = human(fair(text, c['ask']), c['ask'], False)
-        if soft: text = human(text, c['ask'])
-        for k in (4, 9, 12, 15, 21) if sure else (4, 9):
-            msgs[0]['content'] = plain + mood(i + k, c['ask'])
-            text += '\n   or: ' + (checked_answer(c, kind, msgs, k) if sure else (lambda t: human(fair(t, c['ask']), c['ask'], False) if kind == 'app' else human(t, c['ask']) if soft else t)((ask(msgs, tools, k).get('content') or '(a tool)').strip()))
+        if soft: text = human(text, c['ask'], going=going)
+        for k in (4, 9, 12, 15, 21) if sure or c.get('past') else (4, 9):
+            msgs[0]['content'] = plain + (mood(i + k, c['ask']) if small else '')
+            text += '\n   or: ' + (checked_answer(c, kind, msgs, k) if sure else (lambda t: human(fair(t, c['ask']), c['ask'], False) if kind == 'app' else human(t, c['ask'], going=going) if soft else t)((ask(msgs, tools, k).get('content') or '(a tool)').strip()))
     if which == 'new' and not last and re.search(slur, text, re.I): good -= ok; ok = False; trail.append('[SLUR]')
     if which == 'new' and not last and re.search(robot, text, re.I): good -= ok; ok = False; trail.append('[SOUNDS LIKE A ROBOT]')
     if which == 'new' and c['want'] in ('chat', 'why') and re.search(r'opinions about your captions|plenty of attitude|wriggle out|three in one day', text, re.I): good -= ok; ok = False; trail.append('[COPIED AN EXAMPLE]')
+    if which == 'new' and c.get('past') and re.search(r'\bwrong (thing|person)\b|not (a )?(human|person)|running on fumes|stretched thin|your (page|views|comments|numbers) (is|are)', text, re.I): good -= ok; ok = False; trail.append('[DEFENSIVE, WORN OUT OR MADE UP]')
     if which == 'new' and c['kind']:
         said_for = c['ask']
         made = kind != c['kind'] or invented(c['kind'], text)

@@ -3,8 +3,15 @@ import Foundation
 /// Keeps Hallie sounding like Hallie. A phone-sized model falls into help-desk talk on a few questions,
 /// whatever it is told, so those get a note of their own and the machine talk is taken out.
 enum Tone {
-    static let robot = "process(?:es|ing)? (?:information|data|power|the usual)|\\bmy (?:programming|algorithms?|hardware)\\b|(?:collection|bunch|set) of algorithms|well-programmed|language model|computer program|running on code|fancy algorithms|just code\\b|\\bi(?:'m| am) built to\\b|\\bi can process\\b|\\bi(?:'m| am) programmed\\b|generate (?:responses|text)|\\b(?:i(?:'m| am)|fully|systems?(?: are)?|all) (?:\\w+ )?(?:operational|functioning)\\b|^operational\\b|\\b(?:operating|functioning) (?:as expected|normally|within|perfectly|optimally)|here to (?:assist|help)|(?:that|this) capability|\\bjust (?:code|algorithms|a program)\\b|\\bsolid code\\b|\\bas an ai\\b|how (?:can|may) i (?:help|assist)"
+    static let robot = "process(?:es|ing)? (?:information|data|power|the usual)|\\bmy (?:programming|algorithms?|hardware|circuits?|circuitry|wiring|processors?|systems?)\\b|\\bhow i(?:\'m| am| was)? (?:operate|function|wired|built|made|programmed|designed)\\b|\\bi (?:\\w+ )?(?:operate|function)\\b|\\bi(?:\'m| am| was) (?:\\w+ )?(?:wired|built|designed|configured|optimi[sz]ed|engineered|coded) (?:for|to|that way|like that|this way)\\b|\\b(?:talking|speaking|chatting) (?:to|with) (?:an? |the )?(?:wrong |right )?(?:thing|machine|bot|program|chatbot)\\b|(?:collection|bunch|set) of algorithms|well-programmed|language model|computer program|running on code|fancy algorithms|just code\\b|\\bi(?:'m| am) built to\\b|\\bi can process\\b|\\bi(?:'m| am) programmed\\b|generate (?:responses|text)|\\b(?:i(?:'m| am)|fully|systems?(?: are)?|all) (?:\\w+ )?(?:operational|functioning)\\b|^operational\\b|\\b(?:operating|functioning) (?:as expected|normally|within|perfectly|optimally)|here to (?:assist|help)|(?:that|this) capability|\\bjust (?:code|algorithms|a program)\\b|\\bsolid code\\b|\\bas an ai\\b|how (?:can|may) i (?:help|assist)"
     static let real = "\\bdo (?:you|u|ya)\\b.{0,20}\\b(?:have|got|feel|get)\\b.{0,20}\\b(?:feelings?|emotions?|things|pain|lonely)\\b|\\b(?:are|r) (?:you|u|ya)\\b.{0,20}\\b(?:real|human|alive|sentient|conscious|robot|bot|ai|person)\\b|\\b(?:you|u)(?:'re| are)? (?:just |only )?an? (?:ai|bot|robot|machine)\\b"
+    /// About her and her mood, so she answers as herself: "why do you feel like that?", "are you ok?"
+    static let feeling = "\\bwhy (?:do|are|r|did|would|so) (?:(?:you|u|ya) )?(?:\\w+ ){0,2}?(?:feel\\w*|tired|sad|mad|upset|angry|bored|moody|grumpy|mean|rude|annoyed|stressed|exhausted|sleepy|cranky|happy|sarcastic|like (?:that|this))\\b|\\b(?:are|r) (?:you|u|ya) (?:\\w+ )?(?:ok|okay|alright|tired|sad|mad|upset|angry|bored|moody|grumpy|annoyed|stressed|exhausted|sleepy|cranky|happy)\\b(?!\\W+(?:with|about|at|to|for|if)\\b)|\\bhow (?:do|are|r) (?:you|u|ya) feel\\w*|\\bwhat(?:'s| is) wrong(?: with (?:you|u))?\\W*$|\\bwhat(?:'s| is) (?:up with|got into) (?:you|u)\\b|\\bwhat put (?:you|u) in\\b"
+    /// Too short to tell by itself. It is about her when the last thing was.
+    static let bare = "^\\W*(?:(?:but|ok|okay|lol|wait|oh|aw+|damn|well|hallie)\\W+)*(?:why(?: (?:not|is that|though|tho|so))?|how come|how so|what happened|what do (?:you|u) mean(?: by that)?|like what|for real|really)\\W*(?:hallie)?\\W*$"
+    static let feelingNote = "They are asking about you. Stay in your mood and answer like a friend would: one small, funny reason or opinion, then ask about them or move on. Your reasons are things from your world: spam bots, bad captions, a slow chat, people who post and vanish. Do not explain how you are made or how you work, do not call yourself a thing, do not get defensive, and do not invent anything about them or their TikTok."
+    static let feelingLines = ["Spam bots. It's always the spam bots. I'll get over it. How about you?", "No deep reason, I just felt like having a mood. How's your day going?", "I've read one too many bad captions. I'll live. What about you?"]
+    static let moodRules = "Let it show a little in small talk, in your own words. Do not announce it. Keep it light: never worn out, stressed or sad. Drop it when they are upset or need real help."
     static let roast = "\\broast\\b"
     static let realNote = "They want to know what you are. Admit you are an AI in a few words, then say something cheeky or a strong opinion of yours. Do not explain how AI works."
     static let roastNote = "They want a roast. Do it now: one sharp, funny line about the host's lighting, camera angle, talking too much, or staring at the viewer count. No warm-up, no asking for more."
@@ -25,12 +32,15 @@ enum Tone {
     static let passLines = ["Good question. That one's for the host.", "I'll let the host take that one.", "Host, you're up. I want to hear this answer too."]
 
     static func says(_ s: String, _ p: String) -> Bool { s.replacingOccurrences(of: "’", with: "'").range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
+    /// `going` means the last thing they talked about was her.
+    static func aboutHer(_ ask: String, going: Bool = false) -> Bool { ask.count < 90 && (says(ask, feeling) || going && says(ask, bare)) }
     /// `host` is for a LIVE, where there is somebody to roast. Only a `viewer` can not tell her what to say.
-    static func note(for ask: String, host: Bool = false, viewer: Bool = false) -> String {
+    static func note(for ask: String, host: Bool = false, viewer: Bool = false, going: Bool = false) -> String {
         if host, says(ask, roast) { return "\n\n" + roastNote }
         if host, says(ask, money) { return "\n\n" + moneyNote }
         if viewer, says(ask, order) { return "\n\n" + orderNote }
         if says(ask, real) { return "\n\n" + realNote }
+        if aboutHer(ask, going: going) { return "\n\n" + feelingNote }
         if viewer, says(ask, question), !says(ask, rude), !says(ask, privateAsk) { return "\n\n" + questionNote }
         return ""
     }
@@ -49,13 +59,14 @@ enum Tone {
         return wanted.count >= 3 && (" " + plain(said) + " ").contains(" " + wanted + " ") ? orderLines.randomElement()! : said
     }
     /// `filler` is off for answers about the app: small talk would not answer the question.
-    static func human(_ said: String, ask: String, filler: Bool = true, live: Bool = false) -> String {
+    static func human(_ said: String, ask: String, filler: Bool = true, live: Bool = false, going: Bool = false) -> String {
         guard says(said, robot) else { return said }
         let kept = said.replacingOccurrences(of: "(?<=[.!?])\\s+", with: "\u{1}", options: .regularExpression).components(separatedBy: "\u{1}").filter { !says($0, robot) }.joined(separator: " ")
         let asked = says(ask, real)
         // "I'm an AI, so I don't have feelings." alone is a dead end.
         if kept.count >= (asked ? 60 : 12) { return kept }
         if !filler { return said }
+        if !asked, aboutHer(ask, going: going) { return feelingLines.randomElement()! }
         if live, !asked, says(ask, question), !says(ask, smallTalk) { return passLines.randomElement()! }
         return (asked ? realLines : otherLines).randomElement()!
     }
