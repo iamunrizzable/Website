@@ -158,7 +158,7 @@ export default function HallieTikTokLegal() {
           <h3>How data is protected</h3>
           <p>All data in transit is encrypted using TLS 1.2 or above. Session tokens are stored as HttpOnly cookies inaccessible to client-side scripts. Each Operator's admin interface is protected by a unique secret key accessible only to authorized personnel within that Operator's organization.</p>
           <h3>How long data is stored</h3>
-          <p>Comment text, usernames, and other content data fetched from TikTok's API are processed in memory for the duration of the request and are not written to any persistent database operated by the Platform Provider. OAuth access tokens are stored as HttpOnly, Secure browser cookies on the Operator's own device with a 30-day expiration — the Platform Provider does not retain tokens server-side. Operators can immediately revoke all session data at any time by clicking "Disconnect" within the Platform dashboard. See Section 6 for the full data retention policy.</p>
+          <p>Comment text, usernames, and other content data fetched from TikTok's API are processed in memory for the duration of the request and are not written to any persistent database operated by the Platform Provider. TikTok credentials are stored encrypted on the Platform Provider's servers and are deleted when the Operator disconnects. The Operator's device keeps only a signed reference to them in an HttpOnly, Secure cookie. Operators can immediately revoke all session data at any time by clicking "Disconnect" within the Platform dashboard. See Section 6 for the full data retention policy.</p>
         </div>
 
         <div className="section" id="data-subject-rights">
@@ -183,9 +183,9 @@ export default function HallieTikTokLegal() {
             <li><strong>Comment text and usernames</strong> — processed transiently in memory. Not written to persistent storage. Cleared on server restart.</li>
             <li><strong>Automation event log</strong> — recent automation events retained in memory per Operator session. Rolling — oldest events are overwritten as new events are added. Cleared on server restart.</li>
             <li><strong>Seen content IDs</strong> — stored in memory to prevent reprocessing. Cleared on server restart.</li>
-            <li><strong>OAuth tokens</strong> — stored as HttpOnly cookies on the Operator's authorized device only. Expire after 30 days. Not persisted beyond the active session.</li>
+            <li><strong>OAuth tokens</strong> — stored encrypted on the Platform Provider's servers and refreshed automatically while the Operator stays connected. Deleted when the Operator disconnects. The Operator's device keeps only a signed reference in an HttpOnly cookie.</li>
           </ul>
-          <p>When an Operator clicks "Disconnect" within the Platform dashboard, their OAuth token cookie is immediately expired — no further API access is possible and no session data remains. In-memory data (event logs, seen IDs) associated with that session is also cleared. Operators may alternatively revoke authorization directly in TikTok's app under <em>Settings → Apps and Websites</em>.</p>
+          <p>When an Operator clicks "Disconnect" within the Platform dashboard, their stored TikTok credentials are deleted from the Platform Provider's servers and the reference cookie is immediately expired — no further API access is possible and no session data remains. In-memory data (event logs, seen IDs) associated with that session is also cleared. Operators may alternatively revoke authorization directly in TikTok's app under <em>Settings → Apps and Websites</em>.</p>
           <p>End Users who wish to request deletion of any data held about them may contact <strong>support@tjbmanagementinc.com</strong>. We will respond within 30 days.</p>
         </div>
 
@@ -278,9 +278,9 @@ export default function HallieTikTokLegal() {
             <li><strong>Firewall</strong> — Vercel's web application firewall is active across all Platform endpoints. Traffic is continuously monitored and filtered, with non-compliant requests denied or challenged in real time</li>
             <li><strong>DDoS Mitigation</strong> — Vercel's infrastructure provides automatic DDoS protection at the network and application layers. No additional configuration is required — protection is active by default on all deployments</li>
             <li><strong>Bot Protection</strong> — Bot Protection is enabled and actively challenging requests from non-browser sources, excluding verified bots. Known AI scrapers and crawlers are blocked</li>
-            <li><strong>Operator Authentication</strong> — Operators access the Platform exclusively through TikTok Login Kit (OAuth). Each Operator authenticates with their own TikTok credentials — no shared keys or passwords are issued. The Platform Provider does not create, hold, or manage Operator credentials of any kind</li>
+            <li><strong>Operator Authentication</strong> — Operators access the Platform exclusively through TikTok Login Kit (OAuth). Each Operator authenticates with their own TikTok credentials — no shared keys or passwords are issued. The Platform Provider never receives an Operator's TikTok password. The access credentials TikTok issues are stored encrypted (see Section 14)</li>
             <li><strong>Administrative Access</strong> — A single administrative key, held exclusively by the Platform Provider's sole authorized officer, is used only to access operational debug logs. This key does not grant access to any Operator's TikTok account data</li>
-            <li><strong>Session Management</strong> — Operator sessions use HttpOnly, Secure, SameSite cookies. OAuth tokens expire after 30 days and require re-authentication</li>
+            <li><strong>Session Management</strong> — Operator sessions use HttpOnly, Secure, SameSite cookies. TikTok credentials are refreshed automatically until the Operator disconnects</li>
           </ul>
         </div>
 
@@ -288,7 +288,7 @@ export default function HallieTikTokLegal() {
           <h2>14. Data Protection & Encryption</h2>
           <ul>
             <li><strong>Data in Transit</strong> — All data transmitted between Operators, the Platform, and TikTok's API is encrypted using TLS 1.2 or above. This is enforced at the infrastructure level by Vercel and cannot be downgraded.</li>
-            <li><strong>Data at Rest</strong> — The Platform does not maintain a persistent database. OAuth tokens stored in cookies are HttpOnly (inaccessible to JavaScript), Secure (HTTPS only), and SameSite=Strict. Environment variables including all secrets are encrypted at rest by Vercel's infrastructure using AES-256.</li>
+            <li><strong>Data at Rest</strong> — The Platform does not store comment data in a persistent database. TikTok credentials are stored encrypted with AES-256-GCM. The cookie that refers to them is signed, HttpOnly (inaccessible to JavaScript), Secure (HTTPS only), and SameSite=Lax. Environment variables including all secrets are encrypted at rest by Vercel's infrastructure using AES-256.</li>
             <li><strong>Secret Management</strong> — API keys, admin secrets, and OAuth credentials are stored exclusively as encrypted environment variables. They are never committed to source control, logged, or exposed in API responses.</li>
                       </ul>
         </div>
@@ -298,9 +298,9 @@ export default function HallieTikTokLegal() {
           <p>Access to the Platform is governed by a strict need-to-know, least-privilege model:</p>
           <ul>
             <li><strong>Operator isolation</strong> — Data isolation is architecturally enforced, not just policy. Each Operator authenticates via TikTok Login Kit, which issues an OAuth token scoped exclusively to their own TikTok account. It is technically impossible for one Operator to access another Operator's data.</li>
-            <li><strong>Platform Provider data access</strong> — The Platform Provider cannot access any Operator's TikTok account data. OAuth tokens are scoped per-Operator by TikTok's API and are stored in the Operator's own session cookies. The Platform Provider's administrative key grants access only to operational debug logs — not to any account data.</li>
+            <li><strong>Platform Provider data access</strong> — The Platform Provider does not access any Operator's TikTok account data for its own purposes. OAuth tokens are scoped per-Operator by TikTok's API and are stored encrypted on the Platform Provider's servers, where they are used only to carry out that Operator's own requests and to keep the connection active. The Platform Provider's administrative key grants access only to operational debug logs — not to any account data.</li>
             <li><strong>No credential management</strong> — The Platform does not issue, store, or manage Operator passwords or access keys. Operators authenticate directly with TikTok via Login Kit.</li>
-            <li><strong>API access</strong> — TikTok OAuth tokens are scoped to the minimum required permissions and stored only in server-side HttpOnly cookies inaccessible to client-side code.</li>
+            <li><strong>API access</strong> — TikTok OAuth tokens are scoped to the minimum required permissions and stored encrypted on the server. In the TJB app, the Operator's own device receives a short-lived access token, held in memory only.</li>
             <li><strong>Platform infrastructure access</strong> — Access to Platform source code and hosting infrastructure is limited to the Platform Provider's sole authorized officer, with Oracle MFA enforced.</li>
           </ul>
         </div>
@@ -378,7 +378,7 @@ export default function HallieTikTokLegal() {
           <h3>Data Handling & Privacy</h3>
           <ul>
             <li>All data collected via TikTok's API is used solely to perform authorized automation actions on behalf of each Operator — no secondary use, profiling, or sale of data occurs (see Sections 3–4)</li>
-            <li>Content data (comments, video metadata) fetched via TikTok's API is processed in-request memory and is not written to any persistent database operated by the Platform Provider. OAuth tokens are stored exclusively as HttpOnly browser cookies on the Operator's own device — not retained server-side. Operators can immediately delete all session data via the in-platform Disconnect button (see Section 6)</li>
+            <li>Content data (comments, video metadata) fetched via TikTok's API is processed in-request memory and is not written to any persistent database operated by the Platform Provider. TikTok credentials are stored encrypted on the Platform Provider's servers and are deleted when the Operator disconnects. Operators can immediately delete all session data via the in-platform Disconnect button (see Section 6)</li>
             <li>Only the minimum API scopes necessary to perform authorized functions are requested — no excess permissions are sought or held (see Section 7)</li>
             <li>All data is processed and stored within the United States. No data is transferred to or accessible from any US-restricted jurisdiction</li>
             <li>End User data subject rights (access, deletion, correction, portability) are supported and can be exercised by contacting support@tjbmanagementinc.com (see Section 5)</li>
@@ -420,7 +420,7 @@ export default function HallieTikTokLegal() {
         </div>
 
         <footer>
-          <p>Last Updated: October 30, 2026</p>
+          <p>Last Updated: December 31, 2026</p>
           <p>© 2026 TJB Management Inc. All rights reserved.</p>
           <p>This document constitutes the official Data Security and Privacy Policy for the Hallie TikTok Account Automation Platform as required by TikTok's Data Security and Privacy Review (DSPR) and US Data Security (USDS) review processes.</p>
           <p>TikTok and the TikTok logo are trademarks of TikTok US Data Security Joint Venture LLC. The Hallie™ Platform is an independent product developed by TJB Management Inc. and is not affiliated with, endorsed by, or sponsored by TikTok.</p>

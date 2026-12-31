@@ -124,6 +124,7 @@ struct ModerationView: View {
                     .frame(maxWidth: .infinity).padding(24)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
                 }
+                if tiktok.connected { DashboardPanel(tiktok: tiktok) }
                 AccountPanel(admin: admin, tiktok: tiktok)
                 if tiktok.connected { FollowerPanel() }
                 VideosPanel(tiktok: tiktok)

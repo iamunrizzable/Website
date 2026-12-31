@@ -56,6 +56,7 @@ final class ChatModel: ObservableObject {
     /// Set once an email was read in this chat: what she writes from then on stays on this device.
     private var sawMail = false
     private var mailJobs: [String: MailJob] = [:]
+    private var plans: [String: Planner.Plan] = [:]
     private static let kept = "(This answer used your email, so it was only shown on your device.)"
     private func forgetFiles() { sawMail = false; mailJobs = [:]; waiting = []; files = []; sawPrivate = false; fileError = ""; adding?.cancel(); voiceTurn = false; voice.hush() }
     private var adding: Task<Void, Never>?
@@ -326,6 +327,7 @@ final class ChatModel: ObservableObject {
     private static let limits = """
     WHAT THE USER ASKS FOR NOW IS OUT OF YOUR REACH. Say so in your own voice in a sentence or two, with the real reason from this list, then offer the closest thing you can do.
     Texts, iMessages, calls, and other apps on the phone: Apple does not let any app read or control them. The user can paste the text or give you a screenshot.
+    Alarms and timers: not in this app. You can set a reminder for that time instead.
     Photos and files: you only see the ones the user picks with the + button.
     Email: only iCloud email, once it is connected in the Account tab.
     TikTok direct messages: this app has no access to them.
@@ -434,6 +436,29 @@ final class ChatModel: ObservableObject {
         catch ToolAPIError.adminLogin { return signedOut() }
         catch ToolAPIError.offline(let reply) { return (reply, [:]) }
         catch { /* no connection: she still answers, without looking anything up */ }
+
+        // Reminders and the calendar are the phone's own, and the app reads the time itself.
+        let said = past.last?.str("content"), before = past.last { $0.str("role") == "user" }?.str("content") ?? ""
+        let planning = said == Planner.when || said == Planner.what
+        if planning || Planner.says(raw, Planner.add) {
+            var read = Planner.read(raw)
+            if planning, !Planner.says(raw, Planner.add) { read = Planner.read(said == Planner.when ? "\(before) \(raw)" : "remind me to \(raw)") }
+            switch read {
+            case .plan(let p):
+                // An older card still open must not be tapped by mistake.
+                for i in messages.indices where messages[i].state == .open && plans[messages[i].pending?.id ?? ""] != nil { messages[i].state = .cancelled }
+                let id = "plan-" + UUID().uuidString
+                plans[id] = p
+                return ("Please confirm this:", ["pendingAction": ["id": id, "summary": p.summary()] as JSON])
+            case .noTime where !planning: return (Planner.when, [:])
+            case .noTitle where !planning: return (Planner.what, [:])
+            case .past: return ("That time has already passed. Tell me again with a later one.", [:])
+            case .noTime, .noTitle: break   // they moved on to something else
+            }
+        } else if Planner.says(raw, Planner.look) {
+            sawPrivate = true
+            return (await Planner.events(raw), [:])
+        }
 
         if !files.isEmpty || !plan.prefetched.isEmpty { sawPrivate = true }
         let own = FileTools.list(files)
@@ -698,6 +723,20 @@ final class ChatModel: ObservableObject {
     }
     func confirm(_ m: ChatMessage) {
         guard let p = m.pending, m.state == .open, !typing else { return }
+        if p.id.hasPrefix("plan-") {
+            guard let job = plans[p.id] else { set(m.id, .cancelled); add(Planner.gone); return }
+            set(m.id, .confirming)
+            typing = true
+            Task {
+                var said = ""
+                do { said = try await Planner.save(job); plans[p.id] = nil; set(m.id, .done) }
+                catch { said = error.localizedDescription; set(m.id, .open) }
+                typing = false
+                add(said)
+                saveSoon()
+            }
+            return
+        }
         if let job = mailJobs[p.id] {
             guard let login = MailAccount.shared.login else { set(m.id, .cancelled); add("Your email is not connected anymore, so nothing was done."); return }
             set(m.id, .confirming)

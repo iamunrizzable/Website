@@ -6,7 +6,8 @@ i = src.index('    private static func onlyLoads'); j = src.index('    private s
 part = src[i:j].replace('private static', 'static').replace('.seconds(pause)', '.milliseconds(5)')
 kept = open(os.path.join(here, '../Hallie/Kept.swift')).read().replace(', .completeFileProtection', '')
 kept += open(os.path.join(here, '../Hallie/Knows.swift')).read()
-kept += open(os.path.join(here, '../Hallie/Weather.swift')).read()
+kept += open(os.path.join(here, '../Hallie/Weather.swift')).read() + open(os.path.join(here, '../Hallie/Planner.swift')).read()
+dash = open(os.path.join(here, '../Hallie/Dashboard.swift')).read(); kept += dash[:dash.index('struct DashboardCard')].replace('import SwiftUI', '')
 types = src[src.index('struct SiteReply {'):]
 code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + part + '}\n' + types + kept + '''
 @main struct T { static func main() async {
@@ -66,6 +67,34 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
   case .facts(let t): print("LIVE WEATHER ok", t.dropFirst(Weather.intro.count).prefix(500))
   case let other: print("LIVE WEATHER not checked:", other, await Weather.facts(name: "spot", wide: false, 28.24, -82.33)?.dropFirst(Weather.intro.count).prefix(400) ?? "service not reached")
   }
+  let cal = Calendar.current, noon = cal.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 12))!   // a Thursday
+  func said(_ s: String) -> String {
+    switch Planner.read(s, now: noon) {
+    case .plan(let p): let d = cal.dateComponents([.month, .day, .hour, .minute], from: p.date)
+      return "\\(p.title) | \\(d.month!)/\\(d.day!) \\(d.hour!):\\(String(format: "%02d", d.minute!))" + (p.event ? " cal" : "") + (p.every.map { $0 == .day ? " daily" : " weekly" } ?? "")
+    case .noTime: return "when"; case .noTitle: return "what"; case .past: return "past" }
+  }
+  for (ask, want) in [("remind me to post at 7", "Post | 12/31 19:00"), ("Hey Hallie remind me to post tomorrow at 7", "Post | 1/1 7:00"), ("remind me at 7 to post", "Post | 12/31 19:00"), ("remind me to call mom in 20 minutes", "Call mom | 12/31 12:20"),
+                      ("remind me in an hour to check comments", "Check comments | 12/31 13:00"), ("remind me to go live friday at 8pm", "Go live | 1/1 20:00"), ("remind me to go live tonight", "Go live | 12/31 20:00"), ("remind me to post every day at 6pm", "Post | 12/31 18:00 daily"),
+                      ("remind me every monday at 9am to plan videos", "Plan videos | 1/4 9:00 weekly"), ("set a reminder for tomorrow at 3:30 pm to film 3 videos please", "Film 3 videos | 1/1 15:30"), ("add lunch with Sam to my calendar friday at 1", "Lunch with Sam | 1/1 13:00 cal"),
+                      ("put dentist on my calendar for jan 5 at 2pm", "Dentist | 1/5 14:00 cal"), ("remind me to post", "when"), ("remind me", "what"), ("remind me to post today at 9am", "past"), ("remind me to post at 9am", "Post | 1/1 9:00"), ("remind me to pay rent on 1/15", "Pay rent | 1/15 9:00"),
+                      ("remind me to post tomorrow morning", "Post | 1/1 9:00"), ("remind me to eat at noon tomorrow", "Eat | 1/1 12:00")] {
+    let got = said(ask); if got != want { bad += 1 }
+    print(got == want ? "ok  " : "FAIL", "plan:", ask, "->", got)
+  }
+  check("plan or not", Planner.says("remind me to post", Planner.add) && Planner.says("add lunch to my calendar friday", Planner.add) && !Planner.says("remind me what i said", Planner.add) && !Planner.says("what should i post", Planner.add))
+  check("calendar or not", Planner.says("whats on my calendar tomorrow", Planner.look) && Planner.says("do i have any meetings today", Planner.look) && !Planner.says("make me a posting schedule", Planner.look) && !Planner.says("what should i post", Planner.look))
+  check("calendar days", Planner.days("what's on my calendar friday", now: noon).name == "on Friday" && cal.component(.day, from: Planner.days("tomorrow", now: noon).from) == 1)
+  func vid(_ daysAgo: Int, _ hour: Int, _ views: Int, _ cap: String = "a video with a caption that is quite a lot longer than sixty characters") -> JSON {
+    let d = cal.date(bySettingHour: hour, minute: 0, second: 0, of: noon.addingTimeInterval(Double(-daysAgo) * 86400))!
+    return ["caption": cap, "create_time": "\\(Int(d.timeIntervalSince1970))", "video_views": views]
+  }
+  let mixed = (3..<13).map { vid($0, $0 % 2 == 0 ? 19 : 9, $0 % 2 == 0 ? 300 : 100) } + [vid(1, 9, 5), vid(20, 9, 4000, "The hit")]
+  let board = Dashboard(account: ["followers_count": 2140], followers: ["metrics": days], videos: mixed, now: noon)
+  check("dashboard: followers", board.gained == 21 && board.lost == 7 && board.net == 14)
+  check("dashboard: best and tips", board.best.first?.title == "The hit" && board.tips.contains { $0.contains("follow-up") } && board.tips.contains { $0.contains("Your evening posts usually get 300 views. The rest get 100") })
+  check("dashboard: too few videos says so", Dashboard(account: [:], followers: [:], videos: [vid(1, 9, 5)], now: noon).tips == ["Keep posting. With a few more videos I can show you what works best."])
+  print("     Siri says:", board.spoken)
   let own = "Followers: 2,140. Typical views on the newest 10: 118. Best: 4,310 views, 402 likes. Last 7 days with data: 31 followers gained"
   for (said, wrong) in [("You just hit 10k followers.", true), ("You have about 2,100 followers.", false), ("Your best got 4.3k views and 402 likes.", false), ("Here are 3 ideas for a 30 second video.", false),
                         ("You have 50 followers.", true), ("Views are down 61%.", true), ("The newest are at 118 views.", false), ("You got 5,000 views.", true), ("Up 31 followers this week.", false)] {

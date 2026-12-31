@@ -61,6 +61,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         INAlternativeAppNames:
           - INAlternativeAppName: Hallie
+        NSRemindersFullAccessUsageDescription: Hallie adds the reminders you ask for, after you tap Confirm.
+        NSCalendarsFullAccessUsageDescription: Hallie reads your calendar when you ask about it, and adds events after you tap Confirm.
     entitlements:
       path: Hallie/Hallie.entitlements
       properties:

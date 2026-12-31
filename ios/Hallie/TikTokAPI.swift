@@ -157,7 +157,7 @@ enum TikTokAPI {
             if r.error != nil { if page == 0 { return r }; break }
             let batch = r.data["comments"] as? [JSON] ?? []
             all += batch
-            guard more(r), !batch.isEmpty, let next = r.data.str("cursor"), next != cursor else { break }
+            guard !Task.isCancelled, more(r), !batch.isEmpty, let next = r.data.str("cursor"), next != cursor else { break }
             cursor = next
         }
         return SiteReply(json: ["code": 0, "data": ["comments": all] as JSON], status: 200)
@@ -238,6 +238,32 @@ enum TikTokAPI {
         if let stopped { out["stoppedEarly"] = stopped }
         if let problem { out["commentError"] = problem }
         return SiteReply(json: out, status: 200)
+    }
+
+    struct Flagged { var rows: [(comment: String, video: String)] = [], checked = 0, missed = 0, error: String?; var bad: Int { rows.count } }
+    /// Only looks: the comments the scanner would hide on the newest videos. Changes nothing.
+    static func flagged(last: Int) async -> Flagged {
+        guard let score = Scorer() else { return Flagged(error: "The comment scorer could not start.") }
+        let r = await videos(use: .kept)
+        if let e = r.error { return Flagged(error: e) }
+        var out = Flagged()
+        let list = (r.data["videos"] as? [JSON] ?? []).prefix(last)
+        for v in list where !Task.isCancelled {
+            let id = v.str("item_id") ?? ""
+            let c = await comments(id)
+            if let e = c.error { out.missed += 1; if out.missed == list.count { out.error = e }; continue }
+            for one in c.data["comments"] as? [JSON] ?? [] {
+                out.checked += 1
+                if one.str("status") != "HIDDEN", score.hides(one.str("text") ?? ""), let comment = one.str("comment_id") { out.rows.append((comment, id)) }
+            }
+        }
+        return out
+    }
+    /// Hides these and says how many TikTok accepted.
+    static func hide(_ rows: [(comment: String, video: String)]) async -> Int {
+        var done = 0
+        for row in rows where await hide(true, comment: row.comment, video: row.video).error == nil { done += 1 }
+        return done
     }
 
     /// lib/moderation/scorer.js itself, built into the app and run on this device, with this login's own
