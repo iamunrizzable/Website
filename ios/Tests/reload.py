@@ -107,10 +107,10 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
     check("made up: " + said, Knows.madeUp(said, from: own, least: 100) == wrong)
   }
   check("only real sentences stay", Knows.onlyReal("You just hit 10k followers. Your best video got 4,310 views.\\n\\nDo more of that.", from: own, least: 100) == "Your best video got 4,310 views.\\n\\nDo more of that.")
-  let told = "Typical views on the last 20 videos: 212.\\nTypical views on the newest 10: 118. On the 10 before those: 1,305. The newest ones may still be collecting views."
-  check("a real figure comes first", Knows.grounded("Work on your hooks.", by: told, ask: "why am i not getting views") == "Your newest videos usually get 118 views. The ones before them got 1,305. Work on your hooks.")
+  let typical = "Typical views on the last 20 videos: 212.\\nTypical views on the newest 10: 118. On the 10 before those: 1,305. The newest ones may still be collecting views."
+  check("a real figure comes first", Knows.grounded("Work on your hooks.", by: typical, ask: "why am i not getting views") == "Your newest videos usually get 118 views. The ones before them got 1,305. Work on your hooks.")
   check("few videos too", Knows.grounded("Work on your hooks.", by: "Typical views on the last 6 videos: 41.", ask: "why am i not getting views") == "Your videos usually get 41 views. Work on your hooks.")
-  check("left alone when she gave one", Knows.grounded("You get 118 views.", by: told, ask: "why am i not getting views") == "You get 118 views." && Knows.grounded("Film a Q&A.", by: told, ask: "what should i post next") == "Film a Q&A.")
+  check("left alone when she gave one", Knows.grounded("You get 118 views.", by: typical, ask: "why am i not getting views") == "You get 118 views." && Knows.grounded("Film a Q&A.", by: typical, ask: "what should i post next") == "Film a Q&A.")
   check("weather figures", !Knows.madeUp("High of 74°, highs in the 70s, 4% chance of rain.", from: "high 74°, 4% chance of rain", least: 10) && Knows.madeUp("High of 81° today.", from: "high 74°, 4% chance of rain", least: 10))
   print(bad == 0 ? "RELOAD ALL PASSED" : "RELOAD FAILED"); exit(bad == 0 ? 0 : 1)
 } }
