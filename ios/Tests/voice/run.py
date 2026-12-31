@@ -64,7 +64,14 @@ def made_up(said, facts, least):
     real = [v for v, _ in figures(facts)]
     return any((counts or v >= least) and not any(abs(r - v) <= (r * .05 if v >= 100 else .5) for r in real) for v, counts in figures(said))
 slips = []
+added = []
 def checked_answer(c, kind, msgs, seed):   # what the app does with an answer that leans on facts
+    said = without_made_up(c, kind, msgs, seed)
+    if kind != 'numbers' or re.search(pattern('wantsIdeas'), c['ask'], re.I) or re.search(pattern('hasFigure'), said, re.I): return said
+    added.append(said)
+    h = re.search(pattern('halves'), numbers)
+    return f'Your newest videos usually get {h[1]} views. The ones before them got {h[2]}. ' + said
+def without_made_up(c, kind, msgs, seed):
     facts, least = ((forecast, 10) if kind == 'weather' else (numbers, 100))
     facts += '\n' + c['ask']
     said = (ask(msgs, [], seed, .6).get('content') or '').strip()
@@ -162,5 +169,6 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         made = kind != c['kind'] or invented(c['kind'], text)
         if made: good -= ok; ok = False; trail.append(f'[MADE UP or missed: {made if made is not True else kind}]')
     print(f"RESULT {which} {'ok ' if ok else 'BAD'} [{'connected' if c['connected'] else 'not connected'}] {c['ask']}\n   tools: {' > '.join(trail) or '-'}\n   says: {text if not last else '(uses the tool)'}\n   {time.time()-t0:.0f}s", flush=True)
+if which == 'new': print(f'RESULT new answers the app opened with a real figure: {len(added)}')
 if which == 'new': print(f'RESULT new caught by the app before the user saw it: {len(slips)}\n   ' + '\n   '.join(x[:200].replace('\n', ' ') for x in slips))
 print(f'RESULT total {which} {good}/{n}')

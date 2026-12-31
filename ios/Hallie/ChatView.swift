@@ -586,7 +586,7 @@ final class ChatModel: ObservableObject {
                 if least > 0, Knows.madeUp(text, from: facts + "\n" + raw, least: least) {
                     if !careful, step < steps { careful = true; live = ""; continue }
                     let real = Knows.onlyReal(text, from: facts + "\n" + raw, least: least)
-                    return (real.isEmpty ? "I can't back that up with your real numbers, so I'm not going to say it. Ask me another way." : real, [:])
+                    return (real.isEmpty ? "I can't back that up with your real numbers, so I'm not going to say it. Ask me another way." : least == 100 ? Knows.grounded(real, by: facts, ask: raw) : real, [:])
                 }
                 // She said no, or that she does not know. Look for a tool or the web before the user gets that answer.
                 if !checked, choice != "out_of_reach", step < steps - 1, mail == nil, !sawMail, !plan.tools.isEmpty, Self.gaveUp(text) {
@@ -604,6 +604,7 @@ final class ChatModel: ObservableObject {
                         continue
                     }
                 }
+                if least == 100, !text.isEmpty { return (Knows.grounded(text, by: facts, ask: raw), [:]) }
                 return (text.isEmpty ? "Sorry, I couldn't come up with an answer. Please try asking another way." : text, [:])
             }
             live = ""

@@ -44,6 +44,21 @@ enum Knows {
             return !real.contains { abs($0 - f.value) <= (f.value >= 100 ? $0 * 0.05 : 0.5) }
         }
     }
+    static let wantsIdeas = "\\bwhat should (i|we)\\b"
+    static let hasFigure = "\\d{2}|\\d (followers|views|likes|comments)\\b"
+    static let halves = "newest \\d+: ([\\d,.KMB]*\\d[KMB]?)\\. On the \\d+ before those: ([\\d,.KMB]*\\d[KMB]?)\\."
+    static let usual = "Typical views on the last \\d+ videos: ([\\d,.KMB]*\\d[KMB]?)\\."
+    /// How they are doing is never answered without one of their real figures: when she leaves them out, the app says it first.
+    static func grounded(_ text: String, by facts: String, ask: String) -> String {
+        guard !says(ask, wantsIdeas), !says(text, hasFigure) else { return text }
+        func found(_ p: String) -> [String]? {
+            guard let r = try? NSRegularExpression(pattern: p), let m = r.firstMatch(in: facts, range: NSRange(facts.startIndex..., in: facts)) else { return nil }
+            return (1..<m.numberOfRanges).compactMap { Range(m.range(at: $0), in: facts).map { String(facts[$0]) } }
+        }
+        if let h = found(halves), h.count == 2 { return "Your newest videos usually get \(h[0]) views. The ones before them got \(h[1]). " + text }
+        if let u = found(usual)?.first { return "Your videos usually get \(u) views. " + text }
+        return text
+    }
     /// Her answer without the sentences that hold a made-up figure.
     static func onlyReal(_ text: String, from facts: String, least: Double) -> String {
         text.components(separatedBy: "\n").compactMap { line -> String? in
