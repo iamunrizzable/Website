@@ -554,7 +554,7 @@ final class ChatModel: ObservableObject {
         // Just talking: what she has answered to something close to this. Not on a tool or a lookup, which stay fast.
         if facts.isEmpty, choice == "chat" { turns += Tone.fitting(raw, hallieAnswers + hallieMoreAnswers).flatMap { [ChatTurn(role: "user", content: $0.ask), ChatTurn(role: "assistant", content: $0.said)] } }
         turns += past.map { ChatTurn(role: $0.str("role") ?? "user", content: String(($0.str("content") ?? "").prefix(2000))) }
-        turns.append(ChatTurn(role: "user", content: String(raw.prefix(4000)) + (must.map { Self.useIt($0.name) } ?? ""), photos: Array(new.compactMap(\.image).prefix(2))))
+        turns.append(ChatTurn(role: "user", content: String(raw.prefix(4000)) + (must.map { Self.useIt($0.name) } ?? (choice == "chat" && facts.isEmpty && new.isEmpty && Tone.says(raw, Tone.writing) ? "\n\n" + Tone.writingNote : "")), photos: Array(new.compactMap(\.image).prefix(2))))
         if let mail, new.isEmpty, let q = MailTools.wantsList(raw) {
             activity = "Checking your email…"
             sawMail = true; sawPrivate = true

@@ -178,6 +178,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         soft = not kind and pick == 'chat' and (small or re.search(tone_of('real'), c['ask'], re.I))
         if not kind and pick == 'chat': msgs[0]['content'] += '\n\n' + rule('let saidBefore') + ''.join('\n- ' + a for _, a in first) + note_for(c['ask'], going=going, small=small)
         if not kind and pick == 'chat': msgs[1:1] = [{'role': r, 'content': t} for pair in fitting(c['ask']) for r, t in zip(('user', 'assistant'), pair)]
+        if not kind and pick == 'chat' and re.search(tone_of('writing'), c['ask'], re.I): msgs[-1]['content'] += '\n\n' + tone_of('writingNote')
         if named and must: tools = named + [t for t in tools if t not in named]
         if must: msgs[-1]['content'] += f'\n\n(App note, not from the user: {must} does this. Call {must} now.)'
     for step in range(4):
