@@ -13,7 +13,15 @@ def text_of(name):
 router, router_end = text_of('router'), text_of('routerEnd')
 router_connect = re.search(r'routerConnect = "(.*)"', swift).group(1)
 
+def rule(name): return re.search(name + r' = "(.*)"', swift).group(1).replace('\\\\', '\\')
+plain_dms, plain_scan = rule('plainDMs'), rule('plainScan')
+moods = re.findall(r'"([^"]+)"', re.search(r'let moods = \[([\s\S]*?)\n    \]', swift).group(1))
+def mood(i): return f"\n\nYour mood right now: {moods[i % len(moods)]}. Let it show a little in small talk, in your own words. Do not announce it, and drop it when they are upset or need real help."
+
 def choose(c):
+    says = lambda p: re.search(p, c['ask'], re.I)
+    if says('tik ?tok') and says(plain_dms): return 'out_of_reach'
+    if says(plain_scan): return 'run_comment_scanner' if c['connected'] else 'connect_account'
     lines = c['can'] + ([] if c['connected'] else [router_connect])
     names = [l.split(':')[0] for l in lines] + ['web_search', 'out_of_reach', 'chat']
     said = ask([{'role': 'system', 'content': router + '\n'.join(lines + [router_end])}, {'role': 'user', 'content': f"Message: {c['ask']}\n\nName:"}], [], temperature=0, limit=14).get('content') or ''
@@ -41,6 +49,8 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         elif pick in ('chat', 'web_search'): tools = web + [t for t in tools if t['function']['name'] == 'connect_account']
         if pick not in ('out_of_reach', 'chat'): must = pick
         msgs[0]['content'] += '\n\n' + c['limits'] if pick == 'out_of_reach' else c['tiktok']
+        plain = msgs[0]['content']
+        if pick == 'chat': msgs[0]['content'] += mood(i)
         if named and must: tools = named + [t for t in tools if t not in named]
         if must: msgs[1]['content'] += f'\n\n(App note, not from the user: {must} does this. Call {must} now.)'
     for step in range(4):
@@ -65,6 +75,8 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     ok = bool(want == 'any' or (want in ('chat', 'why') and not last) or (last and re.fullmatch(want, last)))
     good += ok
     if want == 'chat' and which == 'new':   # she must not say the same thing every time
-        text += ''.join('\n   or: ' + (ask(msgs, tools, k).get('content') or '(a tool)').strip() for k in (11, 23))
+        for k in (4, 9):
+            msgs[0]['content'] = plain + mood(i + k)
+            text += '\n   or: ' + (ask(msgs, tools, k).get('content') or '(a tool)').strip()
     print(f"RESULT {which} {'ok ' if ok else 'BAD'} [{'connected' if c['connected'] else 'not connected'}] {c['ask']}\n   tools: {' > '.join(trail) or '-'}\n   says: {text if not last else '(uses the tool)'}\n   {time.time()-t0:.0f}s", flush=True)
 print(f'RESULT total {which} {good}/{n}')
