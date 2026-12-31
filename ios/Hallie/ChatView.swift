@@ -337,6 +337,8 @@ final class ChatModel: ObservableObject {
     private func system(_ plan: ToolPlan, _ new: [Attachment], mail: MailLogin?, wantsMail: Bool, ask: String, choice: String, facts: String) -> String {
         let day = Date().formatted(.dateTime.weekday(.wide).month(.wide).day().year())
         var s = halliePersona
+        // Her example chats are about made-up people. Next to real data she took them for facts about this user.
+        if !facts.isEmpty, let r = s.range(of: "These show your tone.") { s = String(s[..<r.lowerBound]) }
         if session.isAdmin {
             s += "\n\nThe person writing to you now is Tyler, signed in as the administrator." + writeAsTylerNote
         }

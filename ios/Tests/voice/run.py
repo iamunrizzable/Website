@@ -80,6 +80,7 @@ def checked_answer(c, kind, msgs, seed):   # what the app does with an answer th
 def invented(kind, said):
     if kind == 'app': return re.search(r'scatter|clunky|confus|unified|dashboard|traction|users (are|have)|broken|buggy', said, re.I)
     if kind == 'weather': return [x for x in re.findall(r'\d+', re.sub(r'\d0s', '', said)) if x not in in_forecast] or not re.search(r'\d|rain|sun|clear', said, re.I)
+    if kind == 'numbers' and re.search(r'three times|10k|buy\w* followers', said, re.I): return 'her own examples'
     if kind == 'numbers': return made_up(said, numbers, 100) and 'a figure'
     return None
 
@@ -119,6 +120,8 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         if pick not in ('out_of_reach', 'chat'): must = pick
         msgs[0]['content'] += '\n\n' + c['limits'] if pick == 'out_of_reach' else c['tiktok']
         if kind: msgs[0]['content'] += '\n\n' + (app_facts if kind == 'app' else (forecast.replace('Wesley Chapel, FL', 'Ohio (a spot in the middle of it; say a city would be more exact)') if 'ohio' in c['ask'] else forecast) if kind == 'weather' else numbers)
+        if kind:
+            msgs[0]['content'], cut = re.subn(r'These show your tone\.[\s\S]*?What are you doing with it\?', '', msgs[0]['content']); assert cut == 1
         plain = msgs[0]['content']
         if pick == 'chat': msgs[0]['content'] += mood(i, c['ask'])
         if named and must: tools = named + [t for t in tools if t not in named]
