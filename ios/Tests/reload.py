@@ -107,6 +107,9 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
     check("made up: " + said, Knows.madeUp(said, from: own, least: 100) == wrong)
   }
   check("only real sentences stay", Knows.onlyReal("You just hit 10k followers. Your best video got 4,310 views.\\n\\nDo more of that.", from: own, least: 100) == "Your best video got 4,310 views.\\n\\nDo more of that.")
+  let gripe = "It's just an opinion, but based on what I see, the features are scattered. It feels like a bunch of useful tools thrown together without a clear roadmap. What part of the app are you finding most clunky or missing?"
+  check("made-up complaints go", Knows.fair(gripe, ask: "what should we change about the app") == Knows.noComplaint && Knows.fair("The dashboard is a solid addition. The rest is cluttered.", ask: "thoughts on the app") == "The dashboard is a solid addition.")
+  check("the user's own complaint stays", Knows.fair("If it is slow, close it and open it again.", ask: "why is the app slow") == "If it is slow, close it and open it again.")
   let typical = "Typical views on the last 20 videos: 212.\\nTypical views on the newest 10: 118. On the 10 before those: 1,305. The newest ones may still be collecting views."
   check("a real figure comes first", Knows.grounded("Work on your hooks.", by: typical, ask: "why am i not getting views") == "Your newest videos usually get 118 views. The ones before them got 1,305. Work on your hooks.")
   check("few videos too", Knows.grounded("Work on your hooks.", by: "Typical views on the last 6 videos: 41.", ask: "why am i not getting views") == "Your videos usually get 41 views. Work on your hooks.")

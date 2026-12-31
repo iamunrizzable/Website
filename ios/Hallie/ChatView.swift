@@ -604,6 +604,7 @@ final class ChatModel: ObservableObject {
                         continue
                     }
                 }
+                if facts == Knows.app, !text.isEmpty { return (Knows.fair(text, ask: raw), [:]) }
                 if least == 100, !text.isEmpty { return (Knows.grounded(text, by: facts, ask: raw), [:]) }
                 return (text.isEmpty ? "Sorry, I couldn't come up with an answer. Please try asking another way." : text, [:])
             }

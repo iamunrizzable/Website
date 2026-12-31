@@ -44,6 +44,21 @@ enum Knows {
             return !real.contains { abs($0 - f.value) <= (f.value >= 100 ? $0 * 0.05 : 0.5) }
         }
     }
+    /// Complaints about the app that she has nothing to base on.
+    static let complaint = "\\b(scatter\\w*|clunk\\w*|clutter\\w*|confus\\w*|disjointed|unified|thrown together|half-baked|unfinished|bloated|messy|a mess|broken|bugs?|buggy|glitch\\w*|crash\\w*|slow|laggy|lack(s|ing)?|missing|overwhelm\\w*|unclear|(no|without a) clear|hard to|difficult to|traction|busywork|users (are|have|say|want|find|feel|complain)|people (are|say|want|find|feel|complain))\\b"
+    static let noComplaint = "I can't see how the app gets used, so I won't make up problems. What have you noticed?"
+    /// Her answer about the app without complaints the user did not bring up.
+    static func fair(_ text: String, ask: String) -> String {
+        guard let r = try? NSRegularExpression(pattern: complaint, options: .caseInsensitive) else { return text }
+        func invents(_ s: String) -> Bool {
+            r.matches(in: s, range: NSRange(s.startIndex..., in: s)).contains { m in
+                Range(m.range, in: s).map { !ask.localizedCaseInsensitiveContains(s[$0].prefix(5)) } ?? false
+            }
+        }
+        guard invents(text) else { return text }
+        let kept = text.replacingOccurrences(of: "(?<=[.!?])\\s+", with: "\u{1}", options: .regularExpression).components(separatedBy: "\u{1}").filter { !invents($0) }.joined(separator: " ")
+        return kept.isEmpty ? noComplaint : kept
+    }
     static let wantsIdeas = "\\bwhat should (i|we)\\b"
     static let hasFigure = "\\d{2}|\\d (followers|views|likes|comments)\\b"
     static let halves = "newest \\d+: ([\\d,.KMB]*\\d[KMB]?)\\. On the \\d+ before those: ([\\d,.KMB]*\\d[KMB]?)\\."

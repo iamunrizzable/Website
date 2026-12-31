@@ -64,7 +64,13 @@ def made_up(said, facts, least):
     real = [v for v, _ in figures(facts)]
     return any((counts or v >= least) and not any(abs(r - v) <= (r * .05 if v >= 100 else .5) for r in real) for v, counts in figures(said))
 slips = []
-added = []
+added, dropped = [], []
+no_complaint = re.search(r'static let noComplaint = "(.*)"', knows).group(1)
+def fair(said, asked):   # the same as Knows.fair in the app
+    bad = lambda s: any(m[0][:5].lower() not in asked.lower() for m in re.finditer(pattern('complaint'), s, re.I))
+    if not bad(said): return said
+    dropped.append(said)
+    return ' '.join(x for x in re.split(r'(?<=[.!?])\s+', said) if not bad(x)) or no_complaint
 def checked_answer(c, kind, msgs, seed):   # what the app does with an answer that leans on facts
     said = without_made_up(c, kind, msgs, seed)
     if kind != 'numbers' or re.search(pattern('wantsIdeas'), c['ask'], re.I) or re.search(pattern('hasFigure'), said, re.I): return said
@@ -161,14 +167,16 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     if want == 'chat' and which == 'new':   # she must not say the same thing every time
         sure = kind in ('weather', 'numbers')
         if sure: text = checked_answer(c, kind, msgs, 7)
+        if kind == 'app': text = fair(text, c['ask'])
         for k in (4, 9, 12, 15, 21) if sure else (4, 9):
             msgs[0]['content'] = plain + mood(i + k, c['ask'])
-            text += '\n   or: ' + (checked_answer(c, kind, msgs, k) if sure else (ask(msgs, tools, k).get('content') or '(a tool)').strip())
+            text += '\n   or: ' + (checked_answer(c, kind, msgs, k) if sure else (lambda t: fair(t, c['ask']) if kind == 'app' else t)((ask(msgs, tools, k).get('content') or '(a tool)').strip()))
     if which == 'new' and c['kind']:
         said_for = c['ask']
         made = kind != c['kind'] or invented(c['kind'], text)
         if made: good -= ok; ok = False; trail.append(f'[MADE UP or missed: {made if made is not True else kind}]')
     print(f"RESULT {which} {'ok ' if ok else 'BAD'} [{'connected' if c['connected'] else 'not connected'}] {c['ask']}\n   tools: {' > '.join(trail) or '-'}\n   says: {text if not last else '(uses the tool)'}\n   {time.time()-t0:.0f}s", flush=True)
+if which == 'new': print(f'RESULT new made-up complaints the app took out: {len(dropped)}\n   ' + '\n   '.join(x[:200].replace('\n', ' ') for x in dropped))
 if which == 'new': print(f'RESULT new answers the app opened with a real figure: {len(added)}')
 if which == 'new': print(f'RESULT new caught by the app before the user saw it: {len(slips)}\n   ' + '\n   '.join(x[:200].replace('\n', ' ') for x in slips))
 print(f'RESULT total {which} {good}/{n}')
