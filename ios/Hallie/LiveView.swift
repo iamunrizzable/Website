@@ -10,7 +10,8 @@ final class LiveHost: ObservableObject {
     @Published var note = ""
     let reader = LiveReader()
     let voice = Voice()
-    private var blocked: ((String) -> Bool)?
+    private var blocked: ((String) -> Bool)?   // for viewers' comments
+    private var ownBlocked: ((String) -> Bool)?   // for her own words: she may cuss
     private var loop: Task<Void, Never>?
     private var thinking = false
     private let mood = ChatModel.moods.randomElement() ?? "cheerful"
@@ -18,6 +19,7 @@ final class LiveHost: ObservableObject {
 
     func open(_ username: String) {
         blocked = TikTokAPI.judge()
+        ownBlocked = TikTokAPI.judge(cussing: true)
         reader.heard = { [weak self] in self?.chat.add($0, $1) }
         reader.open(username)
         UIApplication.shared.isIdleTimerDisabled = true
@@ -28,7 +30,7 @@ final class LiveHost: ObservableObject {
     }
     func start() {
         // Without the filter she does not speak to an audience at all.
-        guard blocked != nil else { note = "The comment filter could not start, so Hallie stays quiet."; return }
+        guard blocked != nil, ownBlocked != nil else { note = "The comment filter could not start, so Hallie stays quiet."; return }
         note = ""; on = true
         loop?.cancel()
         loop = Task {
@@ -41,7 +43,7 @@ final class LiveHost: ObservableObject {
     func stop() { on = false; loop?.cancel(); loop = nil; voice.hush(); saying = "" }
     private func pick() -> LiveChat.Comment? {
         guard let blocked else { return nil }
-        return chat.next(onlyCalled: onlyCalled) { blocked($0.text) || blocked($0.name) }
+        return chat.next(onlyCalled: onlyCalled) { blocked($0.text) || blocked($0.name) || Slurs.has($0.text) || Slurs.has($0.name) }
     }
     /// The host talks to her with the microphone.
     func hostTalks() {
@@ -52,7 +54,7 @@ final class LiveHost: ObservableObject {
     }
     private func answer(_ ask: String, lead: String) async {
         while thinking { try? await Task.sleep(for: .milliseconds(100)); if Task.isCancelled { return } }
-        guard let blocked, on else { return }
+        guard let ownBlocked, on else { return }
         thinking = true; defer { thinking = false }
         saying = "Thinking…"
         // Her example chats are about made-up people.
@@ -60,7 +62,7 @@ final class LiveHost: ObservableObject {
         let turns = [ChatTurn(role: "system", content: persona + LiveChat.rules + "\n\nYour mood on this LIVE: \(mood). Let it show, but do not announce it.")] + talk.suffix(6) + [ChatTurn(role: "user", content: ask)]
         do {
             let raw = try await PhoneModel.shared.reply(to: turns, tools: [], maxTokens: 120, temperature: 0.8) { _ in }
-            guard on, !Task.isCancelled, let text = LiveChat.spoken(raw, blocked: blocked) else { saying = ""; return }
+            guard on, !Task.isCancelled, let text = LiveChat.spoken(raw, blocked: ownBlocked) else { saying = ""; return }
             talk = (talk + [ChatTurn(role: "user", content: ask), ChatTurn(role: "assistant", content: text)]).suffix(6)
             saying = text
             voice.say(lead + text, of: UUID().uuidString)

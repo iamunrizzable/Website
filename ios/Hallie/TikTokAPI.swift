@@ -241,7 +241,8 @@ enum TikTokAPI {
     }
 
     /// The user's own filters and rules, for words that are about to be said out loud on a LIVE.
-    static func judge() -> ((String) -> Bool)? { Scorer().map { s in { s.hides($0) } } }
+    /// `cussing` lets swear words through, and nothing else.
+    static func judge(cussing: Bool = false) -> ((String) -> Bool)? { Scorer(cussing: cussing).map { s in { s.hides($0) } } }
 
     struct Flagged { var rows: [(comment: String, video: String)] = [], checked = 0, missed = 0, error: String?; var bad: Int { rows.count } }
     /// Only looks: the comments the scanner would hide on the newest videos. Changes nothing.
@@ -275,14 +276,18 @@ enum TikTokAPI {
         private let score: JSValue
         private let rules: Any
         private let filters: Any
-        init?() {
+        init?(cussing: Bool = false) {
             guard let file = Bundle.main.url(forResource: "scorer", withExtension: "js"), let code = try? String(contentsOf: file, encoding: .utf8),
                   let js = JSContext() else { return nil }
             js.evaluateScript(code.replacingOccurrences(of: "export ", with: ""))
             guard js.exception == nil, let f = js.objectForKeyedSubscript("scoreContent"), !f.isUndefined else { return nil }
             score = f
             rules = Self.saved("custom_rules") ?? []
-            if let chosen = Self.saved("category_filters") { filters = chosen } else { filters = NSNull() }
+            let chosen = Self.saved("category_filters")
+            if cussing {
+                guard let all = chosen ?? js.evaluateScript("TOGGLEABLE_CATEGORIES")?.toArray(), !all.isEmpty || chosen != nil else { return nil }
+                filters = all.filter { $0 as? String != "profanity" }
+            } else if let chosen { filters = chosen } else { filters = NSNull() }
         }
         private static func saved(_ item: String) -> [Any]? {
             guard let raw = Keychain.read(item)?.removingPercentEncoding else { return nil }

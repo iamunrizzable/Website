@@ -202,7 +202,8 @@ final class ChatModel: ObservableObject {
     }
 
     // MARK: Talking to Hallie
-    private func add(_ text: String, _ data: JSON = [:]) {
+    private func add(_ said: String, _ data: JSON = [:]) {
+        let text = Slurs.bleep(said)
         var m = ChatMessage(text: text, connect: data["connect"] as? Bool == true, adminLogin: data["adminLogin"] as? Bool == true)
         if let p = data["pendingAction"] as? JSON, let id = p.str("id"), let summary = p.str("summary") {
             m.pending = .init(id: id, summary: summary, count: Int(p.num("count") ?? 1))
@@ -560,7 +561,7 @@ final class ChatModel: ObservableObject {
             var out: String
             do {
                 out = try await PhoneModel.shared.reply(to: turns, tools: step == steps ? [] : step == 1 && must != nil ? [must!] : tools, temperature: careful ? 0.3 : facts.isEmpty ? 1 : 0.6) { text in
-                    Task { @MainActor in if self.turn == mine, self.typing { self.show(text) } }
+                    Task { @MainActor in if self.turn == mine, self.typing { self.show(Slurs.bleep(text)) } }
                 }
             } catch {
                 // This copy of her has no eyes: the words in the photo are already in front of her.
@@ -693,7 +694,7 @@ final class ChatModel: ObservableObject {
         return [no, unknown].contains { t.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
     }
     private static func clean(_ text: String) -> String {
-        text.replacingOccurrences(of: "(?s)<think>.*?(</think>|$)", with: "", options: .regularExpression)
+        Slurs.bleep(text).replacingOccurrences(of: "(?s)<think>.*?(</think>|$)", with: "", options: .regularExpression)
             .replacingOccurrences(of: "(?s)<tool_call>.*", with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }

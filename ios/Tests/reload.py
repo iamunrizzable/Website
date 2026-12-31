@@ -6,7 +6,7 @@ i = src.index('    private static func onlyLoads'); j = src.index('    private s
 part = src[i:j].replace('private static', 'static').replace('.seconds(pause)', '.milliseconds(5)')
 kept = open(os.path.join(here, '../Hallie/Kept.swift')).read().replace(', .completeFileProtection', '')
 kept += open(os.path.join(here, '../Hallie/Knows.swift')).read()
-kept += open(os.path.join(here, '../Hallie/Weather.swift')).read() + open(os.path.join(here, '../Hallie/Planner.swift')).read() + open(os.path.join(here, '../Hallie/MailSetup.swift')).read() + open(os.path.join(here, '../Hallie/LiveChat.swift')).read()
+kept += open(os.path.join(here, '../Hallie/Weather.swift')).read() + open(os.path.join(here, '../Hallie/Planner.swift')).read() + open(os.path.join(here, '../Hallie/MailSetup.swift')).read() + open(os.path.join(here, '../Hallie/LiveChat.swift')).read() + open(os.path.join(here, '../Hallie/Slurs.swift')).read()
 dash = open(os.path.join(here, '../Hallie/Dashboard.swift')).read(); kept += dash[:dash.index('struct DashboardCard')].replace('import SwiftUI', '')
 types = src[src.index('struct SiteReply {'):]
 code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + part + '}\n' + types + kept + '''
@@ -117,6 +117,10 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
   live.add("gus", "how are you?", now: liveStart.addingTimeInterval(100))
   check("live: only when called", live.next(onlyCalled: true, now: liveStart.addingTimeInterval(101)) { _ in false } == nil)
   check("live: says only what is safe", LiveChat.spoken("**Hey** there. Two. Three. Four.", blocked: { _ in false }) == "Hey there. Two. Three." && LiveChat.spoken("Call 813-555-0134 now", blocked: { _ in false }) == nil && LiveChat.spoken("Go to https://x.co", blocked: { _ in false }) == nil && LiveChat.spoken("bad words", blocked: { _ in true }) == nil)
+  check("slurs: caught", ["you retard", "those Trannies", "f4ggot", "N1GGA please", "a wetback", "kikes!"].allSatisfy(Slurs.has))
+  check("slurs: cussing and ordinary words are fine", !["Holy shit, that was fucking great", "damn bitch ass hell", "my Maine coon", "Japan and Pakistan", "a snigger in Niger, Nigeria", "spice, spicy", "tarmac", "van Dyck", "raccoon", "flagged", "fire retardant", "niggle"].contains(where: Slurs.has))
+  check("slurs: bleeped", Slurs.bleep("Well shit, a retard and a Kike.") == "Well shit, a r*** and a K***.")
+  check("live: cussing is said, a slur is not", LiveChat.spoken("Holy shit, welcome in!", blocked: { _ in false }) != nil && LiveChat.spoken("You retard.", blocked: { _ in false }) == nil)
   let gripe = "It's just an opinion, but based on what I see, the features are scattered. It feels like a bunch of useful tools thrown together without a clear roadmap. What part of the app are you finding most clunky or missing?"
   check("made-up complaints go", Knows.fair(gripe, ask: "what should we change about the app") == Knows.noComplaint && Knows.fair("The dashboard is a solid addition. The rest is cluttered.", ask: "thoughts on the app") == "The dashboard is a solid addition.")
   check("the user's own complaint stays", Knows.fair("If it is slow, close it and open it again.", ask: "why is the app slow") == "If it is slow, close it and open it again.")
