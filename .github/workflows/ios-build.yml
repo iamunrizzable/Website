@@ -23,6 +23,8 @@ jobs:
           try VoiceFiles && echo "seconds: the name VoiceFiles signs"
       - name: Loading again before an error is shown
         run: python3 ios/Tests/reload.py
+      - name: She finishes what she says
+        run: python3 ios/Tests/talk.py
       - name: Draw the dashboard to look at
         continue-on-error: true
         run: python3 ios/Tests/draw.py

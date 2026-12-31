@@ -87,6 +87,10 @@ final class ChatModel: ObservableObject {
     let voice = Voice()
     /// The last message was spoken, so the answer is read out.
     private var voiceTurn = false
+    /// The switch at the top of the chat: every answer is read out, typed or spoken.
+    @Published var speakReplies = UserDefaults.standard.bool(forKey: "speak_replies") {
+        didSet { UserDefaults.standard.set(speakReplies, forKey: "speak_replies"); if !speakReplies { voice.hush() } }
+    }
     private var turn = 0
     private var tag: String?
     private var holdSave = false
@@ -203,13 +207,16 @@ final class ChatModel: ObservableObject {
         }
         m.local = sawMail
         messages.append(m)
-        if voiceTurn { readOut(m) }
+        if voiceTurn || speakReplies { voice.sayNext(spokenText(m), of: m.id) }
     }
     /// Reads a message out in her voice, or stops if she is already reading it.
     func readOut(_ m: ChatMessage) {
         if voice.reading == m.id { voice.hush(); return }
+        voice.say(spokenText(m), of: m.id)
+    }
+    private func spokenText(_ m: ChatMessage) -> String {
         let ask = m.pending.map { m.state == .open ? $0.summary + " Tap Confirm if that's right." : $0.summary }
-        voice.say([m.text, ask].compactMap { $0 }.joined(separator: " "), of: m.id)
+        return [m.text, ask].compactMap { $0 }.joined(separator: " ")
     }
     private var history: [JSON] {
         messages.suffix(8).map { m in
@@ -723,6 +730,7 @@ final class ChatModel: ObservableObject {
     }
     func confirm(_ m: ChatMessage) {
         guard let p = m.pending, m.state == .open, !typing else { return }
+        voice.hush()   // they have read it
         if p.id.hasPrefix("plan-") {
             guard let job = plans[p.id] else { set(m.id, .cancelled); add(Planner.gone); return }
             set(m.id, .confirming)
@@ -778,6 +786,7 @@ final class ChatModel: ObservableObject {
     }
     func cancel(_ m: ChatMessage) {
         guard m.state == .open else { return }
+        voice.hush()
         set(m.id, .cancelled)
         add("Cancelled — nothing was changed.")
         saveSoon()
@@ -787,7 +796,7 @@ final class ChatModel: ObservableObject {
         guard let i = messages.lastIndex(where: { $0.fromUser }) else { return }
         let ask = messages[i].text
         messages.removeSubrange(i...)
-        send(ask)
+        send(ask, spoken: voiceTurn)
     }
 }
 
@@ -876,11 +885,14 @@ struct ChatView: View {
                 SiteMenu()
             }
             HStack(spacing: 8) {
+                Button { m.speakReplies.toggle() } label: { Label("Speak replies", systemImage: m.speakReplies ? "speaker.wave.2.fill" : "speaker.slash.fill") }
+                    .buttonStyle(ChatChip(on: m.speakReplies))
+                    .accessibilityValue(m.speakReplies ? "On" : "Off").accessibilityAddTraits(.isToggle)
                 Spacer(minLength: 0)
                 Button("Menu") { m.menuOpen.toggle() }.buttonStyle(ChatChip())
                 Button(m.syncBusy ? "Deleting…" : "Delete chat") { m.deleteChat() }.buttonStyle(ChatChip()).disabled(m.syncBusy || m.typing)
                 if m.accountOn { Button("Log out") { m.logOut() }.buttonStyle(ChatChip()).disabled(m.syncBusy) }
-            }
+            }.lineLimit(1).minimumScaleFactor(0.6)
         }
         .padding(12).background(Theme.navy.opacity(0.45))
         .overlay(alignment: .bottom) { Theme.purple.opacity(0.2).frame(height: 1) }

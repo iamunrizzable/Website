@@ -166,7 +166,6 @@ private struct AccountPanel: View {
     @ObservedObject var tiktok: TikTokSession
     @State private var account: JSON?
     @State private var error = ""
-    @State private var unreachable = false   // no answer at all, so signing in to TikTok again would not help
     @Environment(\.resumes) private var resumes
     @State private var asking = false
     @State private var disconnecting = false
@@ -195,17 +194,12 @@ private struct AccountPanel: View {
                 }
             } else { Note("Loading…", Theme.dim) }
             if tiktok.connected {
-                HStack {
-                    if error.isEmpty || !unreachable {
-                        Button("Reconnect") { tiktok.connect() }.buttonStyle(.bordered).disabled(tiktok.busy)
-                    }
-                    Button(disconnecting ? "Disconnecting…" : "Disconnect", role: .destructive) { asking = true }
-                        .buttonStyle(.bordered).disabled(disconnecting)
-                }
+                // No reconnect button: the login renews itself, and once TikTok ends it `connected` turns false.
+                Button(disconnecting ? "Disconnecting…" : "Disconnect", role: .destructive) { asking = true }
+                    .buttonStyle(.bordered).disabled(disconnecting)
                 if !problem.isEmpty { Note("Could not disconnect. \(problem)", Theme.warn) }
             }
         }
-        // Also after Reconnect, which ends with `connected` just as it was.
         .task(id: "\(tiktok.connected) \(tiktok.busy) \(resumes)") { if !tiktok.busy { await load() } }
         .confirmationDialog("Disconnect your TikTok account and delete all session data? You can reconnect at any time.", isPresented: $asking, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) {
@@ -228,7 +222,7 @@ private struct AccountPanel: View {
         let r = await TikTokAPI.account()
         loading = false
         // One missed answer must not stay on screen after a good one, or hide what is already there.
-        if let e = r.error { if account == nil { error = e; unreachable = r.status == 0 } } else { account = r.data; error = "" }
+        if let e = r.error { if account == nil { error = e } } else { account = r.data; error = "" }
     }
 }
 

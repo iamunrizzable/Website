@@ -21,6 +21,10 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private var speaking: Task<Void, Never>?
     private var talking = false
     private var line = 0
+    private var ready: [AVAudioPCMBuffer] = []   // what she has made of the message so far
+    private var played = 0, round = 0
+    private var allMade = false
+    private var next: [(text: String, message: String?)] = []   // answers that wait for this one to end
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var quiet: Task<Void, Never>?
@@ -45,6 +49,18 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         out.connect(player, to: pace, format: format)
         out.connect(pace, to: tone, format: format)
         out.connect(tone, to: out.mainMixerNode, format: format)
+        // The phone stops the sound when headphones connect, a call comes in or the microphone lets go.
+        let center = NotificationCenter.default
+        center.addObserver(forName: .AVAudioEngineConfigurationChange, object: out, queue: .main) { [weak self] _ in Task { @MainActor in self?.carryOn() } }
+        center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+            let ended = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue
+            if ended { Task { @MainActor in self?.carryOn() } }
+        }
+        center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
+            // Headphones taken off: she does not go on out loud.
+            let gone = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+            if gone { Task { @MainActor in self?.hush() } }
+        }
     }
 
     // MARK: Hearing
@@ -137,6 +153,10 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 
     // MARK: Speaking
+    /// Reads this after what she is saying now, instead of cutting it off.
+    func sayNext(_ text: String, of message: String? = nil) {
+        if talking || synth.isSpeaking { next.append((text, message)) } else { say(text, of: message) }
+    }
     func say(_ text: String, of message: String? = nil) {
         let words = text.replacingOccurrences(of: "**", with: "")
             .replacingOccurrences(of: #"https?://\S+"#, with: "a link", options: .regularExpression)
@@ -152,31 +172,50 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         talking = true
         reading = message
         speaking = Task {
-            var queued = 0
             do {
                 try out.start()
                 player.play()
-                for (n, piece) in pieces.enumerated() {
+                for piece in pieces {
                     let samples = try await PhoneModel.shared.speech(piece)
                     guard mine == line, !Task.isCancelled else { return }
                     guard let buffer = buffer(samples) else { continue }
-                    queued += 1
-                    let last = n == pieces.count - 1
-                    player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-                        if last { Task { @MainActor in self?.spoken(mine) } }
-                    }
+                    ready.append(buffer)
+                    play(ready.count - 1)
                 }
-                if queued == 0 { spoken(mine) }
+                allMade = true
+                if played == ready.count { spoken(mine) }
             } catch {
                 guard mine == line, !Task.isCancelled else { return }
                 talking = false
                 // Better the phone's own voice than silence, for what is left unsaid.
-                let rest = AVSpeechUtterance(string: pieces.dropFirst(queued).joined(separator: " "))
+                let rest = AVSpeechUtterance(string: pieces.dropFirst(ready.count).joined(separator: " "))
                 rest.voice = AVSpeechSynthesisVoice(language: "en-US")
                 rest.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
                 synth.speak(rest)
             }
         }
+    }
+    private func play(_ n: Int) {
+        let mine = line, turn = round
+        player.scheduleBuffer(ready[n], completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            Task { @MainActor in self?.heardOut(n, mine, turn) }
+        }
+    }
+    private func heardOut(_ n: Int, _ mine: Int, _ turn: Int) {
+        // The phone also reports a piece as played when it stops the sound; carryOn() plays that one again.
+        guard mine == line, turn == round, out.isRunning else { return }
+        played = n + 1
+        if allMade, played == ready.count { spoken(mine) }
+    }
+    /// Starts the sound again from the piece that was cut off.
+    private func carryOn() {
+        guard talking, !out.isRunning else { return }
+        round += 1
+        player.stop()
+        try? AVAudioSession.sharedInstance().setActive(true)
+        guard (try? out.start()) != nil, out.isRunning else { return }   // still in a call: tried again when it ends
+        for n in played..<ready.count { play(n) }
+        player.play()
     }
     private func buffer(_ samples: [Float]) -> AVAudioPCMBuffer? {
         guard !samples.isEmpty, let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
@@ -190,14 +229,22 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         talking = false
         reading = nil
         player.stop(); out.stop()
-        release()
+        if !sayWaiting() { release() }
+    }
+    private func sayWaiting() -> Bool {
+        guard !next.isEmpty else { return false }
+        let one = next.removeFirst(), rest = next
+        say(one.text, of: one.message)   // starts by clearing the list
+        next = rest
+        return true
     }
     func hush() {
         line += 1
         reading = nil
+        next = []; ready = []; played = 0; allMade = false
         speaking?.cancel(); speaking = nil
         synth.stopSpeaking(at: .immediate)
-        guard talking else { return }
+        guard talking || out.isRunning else { return }
         talking = false
         player.stop(); out.stop()
         release()
@@ -207,6 +254,10 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         guard !listening, !talking, !synth.isSpeaking else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { Task { @MainActor in if !self.talking { self.reading = nil }; self.release() } }
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { Task { @MainActor in
+        guard !self.talking else { return }
+        self.reading = nil
+        if !self.sayWaiting() { self.release() }
+    } }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { Task { @MainActor in self.release() } }
 }
