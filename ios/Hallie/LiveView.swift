@@ -35,7 +35,7 @@ final class LiveHost: ObservableObject {
         loop?.cancel()
         loop = Task {
             while !Task.isCancelled {
-                if !thinking, voice.reading == nil, !voice.listening, let c = pick() { await answer("A viewer called \(c.name) commented: \"\(c.text)\"", lead: "\(c.name) says: \(c.text). ") }
+                if !thinking, voice.reading == nil, !voice.listening, let c = pick() { await answer("A viewer called \(c.name) commented: \"\(c.text)\"", lead: "\(c.name) says: \(c.text). ", comment: c.text) }
                 try? await Task.sleep(for: .milliseconds(400))
             }
         }
@@ -52,17 +52,17 @@ final class LiveHost: ObservableObject {
             Task { await self.answer("The host says to you: \"\(words)\"", lead: "") }
         }
     }
-    private func answer(_ ask: String, lead: String) async {
+    private func answer(_ ask: String, lead: String, comment: String? = nil) async {
         while thinking { try? await Task.sleep(for: .milliseconds(100)); if Task.isCancelled { return } }
         guard let ownBlocked, on else { return }
         thinking = true; defer { thinking = false }
         saying = "Thinking…"
         // Her example chats are about made-up people.
         let persona = halliePersona.range(of: "These show your tone.").map { String(halliePersona[..<$0.lowerBound]) } ?? halliePersona
-        let turns = [ChatTurn(role: "system", content: persona + LiveChat.rules + "\n\nYour mood on this LIVE: \(mood). Let it show, but do not announce it." + Tone.note(for: ask, host: true))] + talk.suffix(6) + [ChatTurn(role: "user", content: ask)]
+        let turns = [ChatTurn(role: "system", content: persona + LiveChat.rules + "\n\nYour mood on this LIVE: \(mood). Let it show, but do not announce it." + Tone.note(for: comment ?? ask, host: true, viewer: comment != nil))] + talk.suffix(6) + [ChatTurn(role: "user", content: ask)]
         do {
             let raw = try await PhoneModel.shared.reply(to: turns, tools: [], maxTokens: 120, temperature: 0.8) { _ in }
-            guard on, !Task.isCancelled, let text = LiveChat.spoken(Tone.human(raw, ask: ask), blocked: ownBlocked) else { saying = ""; return }
+            guard on, !Task.isCancelled, let text = LiveChat.spoken(Tone.ownWords(Tone.human(raw, ask: ask), ask: comment ?? ""), blocked: ownBlocked) else { saying = ""; return }
             talk = (talk + [ChatTurn(role: "user", content: ask), ChatTurn(role: "assistant", content: text)]).suffix(6)
             saying = text
             voice.say(lead + text, of: UUID().uuidString)
