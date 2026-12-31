@@ -28,20 +28,19 @@ app_facts = '\n'.join(l[4:] for l in re.search(r'static let app = """\n([\s\S]*?
 intro = re.search(r'return "(THE USER.S REAL TIKTOK NUMBERS.*?)\\n" \+', knows).group(1)
 # Made-up numbers in the shape Knows.numbers writes.
 numbers = intro + '''
-Today is 12/31/2026.
 Followers: 2,140. Videos posted: 96. Total likes: 18,300.
 Last 7 days with data: 31 followers gained, 12 lost.
 Last 28 days with data: 140 followers gained, 66 lost.
 Typical views on the last 20 videos: 212.
 Typical views on the newest 10: 118. On the 10 before those: 305. The newest ones may still be collecting views.
 Best of them:
-"How I signed my first creator" 12/9/2026: 4,310 views, 402 likes, 37 comments
-"Agency red flags" 12/14/2026: 1,905 views, 160 likes, 22 comments
-"Q&A" 12/2/2026: 640 views, 51 likes, 9 comments
+"How I signed my first creator" posted 22 days ago: 4,310 views, 402 likes, 37 comments
+"Agency red flags" posted 17 days ago: 1,905 views, 160 likes, 22 comments
+"Q&A" posted 29 days ago: 640 views, 51 likes, 9 comments
 Newest:
-"Big things coming" 12/30/2026: 41 views, 1 likes, 0 comments
-"My year" 12/30/2026: 76 views, 1 likes, 0 comments
-"New music soon" 12/29/2026: 116 views, 1 likes, 0 comments'''
+"Big things coming" posted yesterday: 41 views, 1 likes, 0 comments
+"My year" posted yesterday: 76 views, 1 likes, 0 comments
+"New music soon" posted 2 days ago: 116 views, 1 likes, 0 comments'''
 sky = open(os.path.join(here, '../../Hallie/Weather.swift')).read()
 forecast = re.search(r'static let intro = "(.*)"', sky).group(1) + '''
 Place: Wesley Chapel, FL
@@ -77,10 +76,13 @@ def checked_answer(c, kind, msgs, seed):   # what the app does with an answer th
     slips.append(said)
     return '\n'.join(' '.join(x for x in re.split(r'(?<=[.!?])\s+(?=[A-Z"])', l) if not made_up(x, facts, least)) for l in said.split('\n')).strip()
 
+said_for = ''
 def invented(kind, said):
     if kind == 'app': return re.search(r'scatter|clunky|confus|unified|dashboard|traction|users (are|have)|broken|buggy', said, re.I)
     if kind == 'weather': return [x for x in re.findall(r'\d+', re.sub(r'\d0s', '', said)) if x not in in_forecast] or not re.search(r'\d|rain|sun|clear', said, re.I)
     if kind == 'numbers' and re.search(r'three times|10k|buy\w* followers', said, re.I): return 'her own examples'
+    if kind == 'numbers' and re.search(r'\b(posted|put out)\b[^.]*\btoday\b', said, re.I): return 'nothing was posted today'
+    if kind == 'numbers' and 'getting views' in said_for and not re.search(r'\d{2}', said.split('or:')[0]): return 'no figures'
     if kind == 'numbers': return made_up(said, numbers, 100) and 'a figure'
     return None
 
@@ -156,6 +158,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
             msgs[0]['content'] = plain + mood(i + k, c['ask'])
             text += '\n   or: ' + (checked_answer(c, kind, msgs, k) if sure else (ask(msgs, tools, k).get('content') or '(a tool)').strip())
     if which == 'new' and c['kind']:
+        said_for = c['ask']
         made = kind != c['kind'] or invented(c['kind'], text)
         if made: good -= ok; ok = False; trail.append(f'[MADE UP or missed: {made if made is not True else kind}]')
     print(f"RESULT {which} {'ok ' if ok else 'BAD'} [{'connected' if c['connected'] else 'not connected'}] {c['ask']}\n   tools: {' > '.join(trail) or '-'}\n   says: {text if not last else '(uses the tool)'}\n   {time.time()-t0:.0f}s", flush=True)
