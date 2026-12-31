@@ -5,6 +5,7 @@ src = open(os.path.join(here, '../Hallie/SiteAPI.swift')).read()
 i = src.index('    private static func onlyLoads'); j = src.index('    private static func send(')
 part = src[i:j].replace('private static', 'static').replace('.seconds(pause)', '.milliseconds(5)')
 kept = open(os.path.join(here, '../Hallie/Kept.swift')).read().replace(', .completeFileProtection', '')
+kept += open(os.path.join(here, '../Hallie/Knows.swift')).read()
 types = src[src.index('struct SiteReply {'):]
 code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + part + '}\n' + types + kept + '''
 @main struct T { static func main() async {
@@ -39,6 +40,15 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
   check("asked again after ten minutes", Kept(file: f).get("a|x", within: Kept.fresh, now: t0.addingTimeInterval(601)) == nil)
   check("another account sees nothing", k.get("b|x", within: Kept.fresh) == nil)
   k.clear(); check("gone after Disconnect", Kept(file: f).get("a|x", within: Kept.oldest) == nil && !FileManager.default.fileExists(atPath: f.path))
+  let vids: [JSON] = (0..<20).map { ["caption": "video \\($0)", "create_time": "\\(1_790_000_000 + $0 * 86400)", "video_views": $0 < 10 ? 300 : 100, "likes": 5, "comments": 1] }
+  let days: [JSON] = (0..<28).map { ["date": "d\\($0)", "daily_new_followers": 3, "daily_lost_followers": 1] }
+  let told = Knows.numbers(account: ["followers_count": 2140], followers: ["metrics": days], videos: vids.shuffled()) ?? ""
+  check("numbers: followers", told.contains("Followers: 2,140") && told.contains("Last 7 days with data: 21 followers gained, 7 lost") && told.contains("Last 28 days with data: 84"))
+  check("numbers: views going down", told.contains("newest 10: 100. On the 10 before those: 300") && told.contains("last 20 videos: 200"))
+  check("numbers: newest first", told.contains("Newest:\\n\\"video 19\\""))
+  check("numbers: nothing loaded says nothing", Knows.numbers(account: [:], followers: [:], videos: []) == nil)
+  check("app question", Knows.says("whats new in this update", Knows.aboutApp) && Knows.says("whats new in this update", Knows.asking) && !Knows.says("latest update on the tiktok ban", Knows.aboutApp))
+  check("numbers question", Knows.says("Why am I not getting views", Knows.aboutNumbers) && !Knows.says("Scan my TikTok videos", Knows.aboutNumbers))
   print(bad == 0 ? "RELOAD ALL PASSED" : "RELOAD FAILED"); exit(bad == 0 ? 0 : 1)
 } }
 '''

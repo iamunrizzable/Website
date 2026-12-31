@@ -22,6 +22,35 @@ moods = re.findall(r'"([^"]+)"', re.search(r'let moods = \[([\s\S]*?)\n    \]', 
 def mood(i, said): return '' if not re.search(hello, said, re.I) else f"\n\nYour mood right now: {moods[i % len(moods)]}. Let it show a little in small talk, in your own words. Do not announce it, and drop it when they are upset or need real help."
 
 pleasantry, plain_web = rule('let pleasantry'), rule('let plainWeb')
+knows = open(os.path.join(here, '../../Hallie/Knows.swift')).read()
+def pattern(name): return re.search(r'static let ' + name + r' = "(.*)"', knows).group(1).replace('\\\\', '\\')
+app_facts = '\n'.join(l[4:] for l in re.search(r'static let app = """\n([\s\S]*?)\n    """', knows).group(1).split('\n'))
+intro = re.search(r'return "(THE USER.S REAL TIKTOK NUMBERS.*?)\\n" \+', knows).group(1)
+# Made-up numbers in the shape Knows.numbers writes.
+numbers = intro + '''
+Followers: 2,140. Videos posted: 96. Total likes: 18,300.
+Last 7 days with data: 31 followers gained, 12 lost.
+Last 28 days with data: 140 followers gained, 66 lost.
+Typical views on the last 20 videos: 212.
+Typical views on the newest 10: 118. On the 10 before those: 305. The newest ones may still be collecting views.
+Best of them:
+"How I signed my first creator" 12/9/2026: 4,310 views, 402 likes, 37 comments
+"Agency red flags" 12/14/2026: 1,905 views, 160 likes, 22 comments
+"Q&A" 12/2/2026: 640 views, 51 likes, 9 comments
+Newest:
+"Big things coming" 12/30/2026: 41 views, 1 likes, 0 comments
+"My year" 12/30/2026: 76 views, 1 likes, 0 comments
+"New music soon" 12/29/2026: 116 views, 1 likes, 0 comments'''
+known = {re.sub(r'\D', '', x) for x in re.findall(r'\d[\d,]*', numbers)}
+def facts_for(c):
+    if re.search(pattern('aboutNumbers'), c['ask'], re.I): return 'numbers'
+    return 'app' if re.search(pattern('aboutApp'), c['ask'], re.I) else ''
+def invented(kind, said):
+    if kind == 'app': return re.search(r'scatter|clunky|confus|unified|dashboard|traction|users (are|have)|broken|buggy', said, re.I)
+    if kind == 'none': return re.search(r'\d', said)
+    if kind == 'numbers': return [x for x in re.findall(r'\d[\d,]*', said) if len(re.sub(r'\D', '', x)) > 2 and re.sub(r'\D', '', x) not in known]
+    return None
+
 def choose(c):
     says = lambda p: re.search(p, c['ask'], re.I)
     if says(pleasantry): return 'hello'
@@ -48,14 +77,16 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     msgs = [{'role': 'system', 'content': c['old_system'] if which == 'old' else c['system']}, {'role': 'user', 'content': c['ask']}]
     trail, checked, text, must = [], False, '', None
     if which == 'new':
-        pick = choose(c); trail.append(f'(chose {pick})')
+        kind = facts_for(c)
+        pick = choose(c) if kind != 'numbers' and not (kind == 'app' and re.search(pattern('asking'), c['ask'], re.I)) else 'facts'; trail.append(f'(chose {pick})')
         web = [t for t in tools if t['function']['name'] in ('web_search', 'read_page')]
         named = [t for t in tools + c['find'] if t['function']['name'] == pick]
-        if pick == 'hello': pick, tools = 'chat', []
+        if pick in ('hello', 'facts'): pick, tools = 'chat', []
         if pick == 'out_of_reach': tools = []
         elif pick == 'web_search': tools = web + [t for t in tools if t['function']['name'] == 'connect_account']
         if pick not in ('out_of_reach', 'chat'): must = pick
         msgs[0]['content'] += '\n\n' + c['limits'] if pick == 'out_of_reach' else c['tiktok']
+        if kind: msgs[0]['content'] += '\n\n' + (app_facts if kind == 'app' else re.search(r'noNumbers = "(.*)"', knows).group(1) if c['kind'] == 'none' else numbers)
         plain = msgs[0]['content']
         if pick == 'chat': msgs[0]['content'] += mood(i, c['ask'])
         if named and must: tools = named + [t for t in tools if t not in named]
@@ -85,5 +116,8 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         for k in (4, 9):
             msgs[0]['content'] = plain + mood(i + k, c['ask'])
             text += '\n   or: ' + (ask(msgs, tools, k).get('content') or '(a tool)').strip()
+    if which == 'new' and c['kind']:
+        made = kind != ('numbers' if c['kind'] == 'none' else c['kind']) or invented(c['kind'], text)
+        if made: good -= ok; ok = False; trail.append(f'[MADE UP or missed: {made if made is not True else kind}]')
     print(f"RESULT {which} {'ok ' if ok else 'BAD'} [{'connected' if c['connected'] else 'not connected'}] {c['ask']}\n   tools: {' > '.join(trail) or '-'}\n   says: {text if not last else '(uses the tool)'}\n   {time.time()-t0:.0f}s", flush=True)
 print(f'RESULT total {which} {good}/{n}')
