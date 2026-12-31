@@ -44,7 +44,7 @@ export default function HallieTikTokLegal() {
         <h1>Hallie™ Platform — Data Security & Privacy Policy</h1>
         <p className="subtitle">
           TikTok Account Automation Platform · Powered by TJB Management Inc.<br />
-          Effective Date: July 1, 2026 · Last Updated: October 30, 2026
+          Effective Date: July 1, 2026 · Last Updated: December 31, 2026
         </p>
 
         <div className="toc">
