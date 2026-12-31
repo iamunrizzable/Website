@@ -549,7 +549,7 @@ final class ChatModel: ObservableObject {
         aboutHer = small
         var turns = [ChatTurn(role: "system", content: system(plan, new, mail: mail, wantsMail: wantsMail, ask: raw, choice: choice, facts: facts, going: going))]
         // Just talking: her own answers come first, so she keeps sounding like herself. Not on a tool or a lookup, which stay fast.
-        if facts.isEmpty, choice == "chat" { turns += hallieAnswers.flatMap { [ChatTurn(role: "user", content: $0.ask), ChatTurn(role: "assistant", content: $0.said)] } }
+        if facts.isEmpty, choice == "chat" { turns += (hallieAnswers + Tone.fitting(raw, hallieMoreAnswers)).flatMap { [ChatTurn(role: "user", content: $0.ask), ChatTurn(role: "assistant", content: $0.said)] } }
         turns += past.map { ChatTurn(role: $0.str("role") ?? "user", content: String(($0.str("content") ?? "").prefix(2000))) }
         turns.append(ChatTurn(role: "user", content: String(raw.prefix(4000)) + (must.map { Self.useIt($0.name) } ?? ""), photos: Array(new.compactMap(\.image).prefix(2))))
         if let mail, new.isEmpty, let q = MailTools.wantsList(raw) {

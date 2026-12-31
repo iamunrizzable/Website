@@ -31,6 +31,18 @@ enum Tone {
     static let passLines = ["Good question. That one's for the host.", "I'll let the host take that one.", "Host, you're up. I want to hear this answer too."]
 
     static func says(_ s: String, _ p: String) -> Bool { s.replacingOccurrences(of: "’", with: "'").range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
+    static let common = "^(?:the|and|are|you|your|for|can|does|did|how|what|when|where|who|why|this|that|with|have|has|will|would|should|could|not|but|just|from|about|they|there|their|his|her|him|she|its|was|were|been|get|got|any|some|tell|know|want|need|please|hallie|hey|out|off|our|one|all|too|now|say|yes|give|make|like|really|thing|think|change|idea|ideas|anything|many|tiktok|page|comments?|you'?re)$"
+    private static func words(_ s: String) -> Set<String> {
+        Set(s.lowercased().replacingOccurrences(of: "’", with: "'").components(separatedBy: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789'").inverted)
+            .map { $0.replacingOccurrences(of: "'.*$", with: "", options: .regularExpression) }.filter { $0.count > 2 && !says($0, common) }
+            .map { $0.replacingOccurrences(of: "(?<=[a-z]{4})(?:ing|ed|es|s)$", with: "", options: .regularExpression) })
+    }
+    /// Her own earlier answers to something close to this, best last. At most 4, so replies stay fast.
+    static func fitting(_ ask: String, _ all: [(ask: String, said: String)]) -> [(ask: String, said: String)] {
+        let asked = words(ask)
+        let close = all.enumerated().map { (i: $0.offset, line: $0.element, fit: { q in 2 * Double(q.intersection(asked).count) / Double(max(1, q.count + asked.count)) }(words($0.element.ask))) }.filter { $0.fit >= 0.4 }
+        return close.sorted { ($0.fit, -$0.i) > ($1.fit, -$1.i) }.prefix(4).reversed().map(\.line)
+    }
     /// `going` means the last thing they talked about was her.
     static func aboutHer(_ ask: String, going: Bool = false) -> Bool { ask.count < 90 && (says(ask, feeling) || going && says(ask, bare)) }
     /// `host` is for a LIVE, where there is somebody to roast. Only a `viewer` can not tell her what to say.

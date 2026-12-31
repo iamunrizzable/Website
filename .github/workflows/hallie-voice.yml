@@ -11,6 +11,10 @@ jobs:
   talk:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,4 +39,4 @@ jobs:
           B=$(find "$RUNNER_TEMP/m" -name llama-server -type f | head -1); export LD_LIBRARY_PATH=$(dirname "$B")
           "$B" -m "$RUNNER_TEMP/m/model.gguf" --jinja -c 12288 -np 1 -t 4 --port 8080 > server.log 2>&1 &
           for i in $(seq 90); do curl -sf localhost:8080/health >/dev/null && break; sleep 1; done
-          python3 ios/Tests/voice/run.py new 0 1 && python3 ios/Tests/voice/run.py old 0 1 || { echo "RESULT failed"; tail -25 server.log | sed 's/^/RESULT /'; exit 1; }
+          python3 ios/Tests/voice/run.py new ${{ matrix.part }} 3 || { echo "RESULT failed"; tail -25 server.log | sed 's/^/RESULT /'; exit 1; }

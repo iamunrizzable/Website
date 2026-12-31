@@ -107,6 +107,9 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
     check("made up: " + said, Knows.madeUp(said, from: own, least: 100) == wrong)
   }
   check("only real sentences stay", Knows.onlyReal("You just hit 10k followers. Your best video got 4,310 views.\\n\\nDo more of that.", from: own, least: 100) == "Your best video got 4,310 views.\\n\\nDo more of that.")
+  let own2 = [(ask: "How do I apply?", said: "a"), (ask: "What are the creator tiers?", said: "t"), (ask: "Do you have opinions?", said: "o")]
+  check("her own answer is found", Tone.fitting("whats the creator tiers", own2).map { $0.said } == ["t"] && Tone.fitting("how can i apply?", own2).map { $0.said } == ["a"])
+  check("and left out when it does not fit", Tone.fitting("how are you today", own2).isEmpty && Tone.fitting("tell me a joke", own2).isEmpty)
   var live = LiveChat(); let liveStart = Date()
   for (n, s) in [("amy", "hi"), ("bo", "joined"), ("cy", "sent Rose x5"), ("dee", "what camera do you use?"), ("dee", "what camera do you use?"), ("eli", "Hallie are you real"), ("mean", "are you ugly or what?")] { live.add(n, s, now: liveStart) }
   check("live: skips TikTok's notices and repeats", live.recent.map(\\.name) == ["amy", "dee", "eli", "mean"])

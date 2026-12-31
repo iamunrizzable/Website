@@ -147,7 +147,12 @@ def ask(messages, tools, seed=7, temperature=sample[0], limit=220):
     r = urllib.request.Request('http://127.0.0.1:8080/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
     return json.load(urllib.request.urlopen(r, timeout=240))['choices'][0]['message']
 
-answers = [json.loads('[' + l.strip()[1:-2] + ']') for l in open(os.path.join(here, '../../Hallie/HerAnswers.swift')) if l.startswith('  (')]
+first, more = [[json.loads('[' + l.strip()[1:-2] + ']') for l in part.split('\n') if l.startswith('  (')] for part in open(os.path.join(here, '../../Hallie/HerAnswers.swift')).read().split('let hallieMoreAnswers')]
+def words(s): return {re.sub(r'(?<=[a-z]{4})(?:ing|ed|es|s)$', '', w) for w in (re.sub(r"'.*$", '', w) for w in re.split(r"[^a-z0-9']", s.lower().replace('’', "'"))) if len(w) > 2 and not re.search(tone_of('common'), w)}
+def fitting(asked):   # the same as Tone.fitting in the app
+    a = words(asked)
+    close = [(2 * len(q & a) / max(1, len(q) + len(a)), -i) for i, q in enumerate(words(x[0]) for x in more) if 2 * len(q & a) / max(1, len(q) + len(a)) >= .4]
+    return [more[-i] for _, i in sorted(close, reverse=True)[:4]][::-1]
 good = n = 0
 for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     if i % shards != shard: continue
@@ -171,7 +176,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         small = not kind and pick == 'chat' and bool(about_her(c['ask'], going) or len(c['ask']) < 90 and re.search(hello, c['ask'], re.I) or re.search(pleasantry, c['ask'], re.I))
         soft = not kind and pick == 'chat' and (small or re.search(tone_of('real'), c['ask'], re.I))
         if not kind and pick == 'chat': msgs[0]['content'] += note_for(c['ask'], going=going)
-        if not kind and pick == 'chat': msgs[1:1] = [{'role': r, 'content': t} for pair in answers for r, t in zip(('user', 'assistant'), pair)]
+        if not kind and pick == 'chat': msgs[1:1] = [{'role': r, 'content': t} for pair in first + fitting(c['ask']) for r, t in zip(('user', 'assistant'), pair)]
         if named and must: tools = named + [t for t in tools if t not in named]
         if must: msgs[-1]['content'] += f'\n\n(App note, not from the user: {must} does this. Call {must} now.)'
     for step in range(4):
