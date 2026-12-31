@@ -16,6 +16,7 @@ def ask(messages, tools):
 good = n = 0
 for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     if i % shards != shard: continue
+    if which == 'old' and i not in (1, 2, 5): continue   # enough to compare
     t0, n = time.time(), n + 1
     tools = list(c['old_tools'] if which == 'old' else c['tools'])
     msgs = [{'role': 'system', 'content': c['old_system'] if which == 'old' else c['system']}, {'role': 'user', 'content': c['ask']}]

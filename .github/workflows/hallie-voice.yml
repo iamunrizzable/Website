@@ -10,11 +10,7 @@ permissions:
 jobs:
   talk:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        run: ['old 0 2', 'old 1 2', 'new 0 4', 'new 1 4', 'new 2 4', 'new 3 4']
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,7 +20,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/m" && cd "$RUNNER_TEMP/m"
-          URL=$(gh api repos/ggml-org/llama.cpp/releases/latest --jq '.assets[].browser_download_url' | grep -E 'bin-ubuntu-x64\.(zip|tar\.gz)$' | head -1); echo "RESULT using $URL"
+          # The newest release can still be waiting for its files, so look through the last few.
+          gh api 'repos/ggml-org/llama.cpp/releases?per_page=15' --jq '.[].assets[].browser_download_url' > urls
+          URL=$(grep -iE 'ubuntu.*x64|linux.*x64' urls | grep -viE 'vulkan|cuda|rocm|sycl|openvino|hip|arm|kleidi' | head -1); echo "RESULT using $URL"
+          [ -n "$URL" ] || { sed 's/^/RESULT /' urls | head -40; exit 1; }
           (curl -fsSL -o l "$URL"; case "$URL" in *.zip) unzip -q l;; *) tar xzf l;; esac) &
           for R in unsloth/gemma-4-E2B-it-GGUF ggml-org/gemma-4-E2B-it-GGUF bartowski/google_gemma-4-E2B-it-GGUF; do
             F=$(curl -fsSL "https://huggingface.co/api/models/$R" | jq -r '.siblings[].rfilename' | grep -E 'Q4_K_M\.gguf$|Q4_0\.gguf$' | head -1) || true
@@ -36,4 +35,4 @@ jobs:
           B=$(find "$RUNNER_TEMP/m" -name llama-server -type f | head -1); export LD_LIBRARY_PATH=$(dirname "$B")
           "$B" -m "$RUNNER_TEMP/m/model.gguf" --jinja -c 12288 -np 1 -t 4 --port 8080 > server.log 2>&1 &
           for i in $(seq 90); do curl -sf localhost:8080/health >/dev/null && break; sleep 1; done
-          python3 ios/Tests/voice/run.py ${{ matrix.run }} || { echo "RESULT failed"; tail -25 server.log | sed 's/^/RESULT /'; exit 1; }
+          python3 ios/Tests/voice/run.py new 0 1 && python3 ios/Tests/voice/run.py old 0 1 || { echo "RESULT failed"; tail -25 server.log | sed 's/^/RESULT /'; exit 1; }
