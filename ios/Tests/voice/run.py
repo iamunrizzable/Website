@@ -15,8 +15,9 @@ router_connect = re.search(r'routerConnect = "(.*)"', swift).group(1)
 
 def rule(name): return re.search(name + r' = "(.*)"', swift).group(1).replace('\\\\', '\\')
 plain_dms, plain_scan = rule('plainDMs'), rule('plainScan')
+hello = rule('let hello')
 moods = re.findall(r'"([^"]+)"', re.search(r'let moods = \[([\s\S]*?)\n    \]', swift).group(1))
-def mood(i): return f"\n\nYour mood right now: {moods[i % len(moods)]}. Let it show a little in small talk, in your own words. Do not announce it, and drop it when they are upset or need real help."
+def mood(i, said): return '' if not re.search(hello, said, re.I) else f"\n\nYour mood right now: {moods[i % len(moods)]}. Let it show a little in small talk, in your own words. Do not announce it, and drop it when they are upset or need real help."
 
 def choose(c):
     says = lambda p: re.search(p, c['ask'], re.I)
@@ -50,11 +51,11 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         if pick not in ('out_of_reach', 'chat'): must = pick
         msgs[0]['content'] += '\n\n' + c['limits'] if pick == 'out_of_reach' else c['tiktok']
         plain = msgs[0]['content']
-        if pick == 'chat': msgs[0]['content'] += mood(i)
+        if pick == 'chat': msgs[0]['content'] += mood(i, c['ask'])
         if named and must: tools = named + [t for t in tools if t not in named]
         if must: msgs[1]['content'] += f'\n\n(App note, not from the user: {must} does this. Call {must} now.)'
     for step in range(4):
-        m = ask(msgs, tools)
+        m = ask(msgs, named if must and named and step == 0 else tools)
         text = (m.get('content') or '').strip()
         call = (m.get('tool_calls') or [None])[0]
         if call:
@@ -76,7 +77,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     good += ok
     if want == 'chat' and which == 'new':   # she must not say the same thing every time
         for k in (4, 9):
-            msgs[0]['content'] = plain + mood(i + k)
+            msgs[0]['content'] = plain + mood(i + k, c['ask'])
             text += '\n   or: ' + (ask(msgs, tools, k).get('content') or '(a tool)').strip()
     print(f"RESULT {which} {'ok ' if ok else 'BAD'} [{'connected' if c['connected'] else 'not connected'}] {c['ask']}\n   tools: {' > '.join(trail) or '-'}\n   says: {text if not last else '(uses the tool)'}\n   {time.time()-t0:.0f}s", flush=True)
 print(f'RESULT total {which} {good}/{n}')
