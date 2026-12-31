@@ -148,12 +148,12 @@ def ask(messages, tools, seed=7, temperature=sample[0], limit=220):
     r = urllib.request.Request('http://127.0.0.1:8080/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
     return json.load(urllib.request.urlopen(r, timeout=240))['choices'][0]['message']
 
-first, more = [[json.loads('[' + l.strip()[1:-2] + ']') for l in part.split('\n') if l.startswith('  (')] for part in open(os.path.join(here, '../../Hallie/HerAnswers.swift')).read().split('let hallieMoreAnswers')]
+first, others = [[json.loads('[' + l.strip()[1:-2] + ']') for l in part.split('\n') if l.startswith('  (')] for part in open(os.path.join(here, '../../Hallie/HerAnswers.swift')).read().split('let hallieMoreAnswers')]
 def words(s): return {re.sub(r'(?<=[a-z]{4})(?:ing|ed|es|s)$', '', w) for w in (re.sub(r"'.*$", '', w) for w in re.split(r"[^a-z0-9']", s.lower().replace('’', "'"))) if len(w) > 2 and not re.search(tone_of('common'), w)}
 def fitting(asked):   # the same as Tone.fitting in the app
     a = words(asked)
-    close = [(2 * len(q & a) / max(1, len(q) + len(a)), -i) for i, q in enumerate(words(x[0]) for x in first + more) if 2 * len(q & a) / max(1, len(q) + len(a)) >= .4]
-    return [(first + more)[-i] for _, i in sorted(close, reverse=True)[:4]][::-1]
+    close = [(2 * len(q & a) / max(1, len(q) + len(a)), -i) for i, q in enumerate(words(x[0]) for x in first + others) if 2 * len(q & a) / max(1, len(q) + len(a)) >= .4]
+    return [(first + others)[-i] for _, i in sorted(close, reverse=True)[:4]][::-1]
 good = n = 0
 for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     if i % shards != shard: continue
@@ -191,7 +191,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
             break
         if must and step == 0:   # the app uses the tool itself when it needs nothing more
             trail.append(must + ' (by the app)'); call = True; break
-        if which == 'new' and pick != 'out_of_reach' and not checked and any(re.search(g, text.replace('’', "'"), re.I) for g in gave_up):
+        if which == 'new' and pick != 'out_of_reach' and not checked and tools and any(re.search(g, text.replace('’', "'"), re.I) for g in gave_up):
             checked = True; trail.append('[said no: "%s" -> checked again]' % text[:80])
             more = ', '.join(t['function']['name'] for t in c['find'])
             msgs += [{'role': 'assistant', 'content': text}, {'role': 'user', 'content': '(A note from the app, not from the user: check again before you say no. '
