@@ -107,15 +107,15 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
     check("made up: " + said, Knows.madeUp(said, from: own, least: 100) == wrong)
   }
   check("only real sentences stay", Knows.onlyReal("You just hit 10k followers. Your best video got 4,310 views.\\n\\nDo more of that.", from: own, least: 100) == "Your best video got 4,310 views.\\n\\nDo more of that.")
-  var live = LiveChat(); let t0 = Date()
-  for (n, s) in [("amy", "hi"), ("bo", "joined"), ("cy", "sent Rose x5"), ("dee", "what camera do you use?"), ("dee", "what camera do you use?"), ("eli", "Hallie are you real"), ("mean", "are you ugly or what?")] { live.add(n, s, now: t0) }
+  var live = LiveChat(); let liveStart = Date()
+  for (n, s) in [("amy", "hi"), ("bo", "joined"), ("cy", "sent Rose x5"), ("dee", "what camera do you use?"), ("dee", "what camera do you use?"), ("eli", "Hallie are you real"), ("mean", "are you ugly or what?")] { live.add(n, s, now: liveStart) }
   check("live: skips TikTok's notices and repeats", live.recent.map(\\.name) == ["amy", "dee", "eli", "mean"])
-  let first = live.next(onlyCalled: false, now: t0) { $0.text.contains("ugly") }, second = live.next(onlyCalled: false, now: t0) { $0.text.contains("ugly") }
-  check("live: her name first, then a question, never a blocked one", first?.name == "eli" && second?.name == "dee" && live.next(onlyCalled: false, now: t0) { $0.text.contains("ugly") } == nil)
-  live.add("dee", "how old is it?", now: t0.addingTimeInterval(10)); live.add("flo", "where are you from?", now: t0.addingTimeInterval(10))
-  check("live: one person once a minute, old ones dropped", live.next(onlyCalled: false, now: t0.addingTimeInterval(11)) { _ in false }?.name == "flo" && live.next(onlyCalled: false, now: t0.addingTimeInterval(90)) { _ in false } == nil)
-  live.add("gus", "how are you?", now: t0.addingTimeInterval(100))
-  check("live: only when called", live.next(onlyCalled: true, now: t0.addingTimeInterval(101)) { _ in false } == nil)
+  let liveFirst = live.next(onlyCalled: false, now: liveStart) { $0.text.contains("ugly") }, liveSecond = live.next(onlyCalled: false, now: liveStart) { $0.text.contains("ugly") }
+  check("live: her name first, then a question, never a blocked one", liveFirst?.name == "eli" && liveSecond?.name == "dee" && live.next(onlyCalled: false, now: liveStart) { $0.text.contains("ugly") } == nil)
+  live.add("dee", "how old is it?", now: liveStart.addingTimeInterval(10)); live.add("flo", "where are you from?", now: liveStart.addingTimeInterval(10))
+  check("live: one person once a minute, old ones dropped", live.next(onlyCalled: false, now: liveStart.addingTimeInterval(11)) { _ in false }?.name == "flo" && live.next(onlyCalled: false, now: liveStart.addingTimeInterval(90)) { _ in false } == nil)
+  live.add("gus", "how are you?", now: liveStart.addingTimeInterval(100))
+  check("live: only when called", live.next(onlyCalled: true, now: liveStart.addingTimeInterval(101)) { _ in false } == nil)
   check("live: says only what is safe", LiveChat.spoken("**Hey** there. Two. Three. Four.", blocked: { _ in false }) == "Hey there. Two. Three." && LiveChat.spoken("Call 813-555-0134 now", blocked: { _ in false }) == nil && LiveChat.spoken("Go to https://x.co", blocked: { _ in false }) == nil && LiveChat.spoken("bad words", blocked: { _ in true }) == nil)
   let gripe = "It's just an opinion, but based on what I see, the features are scattered. It feels like a bunch of useful tools thrown together without a clear roadmap. What part of the app are you finding most clunky or missing?"
   check("made-up complaints go", Knows.fair(gripe, ask: "what should we change about the app") == Knows.noComplaint && Knows.fair("The dashboard is a solid addition. The rest is cluttered.", ask: "thoughts on the app") == "The dashboard is a solid addition.")
