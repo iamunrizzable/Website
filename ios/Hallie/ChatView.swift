@@ -438,7 +438,7 @@ final class ChatModel: ObservableObject {
         let wantsMail = MailTools.wants(raw)
         let mail = wantsMail || sawMail ? MailAccount.shared.login : nil
         // With a file or email in front of her, or live data already fetched, that is what the message is about.
-        var choice = "chat", must: ToolInfo?, facts = ""
+        var choice = "chat", must: ToolInfo?, facts = "", least = 0.0   // least: from what size her figures are checked
         let plain = files.isEmpty && mail == nil && !sawMail && !wantsMail
         // The weather comes from the weather service itself: a web search only finds pages about weather.
         let asked = past.last?.str("role") != "user" && past.last?.str("content") == Weather.which && raw.count < 60
@@ -449,7 +449,7 @@ final class ChatModel: ObservableObject {
             let found = await Weather.look(up: place)
             activity = ""
             switch found {
-            case .facts(let told): facts = told; plan.prefetched = []; plan.tools = []
+            case .facts(let told): facts = told; least = 10; plan.prefetched = []; plan.tools = []
             case .failed: return (Weather.failed, [:])
             case .notFound where Weather.wants(raw): return (Weather.which, [:])
             case .notFound, .abroad: break   // the web may still know
@@ -463,7 +463,7 @@ final class ChatModel: ObservableObject {
             sawPrivate = true
             guard let told = Knows.numbers(account: a.error == nil ? a.data : [:], followers: f.error == nil ? f.json : [:],
                                   videos: v.error == nil ? v.data["videos"] as? [JSON] ?? [] : []) else { return (Knows.noNumbers, [:]) }
-            facts = told
+            facts = told; least = 100
             plan.prefetched = []; plan.tools = []
         } else if plain, Knows.says(raw, Knows.aboutApp) {
             facts = Knows.app
@@ -510,6 +510,7 @@ final class ChatModel: ObservableObject {
 
         let steps = 8
         var checked = false   // a "no" was already looked into once
+        var careful = false   // she wrote a number that is not real, and is answering again
         var blank = false     // she already got a second try after writing nothing
         var used: Set<String> = []
         for step in 1...steps {
@@ -518,7 +519,7 @@ final class ChatModel: ObservableObject {
             live = ""
             var out: String
             do {
-                out = try await PhoneModel.shared.reply(to: turns, tools: step == steps ? [] : step == 1 && must != nil ? [must!] : tools) { text in
+                out = try await PhoneModel.shared.reply(to: turns, tools: step == steps ? [] : step == 1 && must != nil ? [must!] : tools, temperature: careful ? 0.3 : facts.isEmpty ? 1 : 0.6) { text in
                     Task { @MainActor in if self.turn == mine, self.typing { self.show(text) } }
                 }
             } catch {
@@ -541,6 +542,12 @@ final class ChatModel: ObservableObject {
             guard step < steps, let call = Self.toolCall(out) else {
                 let text = Self.clean(out)
                 if text.isEmpty, !blank, step < steps { blank = true; continue }
+                // Every figure she gives about their TikTok or the weather has to be one she was given.
+                if least > 0, Knows.madeUp(text, from: facts + "\n" + raw, least: least) {
+                    if !careful, step < steps { careful = true; live = ""; continue }
+                    let real = Knows.onlyReal(text, from: facts + "\n" + raw, least: least)
+                    return (real.isEmpty ? "I can't back that up with your real numbers, so I'm not going to say it. Ask me another way." : real, [:])
+                }
                 // She said no, or that she does not know. Look for a tool or the web before the user gets that answer.
                 if !checked, choice != "out_of_reach", step < steps - 1, mail == nil, !sawMail, !plan.tools.isEmpty, Self.gaveUp(text) {
                     checked = true

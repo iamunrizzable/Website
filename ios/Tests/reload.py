@@ -64,6 +64,13 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
   case .facts(let t): print("LIVE WEATHER ok", t.dropFirst(Weather.intro.count).prefix(500))
   case let other: print("LIVE WEATHER not checked:", other, await Weather.facts(name: "spot", wide: false, 28.24, -82.33)?.dropFirst(Weather.intro.count).prefix(400) ?? "service not reached")
   }
+  let own = "Followers: 2,140. Typical views on the newest 10: 118. Best: 4,310 views, 402 likes. Last 7 days with data: 31 followers gained"
+  for (said, wrong) in [("You just hit 10k followers.", true), ("You have about 2,100 followers.", false), ("Your best got 4.3k views and 402 likes.", false), ("Here are 3 ideas for a 30 second video.", false),
+                        ("You have 50 followers.", true), ("Views are down 61%.", true), ("The newest are at 118 views.", false), ("You got 5,000 views.", true), ("Up 31 followers this week.", false)] {
+    check("made up: " + said, Knows.madeUp(said, from: own, least: 100) == wrong)
+  }
+  check("only real sentences stay", Knows.onlyReal("You just hit 10k followers. Your best video got 4,310 views.\\n\\nDo more of that.", from: own, least: 100) == "Your best video got 4,310 views.\\n\\nDo more of that.")
+  check("weather figures", !Knows.madeUp("High of 74°, highs in the 70s, 4% chance of rain.", from: "high 74°, 4% chance of rain", least: 10) && Knows.madeUp("High of 81° today.", from: "high 74°, 4% chance of rain", least: 10))
   print(bad == 0 ? "RELOAD ALL PASSED" : "RELOAD FAILED"); exit(bad == 0 ? 0 : 1)
 } }
 '''

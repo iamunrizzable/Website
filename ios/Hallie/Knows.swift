@@ -23,6 +23,36 @@ enum Knows {
 
     static let noNumbers = "I couldn't load your TikTok numbers just now, so I'm not going to guess how you're doing. Try me again in a minute."
 
+    // MARK: Checking what she wrote
+    static let figure = "(?<![\\w.,])(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s?(k|m|thousand|million)\\b)?(?!\\w)(\\s?%| percent| (?:new |total )?(?:followers|views|likes|comments))?"
+    private static func figures(_ s: String) -> [(range: NSRange, value: Double, counts: Bool)] {
+        guard let r = try? NSRegularExpression(pattern: figure, options: .caseInsensitive) else { return [] }
+        let all = s as NSString
+        return r.matches(in: s, range: NSRange(location: 0, length: all.length)).compactMap { m in
+            guard var n = Double(all.substring(with: m.range(at: 1)).replacingOccurrences(of: ",", with: "")) else { return nil }
+            let size = m.range(at: 2).location == NSNotFound ? "" : all.substring(with: m.range(at: 2)).lowercased()
+            if size.hasPrefix("k") || size == "thousand" { n *= 1_000 } else if size.hasPrefix("m") { n *= 1_000_000 }
+            return (m.range, n, !size.isEmpty || m.range(at: 3).location != NSNotFound)
+        }
+    }
+    /// True when she wrote a figure that is not in what she was given. Small loose numbers ("3 ideas") are fine; rounding is too.
+    static func madeUp(_ text: String, from facts: String, least: Double) -> Bool {
+        let real = figures(facts).map(\.value)
+        return figures(text).contains { f in
+            guard f.counts || f.value >= least else { return false }
+            return !real.contains { abs($0 - f.value) <= (f.value >= 100 ? $0 * 0.05 : 0.5) }
+        }
+    }
+    /// Her answer without the sentences that hold a made-up figure.
+    static func onlyReal(_ text: String, from facts: String, least: Double) -> String {
+        text.components(separatedBy: "\n").compactMap { line -> String? in
+            if line.trimmingCharacters(in: .whitespaces).isEmpty { return line }
+            let marked = line.replacingOccurrences(of: "(?<=[.!?])\\s+(?=[A-Z\"])", with: "\u{1}", options: .regularExpression)
+            let kept = marked.components(separatedBy: "\u{1}").filter { !madeUp($0, from: facts, least: least) }
+            return kept.isEmpty ? nil : kept.joined(separator: " ")
+        }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// The user's own numbers, worked out here so she has nothing to calculate. Nil when TikTok gave nothing.
     static func numbers(account: JSON, followers: JSON, videos: [JSON]) -> String? {
         var lines = ["Today is \(dayText(Date().timeIntervalSince1970))."]

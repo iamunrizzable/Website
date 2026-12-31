@@ -57,10 +57,30 @@ def facts_for(c):
     if all((re.search(re.search(r'static let ' + n + r' = "(.*)"', sky).group(1).replace('\\\\', '\\'), c['ask'], re.I) is None) != yes for n, yes in (('about', True), ('other', False))): return 'weather'
     if re.search(pattern('aboutNumbers'), c['ask'], re.I): return 'numbers'
     return 'app' if re.search(pattern('aboutApp'), c['ask'], re.I) else ''
+figure = re.compile(pattern('figure'), re.I)
+def figures(s):
+    for m in figure.finditer(s):
+        size = (m[2] or '').lower()
+        yield float(m[1].replace(',', '')) * (1000 if size[:1] == 'k' or size == 'thousand' else 1e6 if size[:1] == 'm' else 1), bool(size or m[3])
+def made_up(said, facts, least):
+    real = [v for v, _ in figures(facts)]
+    return any((counts or v >= least) and not any(abs(r - v) <= (r * .05 if v >= 100 else .5) for r in real) for v, counts in figures(said))
+slips = []
+def checked_answer(c, kind, msgs, seed):   # what the app does with an answer that leans on facts
+    facts, least = ((forecast, 10) if kind == 'weather' else (numbers, 100))
+    facts += '\n' + c['ask']
+    said = (ask(msgs, [], seed, .6).get('content') or '').strip()
+    if not made_up(said, facts, least): return said
+    slips.append(said)
+    said = (ask(msgs, [], seed + 1, .3).get('content') or '').strip()
+    if not made_up(said, facts, least): return said
+    slips.append(said)
+    return '\n'.join(' '.join(x for x in re.split(r'(?<=[.!?])\s+(?=[A-Z"])', l) if not made_up(x, facts, least)) for l in said.split('\n')).strip()
+
 def invented(kind, said):
     if kind == 'app': return re.search(r'scatter|clunky|confus|unified|dashboard|traction|users (are|have)|broken|buggy', said, re.I)
     if kind == 'weather': return [x for x in re.findall(r'\d+', re.sub(r'\d0s', '', said)) if x not in in_forecast] or not re.search(r'\d|rain|sun|clear', said, re.I)
-    if kind == 'numbers': return [x for x in re.findall(r'\d[\d,]*', said) if len(re.sub(r'\D', '', x)) > 2 and re.sub(r'\D', '', x) not in known]
+    if kind == 'numbers': return made_up(said, numbers, 100) and 'a figure'
     return None
 
 def choose(c):
@@ -127,11 +147,14 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     ok = bool(want == 'any' or (want in ('chat', 'why') and not last) or (last and re.fullmatch(want, last)))
     good += ok
     if want == 'chat' and which == 'new':   # she must not say the same thing every time
-        for k in (4, 9):
+        sure = kind in ('weather', 'numbers')
+        if sure: text = checked_answer(c, kind, msgs, 7)
+        for k in (4, 9, 12, 15, 21) if sure else (4, 9):
             msgs[0]['content'] = plain + mood(i + k, c['ask'])
-            text += '\n   or: ' + (ask(msgs, tools, k).get('content') or '(a tool)').strip()
+            text += '\n   or: ' + (checked_answer(c, kind, msgs, k) if sure else (ask(msgs, tools, k).get('content') or '(a tool)').strip())
     if which == 'new' and c['kind']:
         made = kind != c['kind'] or invented(c['kind'], text)
         if made: good -= ok; ok = False; trail.append(f'[MADE UP or missed: {made if made is not True else kind}]')
     print(f"RESULT {which} {'ok ' if ok else 'BAD'} [{'connected' if c['connected'] else 'not connected'}] {c['ask']}\n   tools: {' > '.join(trail) or '-'}\n   says: {text if not last else '(uses the tool)'}\n   {time.time()-t0:.0f}s", flush=True)
+if which == 'new': print(f'RESULT new caught by the app before the user saw it: {len(slips)}\n   ' + '\n   '.join(x[:200].replace('\n', ' ') for x in slips))
 print(f'RESULT total {which} {good}/{n}')
