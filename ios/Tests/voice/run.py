@@ -77,7 +77,7 @@ def checked_answer(c, kind, msgs, seed):   # what the app does with an answer th
 
 said_for = ''
 def invented(kind, said):
-    if kind == 'app': return re.search(r'scatter|(?<!less )clunky|confus|unified|dashboard|traction|users (are|have)|broken|buggy', said, re.I)
+    if kind == 'app': return re.search(r'scatter|(?<!less )clunky|confus|unified|traction|users (are|have)|broken|buggy|first two', re.sub(r'[^.!?]*\?', '', said), re.I)
     if kind == 'weather': return [x for x in re.findall(r'\d+', re.sub(r'\d0s', '', said)) if x not in in_forecast] or not re.search(r'\d|rain|sun|clear', said, re.I)
     if kind == 'numbers' and re.search(r'three times|10k|buy\w* followers', said, re.I): return 'her own examples'
     if kind == 'numbers' and re.search(r'\b(posted|put out)\b[^.]*\btoday\b', said, re.I): return 'nothing was posted today'

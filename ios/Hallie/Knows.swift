@@ -11,7 +11,7 @@ enum Knows {
     Hallie: this chat. You run on the phone itself. You can search the web, check the US weather, read files, photos and iCloud email, and work on the user's TikTok comments. You can set reminders, add to the calendar and read the calendar. Changes wait for a Confirm tap. People can type or tap the microphone to talk.
     Moderation, one long page with these parts in this order: Your Dashboard (followers, usual views, best videos, what to do next, a check for bad comments), Account, Follower Tracking (last 60 days), Videos, Comment Filters, Automated Comment Rules, Comment Scanner (hides bad comments), Comment Management, Test Moderation, Mentions, Trending & Discovery.
     Siri: "How's my page on Hallie", "Scan my TikTok with Hallie" and "Talk to Hallie".
-    New in the latest update: the dashboard, the first two Siri commands, reminders and calendar, the real US weather forecast, and answers about the user's TikTok that use their real numbers.
+    New in the latest update: a dashboard, two new Siri commands (\"How's my page\" and \"Scan my TikTok\"), reminders and calendar, the real US weather forecast, and answers about the user's TikTok that use their real numbers.
     If they want your opinion of the app, base it only on this list, say it is only your opinion, and ask what they noticed. Never claim something is broken, missing or confusing unless the user said so.
     """
     static let aboutApp = "\\b(this|the|our|your|my|tjb) (new )?app\\b|\\bapp (update|version|build)\\b|\\b(new|latest|this|last|next) (app )?(update|version|build)\\b(?! (on|about|from|for|to|of)\\b)|\\bwhat can you do\\b|\\btestflight\\b|\\b(moderation|account|home) (tab|screen|page)\\b"
