@@ -147,6 +147,7 @@ def ask(messages, tools, seed=7, temperature=sample[0], limit=220):
     r = urllib.request.Request('http://127.0.0.1:8080/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
     return json.load(urllib.request.urlopen(r, timeout=240))['choices'][0]['message']
 
+answers = [json.loads('[' + l.strip()[1:-2] + ']') for l in open(os.path.join(here, '../../Hallie/HerAnswers.swift')) if l.startswith('  (')]
 good = n = 0
 for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     if i % shards != shard: continue
@@ -170,6 +171,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         small = not kind and pick == 'chat' and bool(about_her(c['ask'], going) or len(c['ask']) < 90 and re.search(hello, c['ask'], re.I) or re.search(pleasantry, c['ask'], re.I))
         soft = not kind and pick == 'chat' and (small or re.search(tone_of('real'), c['ask'], re.I))
         if not kind and pick == 'chat': msgs[0]['content'] += note_for(c['ask'], going=going)
+        if not kind and pick == 'chat': msgs[1:1] = [{'role': r, 'content': t} for pair in answers for r, t in zip(('user', 'assistant'), pair)]
         if named and must: tools = named + [t for t in tools if t not in named]
         if must: msgs[-1]['content'] += f'\n\n(App note, not from the user: {must} does this. Call {must} now.)'
     for step in range(4):
