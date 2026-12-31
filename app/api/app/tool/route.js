@@ -15,6 +15,7 @@ import { TOOLS, executeConfirmedAction, executeConfirmedBatch, toolResultForMode
 //
 //   plan    { message }          -> read-only results the site can fetch outright, plus the
 //                                   few tools that best match the message
+//   find    { query }            -> tools that do what she needs, when none of the ones she has fit
 //   run     { tool, args }       -> a read tool runs now; a change tool is only PREPARED and
 //                                   comes back as a signed pending action
 //   confirm { confirm }          -> runs a signed pending action (after the Confirm tap)
@@ -44,25 +45,42 @@ async function tiktokIdentity() {
 const ACTION_WORDS = /\b(turn|set|switch|enable|disable|toggle|shut|put|take|ban|unban|delete|remove|lift|clear|run|create|hide|pin|reply|like|post|publish|add|block|authorize|update|bind)\b/i;
 const STOP = new Set(['the', 'a', 'an', 'to', 'of', 'and', 'or', 'for', 'on', 'in', 'is', 'it', 'me', 'my', 'please', 'can', 'you', 'what', 'show', 'get', 'list', 'with', 'that', 'this']);
 
+// "scan", "scanner" and "scanning" are the same word here, and so are "moderate" and "moderation".
+const stem = (w) => {
+  const s = w.replace(/(ations?|ators?|ate[ds]?|ating|ners?|ning|ers?|ing|ed|s)$/, '');
+  return s.length > 2 ? s : w;
+};
 function words(text) {
-  return String(text ?? '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
+  return String(text ?? '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)).map(stem);
 }
 
+// People ask for the comment scanner without naming it: "scan my tiktok for negativity".
+const NEGATIVE = /\b(negativ\w*|hate(rs?|ful)|hate (comments?|speech)|toxic\w*|troll\w*|bully\w*|bullies|harass\w*|nasty|rude|(being|so|are) mean|mean comments?|bad comments?|spam\w*|scam\w*|clean ?up)\b/i;
+const TIKTOK_BASICS = ['run_comment_scanner', 'get_comments', 'list_videos', 'get_account', 'biz_run_comment_scanner', 'biz_get_comments', 'biz_list_videos', 'biz_get_account'];
+
+// Everything she can do, one short line each, so she knows what to look for.
+const abilities = (toolset) => Object.entries(toolset)
+  .filter(([n]) => !Object.hasOwn(WEB_SET, n))
+  .map(([n, t]) => `${n}: ${String(t.description ?? '').split(/(?<=[a-z)])[.:;]\s/)[0].slice(0, 90)}`);
+
 // Few tools, best match first: a phone model cannot choose well from dozens.
-function bestTools(message, toolset) {
+function bestTools(message, toolset, { least = 3, basics = false } = {}) {
   const want = new Set(words(message));
-  if (!want.size) return [];
-  return Object.entries(toolset)
+  if (NEGATIVE.test(message)) for (const w of words('comment scanner')) want.add(w);
+  const best = Object.entries(toolset)
     .map(([name, t]) => {
       let score = 0;
       for (const w of words(name.replace(/_/g, ' '))) if (want.has(w)) score += 3;
       for (const w of new Set(words(t.description))) if (want.has(w)) score += 1;
       return { name, t, score };
     })
-    .filter((x) => x.score >= 3 && !Object.hasOwn(WEB_SET, x.name))
+    .filter((x) => x.score >= least && !Object.hasOwn(WEB_SET, x.name))
     .sort((a, b) => b.score - a.score)
     .slice(0, TOP_TOOLS)
     .map(({ name, t }) => forPhone(name, t));
+  if (best.length || !basics) return best;
+  // Nothing matched by name: she still gets the basic ones, so there is always something to try.
+  return TIKTOK_BASICS.filter((n) => Object.hasOwn(toolset, n)).slice(0, TOP_TOOLS).map((n) => forPhone(n, toolset[n]));
 }
 
 const forPhone = (name, t) => ({
@@ -132,7 +150,15 @@ export async function POST(req) {
       prefetched.push({ tool: step.name, result: toolResultForModel(result).slice(0, MAX_RESULT_CHARS) });
       if (prefetched.length >= 2) break;
     }
-    return json({ prefetched, tools: prefetched.length ? [] : [...WEB_FOR_PHONE, ...bestTools([...recent, message].join(' '), toolset)], actionLike: ACTION_WORDS.test(message), admin, tiktok: Boolean(tiktokId) });
+    return json({ prefetched, can: abilities(toolset), tools: prefetched.length ? WEB_FOR_PHONE : [...WEB_FOR_PHONE, ...bestTools([...recent, message].join(' '), toolset, { basics: true })], actionLike: ACTION_WORDS.test(message), admin, tiktok: Boolean(tiktokId) });
+  }
+
+  if (action === 'find') {
+    const query = String(body.query ?? '').slice(0, 500);
+    // The name of a tool, or what it should do. A close match first, then a looser one.
+    const exact = Object.hasOwn(toolset, query.trim()) ? [forPhone(query.trim(), toolset[query.trim()])] : [];
+    const close = exact.length ? exact : bestTools(query, toolset);
+    return json({ tools: close.length ? close : bestTools(query, toolset, { least: 2 }) });
   }
 
   if (action === 'run') {

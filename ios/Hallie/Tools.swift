@@ -10,6 +10,7 @@ struct PendingAction: Equatable { let id: String; let tool: String; let summary:
 struct ToolPlan {
     var prefetched: [(tool: String, result: String)] = []
     var tools: [ToolInfo] = []
+    var can: [String] = []   // everything she can do on the site, one line each
 }
 enum ToolOutcome {
     case result(String)
@@ -40,14 +41,17 @@ enum ToolAPI {
                 plan.prefetched.append((tool: tool, result: result))
             }
         }
-        for item in (json["tools"] as? [[String: Any]]) ?? [] {
-            guard let name = item["name"] as? String else { continue }
-            plan.tools.append(ToolInfo(
-                name: name,
-                description: (item["description"] as? String) ?? "",
-                parameters: plain(item["parameters"] as? [String: Any] ?? [:])))
-        }
+        plan.tools = read(json)
+        plan.can = json["can"] as? [String] ?? []
         return plan
+    }
+    /// More tools, when the ones she was given do not do what is needed.
+    static func find(_ query: String) async throws -> [ToolInfo] { read(try await post(["action": "find", "query": query])) }
+    private static func read(_ json: [String: Any]) -> [ToolInfo] {
+        ((json["tools"] as? [[String: Any]]) ?? []).compactMap { item in
+            guard let name = item["name"] as? String else { return nil }
+            return ToolInfo(name: name, description: (item["description"] as? String) ?? "", parameters: plain(item["parameters"] as? [String: Any] ?? [:]))
+        }
     }
     nonisolated static func plain(_ d: [String: Any]) -> [String: any Sendable] { d.mapValues { plainValue($0) } }
     nonisolated private static func plainValue(_ v: Any) -> any Sendable {
