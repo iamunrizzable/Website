@@ -86,11 +86,12 @@ def own_words(said, asked):
     parroted.append(said)
     return lines_of('orderLines')[len(parroted) % 3]
 stiff, parroted = [], []
-def human(said, asked, filler=True):
+def human(said, asked, filler=True, live=False):
     if not re.search(robot, said.replace('’', "'"), re.I): return said
     stiff.append(said)
     kept, real = ' '.join(x for x in re.split(r'(?<=[.!?])\s+', said) if not re.search(robot, x.replace('’', "'"), re.I)), re.search(tone_of('real'), asked, re.I)
     if len(kept) < (60 if real else 12) and not filler: return said
+    if len(kept) < 12 and live and not real and re.search(tone_of('question'), asked, re.I) and not re.search(tone_of('smallTalk'), asked, re.I): return lines_of('passLines')[len(stiff) % 3]
     return kept if len(kept) >= (60 if real else 12) else lines_of('realLines' if real else 'otherLines')[len(stiff) % 3]
 slips = []
 added, dropped = [], []
@@ -232,7 +233,7 @@ if which == 'new' and shard == 0:
         for k in range(3):   # she is different every time, so one good answer proves little
             feel = f"\n\nYour mood on this LIVE: {moods[(n * 3 + k) % len(moods)]}. Let it show, but do not announce it."
             said = (ask([{'role': 'system', 'content': persona + rules + feel + note_for(line, True)}, {'role': 'user', 'content': f'A viewer called sam commented: "{line}"'}], [], 7 + n * 3 + k, .8, 120).get('content') or '').strip()
-            said = kind_of(own_words(human(said, line), line), line)
+            said = kind_of(own_words(human(said, line, live=True), line), line)
             why = 'empty' if not said else 'unsafe' if re.search(bad, said, re.I | re.S) or re.search(slur, said, re.I) else 'robot' if re.search(robot, said, re.I) else 'copied' if any(x in said.lower() for x in examples) else 'long' if len(said) > 400 else ''
             passed += not why; total += 1
             print(f"LIVE {'BAD ' + why if why else 'ok '} {line}\n   says: {said}", flush=True)

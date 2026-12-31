@@ -21,6 +21,9 @@ enum Tone {
     static let realLines = ["I'm an AI, so no heartbeat. Opinions, though? I've got loads.", "AI, all the way down. Still better company than most group chats.", "Nope, AI. No feelings to hurt, so go ahead and be honest with me."]
     static let otherLines = ["Just hanging out, waiting for something good. What's up?", "I'm good, a little bored. Bring me something fun.", "Can't complain. What are we getting into?"]
 
+    static let smallTalk = "\\bhow (?:are|r) (?:you|u|ya)\\b|\\bhow(?:'s| is) it going\\b|\\bwhat(?:'s| is)? up\\b|\\b(?:you|u) (?:doing|good|okay|ok)\\b"
+    static let passLines = ["Good question. That one's for the host.", "I'll let the host take that one.", "Host, you're up. I want to hear this answer too."]
+
     static func says(_ s: String, _ p: String) -> Bool { s.replacingOccurrences(of: "’", with: "'").range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
     /// `host` is for a LIVE, where there is somebody to roast. Only a `viewer` can not tell her what to say.
     static func note(for ask: String, host: Bool = false, viewer: Bool = false) -> String {
@@ -46,13 +49,14 @@ enum Tone {
         return wanted.count >= 3 && (" " + plain(said) + " ").contains(" " + wanted + " ") ? orderLines.randomElement()! : said
     }
     /// `filler` is off for answers about the app: small talk would not answer the question.
-    static func human(_ said: String, ask: String, filler: Bool = true) -> String {
+    static func human(_ said: String, ask: String, filler: Bool = true, live: Bool = false) -> String {
         guard says(said, robot) else { return said }
         let kept = said.replacingOccurrences(of: "(?<=[.!?])\\s+", with: "\u{1}", options: .regularExpression).components(separatedBy: "\u{1}").filter { !says($0, robot) }.joined(separator: " ")
         let asked = says(ask, real)
         // "I'm an AI, so I don't have feelings." alone is a dead end.
         if kept.count >= (asked ? 60 : 12) { return kept }
         if !filler { return said }
+        if live, !asked, says(ask, question), !says(ask, smallTalk) { return passLines.randomElement()! }
         return (asked ? realLines : otherLines).randomElement()!
     }
 }

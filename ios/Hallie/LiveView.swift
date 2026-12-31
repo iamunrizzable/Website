@@ -43,7 +43,7 @@ final class LiveHost: ObservableObject {
     func stop() { on = false; loop?.cancel(); loop = nil; voice.hush(); saying = "" }
     private func pick() -> LiveChat.Comment? {
         guard let blocked else { return nil }
-        return chat.next(onlyCalled: onlyCalled) { blocked($0.text) || blocked($0.name) || Slurs.has($0.text) || Slurs.has($0.name) }
+        return chat.next(onlyCalled: onlyCalled) { blocked($0.text) || blocked($0.name) || Slurs.has($0.text) || Slurs.has($0.name) || LiveChat.says($0.text + " " + $0.name, LiveChat.personal) }
     }
     /// The host talks to her with the microphone.
     func hostTalks() {
@@ -62,7 +62,7 @@ final class LiveHost: ObservableObject {
         let turns = [ChatTurn(role: "system", content: persona + LiveChat.rules + "\n\nYour mood on this LIVE: \(mood). Let it show, but do not announce it." + Tone.note(for: comment ?? ask, host: true, viewer: comment != nil))] + talk.suffix(6) + [ChatTurn(role: "user", content: ask)]
         do {
             let raw = try await PhoneModel.shared.reply(to: turns, tools: [], maxTokens: 120, temperature: 0.8) { _ in }
-            guard on, !Task.isCancelled, let text = LiveChat.spoken(Tone.kind(Tone.ownWords(Tone.human(raw, ask: ask), ask: comment ?? ""), ask: comment ?? "roast"), blocked: ownBlocked) else { saying = ""; return }
+            guard on, !Task.isCancelled, let text = LiveChat.spoken(Tone.kind(Tone.ownWords(Tone.human(raw, ask: comment ?? ask, live: true), ask: comment ?? ""), ask: comment ?? "roast"), blocked: ownBlocked) else { saying = ""; return }
             talk = (talk + [ChatTurn(role: "user", content: ask), ChatTurn(role: "assistant", content: text)]).suffix(6)
             saying = text
             voice.say(lead + text, of: UUID().uuidString)
@@ -89,7 +89,7 @@ private struct LiveScreen: View {
             VStack(alignment: .leading, spacing: 16) {
                 Panel(title: "Hallie on LIVE") {
                     status
-                    BigButton(title: host.on ? "Pause Hallie" : "Start Hallie", disabled: reader.state != .reading) { host.on ? host.stop() : host.start() }
+                    BigButton(title: host.on ? "Pause Hallie" : "Start Hallie", disabled: !host.on && reader.state != .reading) { host.on ? host.stop() : host.start() }
                     Button(voice.listening ? "Stop and send" : "Talk to Hallie") { host.hostTalks() }.buttonStyle(SiteButton(wide: true)).disabled(!host.on)
                     Toggle("Only answer when they say Hallie", isOn: $host.onlyCalled).tint(Theme.purple).foregroundStyle(Theme.pink).font(.subheadline)
                     if !host.saying.isEmpty { Note(host.saying, Theme.title) }
