@@ -48,6 +48,7 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
   check("numbers: views going down", told.contains("newest 10: 100. On the 10 before those: 300") && told.contains("last 20 videos: 200"))
   check("numbers: newest first", told.contains("Newest:\\n\\"video 19\\""))
   check("numbers: days", told.contains("\\"video 19\\" posted yesterday: 100 views") && told.contains("\\"video 17\\" posted 3 days ago"))
+  check("numbers: ranking", told.contains("Best video: \\"video") && told.contains("Third best: \\"video"))
   check("numbers: nothing loaded says nothing", Knows.numbers(account: [:], followers: [:], videos: []) == nil)
   check("app question", Knows.says("whats new in this update", Knows.aboutApp) && Knows.says("whats new in this update", Knows.asking) && !Knows.says("latest update on the tiktok ban", Knows.aboutApp))
   check("numbers question", Knows.says("Why am I not getting views", Knows.aboutNumbers) && !Knows.says("Scan my TikTok videos", Knows.aboutNumbers))
