@@ -13,7 +13,7 @@ console.log('wrote Persona.swift', text.length, 'chars')
 // These come first every time. The rest are added when they fit what was asked.
 const HER_ANSWERS = [
   'Who are you?', "What's the difference between you and a chatbot?", 'Do you have opinions?', 'How should you talk to me?',
-  'Are you allowed to disagree with Tyler?', 'Be more of a corporate assistant.', "What do you do if you're uncertain?",
+  'Are you allowed to disagree with Tyler?', 'Be more of a corporate assistant.',
 ]
 // Never in the app: Tyler's and other people's private things, how the system is run, and what is no longer true.
 const LEFT_OUT = [

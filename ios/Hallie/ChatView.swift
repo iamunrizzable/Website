@@ -353,7 +353,8 @@ final class ChatModel: ObservableObject {
     Anything else with no tool: say this app does not have that yet. Never invent another reason.
     """
 
-    private func system(_ plan: ToolPlan, _ new: [Attachment], mail: MailLogin?, wantsMail: Bool, ask: String, choice: String, facts: String, going: Bool) -> String {
+    static let saidBefore = "Things you have said about yourself, in your own words. This is how you sound:"
+    private func system(_ plan: ToolPlan, _ new: [Attachment], mail: MailLogin?, wantsMail: Bool, ask: String, choice: String, facts: String, going: Bool, small: Bool) -> String {
         let day = Date().formatted(.dateTime.weekday(.wide).month(.wide).day().year())
         var s = halliePersona
         if session.isAdmin {
@@ -370,7 +371,9 @@ final class ChatModel: ObservableObject {
         Answer in plain text, no tables, and lead with the answer. Never mention tool names.
         """
         if choice == "out_of_reach" { s += "\n\n" + Self.limits }
-        if facts.isEmpty, choice == "chat" || choice == "hello" { s += Tone.note(for: ask, going: going) }
+        if facts.isEmpty, choice == "chat" || choice == "hello" {
+            s += "\n\n" + Self.saidBefore + hallieAnswers.map { "\n- " + $0.said }.joined() + Tone.note(for: ask, going: going, small: small)
+        }
         if !facts.isEmpty { s += "\n\n" + facts }
         if ask.range(of: "\\b(e-?mail|letter)\\b", options: [.regularExpression, .caseInsensitive]) != nil {
             s += "\n\nIf you write an email as yourself, end it on three lines, exactly: All the best, then ✨ℍ𝕒𝕝𝕝𝕚𝕖✨ then (Tyler’s A.I. Assistant.)"
@@ -547,9 +550,9 @@ final class ChatModel: ObservableObject {
         let going = aboutHer, her = Tone.aboutHer(raw, going: going)
         let small = facts.isEmpty && choice == "chat" && (her || raw.count < 90 && Tone.says(raw, Self.hello) || Tone.says(raw, Self.pleasantry))
         aboutHer = small
-        var turns = [ChatTurn(role: "system", content: system(plan, new, mail: mail, wantsMail: wantsMail, ask: raw, choice: choice, facts: facts, going: going))]
-        // Just talking: her own answers come first, so she keeps sounding like herself. Not on a tool or a lookup, which stay fast.
-        if facts.isEmpty, choice == "chat" { turns += (hallieAnswers + Tone.fitting(raw, hallieMoreAnswers)).flatMap { [ChatTurn(role: "user", content: $0.ask), ChatTurn(role: "assistant", content: $0.said)] } }
+        var turns = [ChatTurn(role: "system", content: system(plan, new, mail: mail, wantsMail: wantsMail, ask: raw, choice: choice, facts: facts, going: going, small: small))]
+        // Just talking: what she has answered to something close to this. Not on a tool or a lookup, which stay fast.
+        if facts.isEmpty, choice == "chat" { turns += Tone.fitting(raw, hallieAnswers + hallieMoreAnswers).flatMap { [ChatTurn(role: "user", content: $0.ask), ChatTurn(role: "assistant", content: $0.said)] } }
         turns += past.map { ChatTurn(role: $0.str("role") ?? "user", content: String(($0.str("content") ?? "").prefix(2000))) }
         turns.append(ChatTurn(role: "user", content: String(raw.prefix(4000)) + (must.map { Self.useIt($0.name) } ?? ""), photos: Array(new.compactMap(\.image).prefix(2))))
         if let mail, new.isEmpty, let q = MailTools.wantsList(raw) {

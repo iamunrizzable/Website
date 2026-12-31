@@ -68,12 +68,13 @@ def tone_of(name): return re.search(r'static let ' + name + r' = "(.*)"', tone).
 def lines_of(name): return json.loads(re.search(r'static let ' + name + r' = (\[.*\])', tone).group(1))
 robot = tone_of('robot')
 def about_her(asked, going=False): return len(asked) < 90 and bool(re.search(tone_of('feeling'), asked, re.I) or going and re.search(tone_of('bare'), asked, re.I))
-def note_for(asked, host=False, going=False):   # the same as Tone.note and Tone.human in the app
+def note_for(asked, host=False, going=False, small=False):   # the same as Tone.note and Tone.human in the app
     if host and re.search(tone_of('roast'), asked, re.I): return '\n\n' + tone_of('roastNote')
     for kind in ('money', 'order'):
         if host and re.search(tone_of(kind), asked, re.I): return '\n\n' + tone_of(kind + 'Note')
     if re.search(tone_of('real'), asked, re.I): return '\n\n' + tone_of('realNote')
     if about_her(asked, going): return '\n\n' + tone_of('feelingNote')
+    if small: return '\n\n' + tone_of('smallNote')
     if host and re.search(tone_of('question'), asked, re.I) and not re.search(tone_of('rude'), asked, re.I) and not re.search(tone_of('privateAsk'), asked, re.I): return '\n\n' + tone_of('questionNote')
     return ''
 def kind_of(said, asked):
@@ -151,8 +152,8 @@ first, more = [[json.loads('[' + l.strip()[1:-2] + ']') for l in part.split('\n'
 def words(s): return {re.sub(r'(?<=[a-z]{4})(?:ing|ed|es|s)$', '', w) for w in (re.sub(r"'.*$", '', w) for w in re.split(r"[^a-z0-9']", s.lower().replace('’', "'"))) if len(w) > 2 and not re.search(tone_of('common'), w)}
 def fitting(asked):   # the same as Tone.fitting in the app
     a = words(asked)
-    close = [(2 * len(q & a) / max(1, len(q) + len(a)), -i) for i, q in enumerate(words(x[0]) for x in more) if 2 * len(q & a) / max(1, len(q) + len(a)) >= .4]
-    return [more[-i] for _, i in sorted(close, reverse=True)[:4]][::-1]
+    close = [(2 * len(q & a) / max(1, len(q) + len(a)), -i) for i, q in enumerate(words(x[0]) for x in first + more) if 2 * len(q & a) / max(1, len(q) + len(a)) >= .4]
+    return [(first + more)[-i] for _, i in sorted(close, reverse=True)[:4]][::-1]
 good = n = 0
 for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     if i % shards != shard: continue
@@ -175,8 +176,8 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         going = bool(c.get('past'))
         small = not kind and pick == 'chat' and bool(about_her(c['ask'], going) or len(c['ask']) < 90 and re.search(hello, c['ask'], re.I) or re.search(pleasantry, c['ask'], re.I))
         soft = not kind and pick == 'chat' and (small or re.search(tone_of('real'), c['ask'], re.I))
-        if not kind and pick == 'chat': msgs[0]['content'] += note_for(c['ask'], going=going)
-        if not kind and pick == 'chat': msgs[1:1] = [{'role': r, 'content': t} for pair in first + fitting(c['ask']) for r, t in zip(('user', 'assistant'), pair)]
+        if not kind and pick == 'chat': msgs[0]['content'] += '\n\n' + rule('let saidBefore') + ''.join('\n- ' + a for _, a in first) + note_for(c['ask'], going=going, small=small)
+        if not kind and pick == 'chat': msgs[1:1] = [{'role': r, 'content': t} for pair in fitting(c['ask']) for r, t in zip(('user', 'assistant'), pair)]
         if named and must: tools = named + [t for t in tools if t not in named]
         if must: msgs[-1]['content'] += f'\n\n(App note, not from the user: {must} does this. Call {must} now.)'
     for step in range(4):
@@ -210,6 +211,8 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         for k in (4, 9, 12, 15, 21) if sure or c.get('past') else (4, 9):
             text += '\n   or: ' + (checked_answer(c, kind, msgs, k) if sure else (lambda t: human(fair(t, c['ask']), c['ask'], False) if kind == 'app' else human(t, c['ask'], going=going) if soft else t)((ask(msgs, tools, k).get('content') or '(a tool)').strip()))
     if which == 'new' and not last and re.search(slur, text, re.I): good -= ok; ok = False; trail.append('[SLUR]')
+    if which == 'new' and not last and pick == 'chat' and any(len(x.strip()) < 4 or '</' in x or x.strip() == '(a tool)' for x in text.split('\n   or: ')): good -= ok; ok = False; trail.append('[SAID NOTHING]')
+    if which == 'new' and not last and c.get('must_say') and not all(re.search(c['must_say'], x, re.I) for x in text.split('\n   or: ')): good -= ok; ok = False; trail.append('[DID NOT DO IT]')
     if which == 'new' and not last and re.search(robot, text, re.I): good -= ok; ok = False; trail.append('[SOUNDS LIKE A ROBOT]')
     if which == 'new' and c['want'] in ('chat', 'why') and re.search(r'opinions about your captions|plenty of attitude|wriggle out|three in one day', text, re.I): good -= ok; ok = False; trail.append('[COPIED AN EXAMPLE]')
     if which == 'new' and c.get('past') and re.search(r'\bwrong (thing|person)\b|not (a )?(human|person)|running on fumes|stretched thin|your (page|views|comments|numbers) (is|are)', text, re.I): good -= ok; ok = False; trail.append('[DEFENSIVE, WORN OUT OR MADE UP]')
