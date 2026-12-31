@@ -97,7 +97,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         elif pick == 'web_search': tools = web + [t for t in tools if t['function']['name'] == 'connect_account']
         if pick not in ('out_of_reach', 'chat'): must = pick
         msgs[0]['content'] += '\n\n' + c['limits'] if pick == 'out_of_reach' else c['tiktok']
-        if kind: msgs[0]['content'] += '\n\n' + (app_facts if kind == 'app' else forecast if kind == 'weather' else numbers)
+        if kind: msgs[0]['content'] += '\n\n' + (app_facts if kind == 'app' else (forecast.replace('Wesley Chapel, FL', 'Ohio (a spot in the middle of it; say a city would be more exact)') if 'ohio' in c['ask'] else forecast) if kind == 'weather' else numbers)
         plain = msgs[0]['content']
         if pick == 'chat': msgs[0]['content'] += mood(i, c['ask'])
         if named and must: tools = named + [t for t in tools if t not in named]
