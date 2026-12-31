@@ -50,6 +50,16 @@ workflows:
       groups:
         - appstore
     scripts:
+      - name: List every app and bundle ID on the account
+        script: |
+          app-store-connect apps list --json | python3 -c "
+          import sys,json
+          for x in json.load(sys.stdin):
+              a=x['attributes'];print('APP',x['id'],a['name'],'|',a['bundleId'],'|',a['sku'])"
+          app-store-connect bundle-ids list --json | python3 -c "
+          import sys,json
+          for x in json.load(sys.stdin):
+              a=x['attributes'];print('BUNDLE',a['identifier'],'|',a['name'],'|',a['platform'])"
       - name: List builds Apple has for TJBAPP
         script: |
           APP=$(app-store-connect apps list --bundle-id-identifier TJBAPP --json | python3 -c "import sys,json;a=json.load(sys.stdin);print(a[0]['id']);print(a[0]['attributes']['name'],file=sys.stderr)")
