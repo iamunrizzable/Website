@@ -202,7 +202,13 @@ final class ChatModel: ObservableObject {
         }
         m.local = sawMail
         messages.append(m)
-        if voiceTurn { voice.say([m.text, m.pending.map { $0.summary + " Tap Confirm if that's right." }].compactMap { $0 }.joined(separator: " ")) }
+        if voiceTurn { readOut(m) }
+    }
+    /// Reads a message out in her voice, or stops if she is already reading it.
+    func readOut(_ m: ChatMessage) {
+        if voice.reading == m.id { voice.hush(); return }
+        let ask = m.pending.map { m.state == .open ? $0.summary + " Tap Confirm if that's right." : $0.summary }
+        voice.say([m.text, ask].compactMap { $0 }.joined(separator: " "), of: m.id)
     }
     private var history: [JSON] {
         messages.suffix(8).map { m in
@@ -846,6 +852,26 @@ struct ChatView: View {
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.purple.opacity(0.5)))
     }
     private func bubble(_ text: String, fromUser: Bool) -> some View {
+        face(text, fromUser: fromUser)
+            .frame(maxWidth: .infinity, alignment: fromUser ? .trailing : .leading)
+            .padding(fromUser ? .leading : .trailing, 44)
+    }
+    /// Her message with the button that reads it out next to it.
+    private func hers(_ msg: ChatMessage) -> some View {
+        let on = voice.reading == msg.id
+        return HStack(alignment: .bottom, spacing: 8) {
+            face(msg.text, fromUser: false)
+            Button { m.readOut(msg) } label: {
+                Image(systemName: on ? "stop.fill" : "speaker.wave.2.fill").font(.system(size: 15, weight: .heavy)).foregroundStyle(Theme.ice).frame(width: 44, height: 44)
+                    .background(on ? Theme.purple : Theme.hex(0x4c1d95), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.hex(0xc084fc)))
+            }
+            .buttonStyle(.plain).disabled(!on && (m.typing || voice.listening)).opacity(!on && (m.typing || voice.listening) ? 0.5 : 1)
+            .accessibilityLabel(on ? "Stop reading" : "Read this message aloud")
+            Spacer(minLength: 0)
+        }
+    }
+    private func face(_ text: String, fromUser: Bool) -> some View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: fromUser ? 12 : 2, bottomTrailingRadius: fromUser ? 2 : 12, topTrailingRadius: 12)
         return Text(Self.bold(text)).font(Theme.font(14)).lineSpacing(3).textSelection(.enabled)
             .foregroundStyle(fromUser ? Theme.hex(0x67e8f9) : Theme.hex(0xc084fc))
@@ -853,8 +879,6 @@ struct ChatView: View {
             .background(.black.opacity(0.5), in: shape)
             .background(.ultraThinMaterial.opacity(0.5), in: shape)
             .overlay(shape.stroke(Theme.purple.opacity(0.3)))
-            .frame(maxWidth: .infinity, alignment: fromUser ? .trailing : .leading)
-            .padding(fromUser ? .leading : .trailing, 44)
     }
     /// **bold**, the only styling her replies use.
     private static func bold(_ text: String) -> AttributedString {
@@ -871,7 +895,7 @@ struct ChatView: View {
     private func row(_ msg: ChatMessage) -> some View {
         VStack(alignment: msg.fromUser ? .trailing : .leading, spacing: 8) {
             ForEach(msg.files.indices, id: \.self) { i in chip(msg.files[i]) }
-            bubble(msg.text, fromUser: msg.fromUser)
+            if msg.fromUser || msg.text.isEmpty { bubble(msg.text, fromUser: msg.fromUser) } else { hers(msg) }
             if let p = msg.pending { confirmCard(msg, p) }
             if msg.connect {
                 action(session.hasAccount ? "connect me to your tiktok" : "create or sign in to a TJB account") {

@@ -8,6 +8,7 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published private(set) var listening = false
     @Published private(set) var heard = ""
     @Published private(set) var note = ""
+    @Published private(set) var reading: String?   // the message she is reading out
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     private let engine = AVAudioEngine()
@@ -136,7 +137,7 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 
     // MARK: Speaking
-    func say(_ text: String) {
+    func say(_ text: String, of message: String? = nil) {
         let words = text.replacingOccurrences(of: "**", with: "")
             .replacingOccurrences(of: #"https?://\S+"#, with: "a link", options: .regularExpression)
         let pieces = PhoneModel.pieces(of: words)
@@ -149,6 +150,7 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         line += 1
         let mine = line
         talking = true
+        reading = message
         speaking = Task {
             var queued = 0
             do {
@@ -186,11 +188,13 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private func spoken(_ mine: Int) {
         guard mine == line else { return }
         talking = false
+        reading = nil
         player.stop(); out.stop()
         release()
     }
     func hush() {
         line += 1
+        reading = nil
         speaking?.cancel(); speaking = nil
         synth.stopSpeaking(at: .immediate)
         guard talking else { return }
@@ -203,6 +207,6 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         guard !listening, !talking, !synth.isSpeaking else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { Task { @MainActor in self.release() } }
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { Task { @MainActor in if !self.talking { self.reading = nil }; self.release() } }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { Task { @MainActor in self.release() } }
 }
