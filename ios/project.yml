@@ -20,7 +20,9 @@ targets:
     type: application
     platform: iOS
     sources:
-      - Hallie
+      # LIVE mode is not in version 1: it reads TikTok's web page, and TikTok has not approved that.
+      - path: Hallie
+        excludes: [LiveView.swift, LiveReader.swift, LiveChat.swift]
       # Her voice: the speech model (fetch-voice.sh gets it) and the blend that is hers.
       - path: VoiceData
         buildPhase: resources

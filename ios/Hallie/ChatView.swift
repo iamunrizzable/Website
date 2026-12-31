@@ -215,6 +215,11 @@ final class ChatModel: ObservableObject {
         messages.append(m)
         if voiceTurn || speakReplies { voice.sayNext(spokenText(m), of: m.id) }
     }
+    /// Sends one of her replies to TJB, and nothing else from the chat.
+    func report(_ m: ChatMessage) async -> String {
+        let r = await SiteAPI.call("api/hallie/account", body: ["action": "report-reply", "reply": m.text], timeout: 30)
+        return r.error ?? "Thanks. Your report was sent to TJB Management."
+    }
     /// Reads a message out in her voice, or stops if she is already reading it.
     func readOut(_ m: ChatMessage) {
         if voice.reading == m.id { voice.hush(); return }
@@ -884,6 +889,8 @@ struct ChatView: View {
     @EnvironmentObject private var router: Router
     @State private var input = ""
     @State private var adminLogin = false
+    @State private var reporting: ChatMessage?
+    @State private var reported: String?
     @ObservedObject private var mailbox = MailAccount.shared
     @State private var pickFile = false
     @State private var pickPhoto = false
@@ -898,6 +905,11 @@ struct ChatView: View {
             list
             composer
         }
+        .alert("Report this reply?", isPresented: Binding(get: { reporting != nil }, set: { if !$0 { reporting = nil } }), presenting: reporting) { msg in
+            Button("Report", role: .destructive) { Task { reported = await m.report(msg) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("This reply and your username are sent to TJB Management to review. Nothing else from your chat is sent.") }
+        .background(Color.clear.alert(reported ?? "", isPresented: Binding(get: { reported != nil }, set: { if !$0 { reported = nil } })) { Button("OK", role: .cancel) {} })
         .background {
             // Hallie's photo is the chat itself, dimmed by half.
             Color.clear.overlay(alignment: .top) {
@@ -1052,15 +1064,17 @@ struct ChatView: View {
         let on = voice.reading == msg.id
         return HStack(alignment: .bottom, spacing: 8) {
             face(msg.text, fromUser: false)
-            Button { m.readOut(msg) } label: {
-                Image(systemName: on ? "stop.fill" : "speaker.wave.2.fill").font(.system(size: 15, weight: .heavy)).foregroundStyle(Theme.ice).frame(width: 44, height: 44)
-                    .background(on ? Theme.purple : Theme.hex(0x4c1d95), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.hex(0xc084fc)))
-            }
+            Button { m.readOut(msg) } label: { square(on ? "stop.fill" : "speaker.wave.2.fill", lit: on) }
             .buttonStyle(.plain).disabled(!on && (m.typing || voice.listening)).opacity(!on && (m.typing || voice.listening) ? 0.5 : 1)
             .accessibilityLabel(on ? "Stop reading" : "Read this message aloud")
+            Button { reporting = msg } label: { square("flag.fill") }.buttonStyle(.plain).accessibilityLabel("Report this reply")
             Spacer(minLength: 0)
         }
+    }
+    private func square(_ icon: String, lit: Bool = false) -> some View {
+        Image(systemName: icon).font(.system(size: 15, weight: .heavy)).foregroundStyle(Theme.ice).frame(width: 44, height: 44)
+            .background(lit ? Theme.purple : Theme.hex(0x4c1d95), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.hex(0xc084fc)))
     }
     private func face(_ text: String, fromUser: Bool) -> some View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: fromUser ? 12 : 2, bottomTrailingRadius: fromUser ? 2 : 12, topTrailingRadius: 12)

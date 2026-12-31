@@ -81,34 +81,14 @@ function reasonLabel(reason) {
   return REASON_LABELS[reason] ?? reason ?? 'We were unable to complete verification.';
 }
 
-// Specific, user-facing reason shown on the 'blocked' screen — every
-// auto-ban (and manual bans going forward) carries a reasonCode (see
-// lib/tokens.js's checkDeviceAgainstBlocklist), so a blocked visitor sees
-// a real reason instead of one generic "Access Denied" for every kind of
-// block. Each reason gets its own distinct wording — naming the country
-// for a plain non-US/CA visit is fine, but for vpn/datacenter/tor the
-// country shown can itself be US/CA (that's the whole point of the
-// "blanket VPN ban" — it catches a VPN/datacenter/Tor connection
-// regardless of what location it reports), so reusing the country-only
-// phrasing there just reads as "we banned you for being in an allowed
-// country," which is confusing, not more secure: the country name is, if
-// anything, MORE evasion-enabling than naming the mechanism, since it
-// tells a visitor exactly which location to fake next. An older ban with
-// no reasonCode, or a country-dependent reason with no resolved country,
-// omits the reason line rather than fabricating one.
+// Specific, user-facing reason shown on the 'blocked' screen. An older ban
+// with no reasonCode omits the reason line rather than fabricating one.
 const BLOCK_REASON_LABELS = {
-  vpn: "Our automated systems permanently banned you because they detected you're using a VPN.",
-  datacenter: "Our automated systems permanently banned you because they detected you're connecting from a hosting/datacenter network, not a residential or mobile connection.",
-  tor: "Our automated systems permanently banned you because they detected you're using the Tor network.",
   manual: 'Your device was manually blocked by an administrator.',
 };
 
-function blockReasonLabel(reason, countryName) {
-  if (BLOCK_REASON_LABELS[reason]) return BLOCK_REASON_LABELS[reason];
-  if (reason === 'non-us' && countryName) {
-    return `Our automated systems permanently banned you because they detected you're attempting to access them from ${countryName}.`;
-  }
-  return null;
+function blockReasonLabel(reason) {
+  return BLOCK_REASON_LABELS[reason] ?? null;
 }
 
 // Blocks the whole site for visitors whose persistentMarker matches the
@@ -130,7 +110,6 @@ export default function DeviceGate({ children }) {
   const [status, setStatus] = useState('checking'); // 'checking' | 'blocked' | 'unverified' | 'allowed'
   const [reason, setReason] = useState(null);
   const [blockReason, setBlockReason] = useState(null);
-  const [blockCountryName, setBlockCountryName] = useState(null);
   const [deviceMarker, setDeviceMarker] = useState(null);
   const resolvedRef = useRef(false);
 
@@ -184,7 +163,6 @@ export default function DeviceGate({ children }) {
             }
             if (result?.verdict === 'blocked') {
               setBlockReason(result.reason ?? null);
-              setBlockCountryName(result.countryName ?? null);
               setStatus('blocked');
             } else if (result?.verdict === 'unverified') {
               setReason(result.reason ?? 'check-api-error');
@@ -293,10 +271,10 @@ export default function DeviceGate({ children }) {
             <span className="fp-c-pink">TJB Management Inc.'s</span><br />
             <span className="fp-c-purple">social media accounts and systems.</span>
           </p>
-          {blockReasonLabel(blockReason, blockCountryName) && (
+          {blockReasonLabel(blockReason) && (
             <p className="fp-p">
               <span className="fp-reason-label">Reason: </span>
-              <span className="fp-c-pink">{blockReasonLabel(blockReason, blockCountryName)}</span>
+              <span className="fp-c-pink">{blockReasonLabel(blockReason)}</span>
             </p>
           )}
           <p className="fp-p--final">

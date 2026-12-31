@@ -29,22 +29,12 @@ final class DeviceCheck: ObservableObject {
         if let renamed = r.json.str("reassignMarker"), !renamed.isEmpty { Keychain.save(Self.markerItem, renamed) }
         switch r.json.str("verdict") {
         case "allowed": status = .allowed
-        case "blocked": status = .blocked(Self.reason(r.json.str("reason"), r.json.str("countryName")))
+        case "blocked": status = .blocked(r.json.str("reason") == "manual" ? "Your device was manually blocked by an administrator." : nil)
         case "unverified": status = .unverified(r.json.str("reason") ?? "check-api-error")
         default: status = .unverified(r.status == 0 ? "network-error" : "check-api-error")
         }
     }
 
-    private static func reason(_ code: String?, _ country: String?) -> String? {
-        switch code {
-        case "vpn": return "Our automated systems permanently banned you because they detected you're using a VPN."
-        case "datacenter": return "Our automated systems permanently banned you because they detected you're connecting from a hosting/datacenter network, not a residential or mobile connection."
-        case "tor": return "Our automated systems permanently banned you because they detected you're using the Tor network."
-        case "manual": return "Your device was manually blocked by an administrator."
-        case "non-us": return country.map { "Our automated systems permanently banned you because they detected you're attempting to access them from \($0)." }
-        default: return nil
-        }
-    }
     static func unverifiedText(_ code: String) -> String {
         ["fingerprint-error": "We couldn't compute a device identifier in your browser.",
          "check-api-error": "Our verification service returned an error.",

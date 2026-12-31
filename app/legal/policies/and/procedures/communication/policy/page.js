@@ -44,7 +44,7 @@ export default function CommunicationPolicy() {
         <h1>Communication Policy</h1>
         <p className="subtitle">
           TJB Management Inc. · Professional Conduct in Business Communication<br />
-          Last Updated: October 13, 2026
+          Last Updated: December 31, 2026
         </p>
 
         <div className="toc">
@@ -54,7 +54,7 @@ export default function CommunicationPolicy() {
           <ol>
             <li><a href="#general-acceptance">Acceptance of Terms</a></li>
             <li><a href="#general-use-of-site">Use of This Website</a></li>
-            <li><a href="#general-geo">Geographic Restrictions & Automated Access Controls</a></li>
+            <li><a href="#general-geo">Availability & Access Controls</a></li>
             <li><a href="#general-no-advice">No Professional Advice</a></li>
             <li><a href="#general-ip">Intellectual Property</a></li>
             <li><a href="#general-third-party">Third-Party Links & Services</a></li>
@@ -101,15 +101,12 @@ export default function CommunicationPolicy() {
         </div>
 
         <div className="section" id="general-geo">
-          <h2>3. Geographic Restrictions & Automated Access Controls</h2>
+          <h2>3. Availability & Access Controls</h2>
           <p>
-            This Website is available only to visitors located in the United States and Canada, as a permanent, site-wide policy. This restriction is enforced automatically: connections from outside the United States and Canada are blocked, and connections TJB Management Inc. detects as coming from a VPN, proxy, Tor exit node, or commercial datacenter/hosting IP — rather than a visitor's own residential or mobile connection — are automatically blocked as well, since those connections can be used to mask a visitor's true location.
+            This Website and the TJB app are available in every country. TJB Management Inc. does not block visitors because of their location or because they use a VPN, proxy, Tor, or a commercial network.
           </p>
           <p>
-            Apple's iCloud Private Relay is not treated as a VPN for purposes of this policy and is not blocked solely for being Private Relay traffic.
-          </p>
-          <p>
-            These automated controls are a technical measure used to enforce the geographic restriction in this section. They do not expand or limit any other right or obligation described elsewhere in these terms.
+            TJB Management Inc. can ban a device or account that violates its policies. The eligibility requirements described in the TikTok Agency Policy, including where a creator must be located to be represented by TJB Management Inc., are separate and still apply.
           </p>
         </div>
 
@@ -301,7 +298,7 @@ export default function CommunicationPolicy() {
         </div>
 
         <footer>
-          <p>Last Updated: October 13, 2026</p>
+          <p>Last Updated: December 31, 2026</p>
           <p>© 2026 TJB Management Inc. All rights reserved.</p>
           <p>The TJB Management Inc. name, logo, website, and Hallie™ are the property of TJB Management Inc. and may not be copied, reproduced, or reused without prior written permission.</p>
           <p>All other logos and trademarks are the property of their respective owners and are not affiliated with or endorsed by TJB Management Inc.</p>

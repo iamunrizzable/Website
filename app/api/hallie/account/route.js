@@ -14,6 +14,7 @@ import {
   beginAuthentication, finishAuthentication,
 } from '@/lib/webauthn';
 import { signStage, openStage } from '@/lib/stage';
+import { sendReplyReport } from '@/lib/email/account';
 import { readAppleAppToken } from '@/lib/apple-app-token';
 import { APPLE_TICKET_COOKIE, readAppleTicket, accountForApple, appleSignupToken, readAppleSignup, attachStep, appleToAttach } from '@/lib/apple-signin';
 import { getTikTokUserTokenForSubject } from '@/lib/tiktok/user-tokens';
@@ -373,6 +374,14 @@ export async function POST(request) {
     if (!accountId) return bad('Sign in first.', 401);
     const acct = await accountForLogin(accountId);
     if (!acct || acct.banned) return bad('Sign in first.', 401);
+
+    if (action === 'report-reply') {
+      const reply = typeof body.reply === 'string' ? body.reply.trim().slice(0, 4000) : '';
+      if (!reply) return bad('There is nothing to report.');
+      if (await tooMany(`hallie:acct:rl2:report:${accountId}`, 20, 86400)) return bad('Too many reports today. Try again tomorrow.', 429);
+      try { await sendReplyReport(acct.username, reply); } catch { return bad('The report did not send. Try again.', 502); }
+      return NextResponse.json({ ok: true });
+    }
 
     // An account made with Apple has no password until its owner adds one.
     if (action === 'set-password') {
