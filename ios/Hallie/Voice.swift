@@ -172,6 +172,7 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         talking = true
         reading = message
         speaking = Task {
+            guard mine == line, !Task.isCancelled else { return }   // stopped before she began
             do {
                 try out.start()
                 player.play()
