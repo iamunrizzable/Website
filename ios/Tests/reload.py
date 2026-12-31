@@ -6,6 +6,7 @@ i = src.index('    private static func onlyLoads'); j = src.index('    private s
 part = src[i:j].replace('private static', 'static').replace('.seconds(pause)', '.milliseconds(5)')
 kept = open(os.path.join(here, '../Hallie/Kept.swift')).read().replace(', .completeFileProtection', '')
 kept += open(os.path.join(here, '../Hallie/Knows.swift')).read()
+kept += open(os.path.join(here, '../Hallie/Weather.swift')).read()
 types = src[src.index('struct SiteReply {'):]
 code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + part + '}\n' + types + kept + '''
 @main struct T { static func main() async {
@@ -49,6 +50,20 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
   check("numbers: nothing loaded says nothing", Knows.numbers(account: [:], followers: [:], videos: []) == nil)
   check("app question", Knows.says("whats new in this update", Knows.aboutApp) && Knows.says("whats new in this update", Knows.asking) && !Knows.says("latest update on the tiktok ban", Knows.aboutApp))
   check("numbers question", Knows.says("Why am I not getting views", Knows.aboutNumbers) && !Knows.says("Scan my TikTok videos", Knows.aboutNumbers))
+  for (said, want) in [("Hallie give me the weather in Wesley Chapel, Florida", "Wesley Chapel, Florida"), ("whats the weather like in ohio this week", "ohio"), ("Tampa weather tomorrow", "Tampa"),
+                       ("will it rain tomorrow in New York City?", "New York City"), ("what's the forecast for Miami this weekend", "Miami"), ("is it going to rain tonight", ""), ("weather", ""), ("how's the weather in the morning", ""), ("Austin, TX", "Austin, TX")] {
+    check("weather place: " + said, (Weather.place(said) ?? "") == want)
+  }
+  check("weather or not", Weather.wants("how hot is it in Tampa") && !Weather.wants("write a caption about the weather") && !Weather.wants("how is my content doing") && !Weather.wants("is it cold in here"))
+  let day: JSON = ["name": "Today", "isDaytime": true, "temperature": 74, "shortForecast": "Sunny", "windSpeed": "5 mph", "probabilityOfPrecipitation": ["value": 10]]
+  let sky = Weather.text(name: "Tampa, FL", wide: false, days: [day], hour: day, alerts: ["Flood Watch"]) ?? ""
+  check("weather text", sky.contains("ALERT: Flood Watch") && sky.contains("Right now: 74°, Sunny, 10% chance of rain, wind 5 mph") && sky.contains("Today: high 74°"))
+  check("weather with nothing says nothing", Weather.text(name: "x", wide: false, days: [], hour: nil, alerts: []) == nil)
+  // The real services, shown but not counted: they can be down without the app being wrong.
+  switch await Weather.look(up: "Wesley Chapel, Florida") {
+  case .facts(let t): print("LIVE WEATHER ok", t.dropFirst(Weather.intro.count).prefix(500))
+  case let other: print("LIVE WEATHER not checked:", other, await Weather.facts(name: "spot", wide: false, 28.24, -82.33)?.dropFirst(Weather.intro.count).prefix(400) ?? "service not reached")
+  }
   print(bad == 0 ? "RELOAD ALL PASSED" : "RELOAD FAILED"); exit(bad == 0 ? 0 : 1)
 } }
 '''

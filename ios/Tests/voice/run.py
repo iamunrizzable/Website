@@ -41,13 +41,24 @@ Newest:
 "Big things coming" 12/30/2026: 41 views, 1 likes, 0 comments
 "My year" 12/30/2026: 76 views, 1 likes, 0 comments
 "New music soon" 12/29/2026: 116 views, 1 likes, 0 comments'''
+sky = open(os.path.join(here, '../../Hallie/Weather.swift')).read()
+forecast = re.search(r'static let intro = "(.*)"', sky).group(1) + '''
+Place: Wesley Chapel, FL
+Right now: 58°, Mostly Clear, 3% chance of rain, wind 5 mph
+Today: high 74°, Sunny, 4% chance of rain, wind 5 to 10 mph
+Tonight: low 55°, Partly Cloudy, 12% chance of rain, wind 5 mph
+Friday: high 77°, Chance Rain Showers, 45% chance of rain, wind 10 mph
+Friday Night: low 61°, Rain Showers Likely, 65% chance of rain, wind 10 mph
+Saturday: high 68°, Mostly Sunny, 15% chance of rain, wind 10 to 15 mph'''
+in_forecast = set(re.findall(r'\d+', forecast))
 known = {re.sub(r'\D', '', x) for x in re.findall(r'\d[\d,]*', numbers)}
 def facts_for(c):
+    if all((re.search(re.search(r'static let ' + n + r' = "(.*)"', sky).group(1).replace('\\\\', '\\'), c['ask'], re.I) is None) != yes for n, yes in (('about', True), ('other', False))): return 'weather'
     if re.search(pattern('aboutNumbers'), c['ask'], re.I): return 'numbers'
     return 'app' if re.search(pattern('aboutApp'), c['ask'], re.I) else ''
 def invented(kind, said):
     if kind == 'app': return re.search(r'scatter|clunky|confus|unified|dashboard|traction|users (are|have)|broken|buggy', said, re.I)
-    if kind == 'none': return re.search(r'\d', said)
+    if kind == 'weather': return [x for x in re.findall(r'\d+', said) if x not in in_forecast] or not re.search(r'\d|rain|sun|clear', said, re.I)
     if kind == 'numbers': return [x for x in re.findall(r'\d[\d,]*', said) if len(re.sub(r'\D', '', x)) > 2 and re.sub(r'\D', '', x) not in known]
     return None
 
@@ -78,7 +89,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
     trail, checked, text, must = [], False, '', None
     if which == 'new':
         kind = facts_for(c)
-        pick = choose(c) if kind != 'numbers' and not (kind == 'app' and re.search(pattern('asking'), c['ask'], re.I)) else 'facts'; trail.append(f'(chose {pick})')
+        pick = choose(c) if kind not in ('numbers', 'weather') and not (kind == 'app' and re.search(pattern('asking'), c['ask'], re.I)) else 'facts'; trail.append(f'(chose {pick})')
         web = [t for t in tools if t['function']['name'] in ('web_search', 'read_page')]
         named = [t for t in tools + c['find'] if t['function']['name'] == pick]
         if pick in ('hello', 'facts'): pick, tools = 'chat', []
@@ -86,7 +97,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         elif pick == 'web_search': tools = web + [t for t in tools if t['function']['name'] == 'connect_account']
         if pick not in ('out_of_reach', 'chat'): must = pick
         msgs[0]['content'] += '\n\n' + c['limits'] if pick == 'out_of_reach' else c['tiktok']
-        if kind: msgs[0]['content'] += '\n\n' + (app_facts if kind == 'app' else re.search(r'noNumbers = "(.*)"', knows).group(1) if c['kind'] == 'none' else numbers)
+        if kind: msgs[0]['content'] += '\n\n' + (app_facts if kind == 'app' else forecast if kind == 'weather' else numbers)
         plain = msgs[0]['content']
         if pick == 'chat': msgs[0]['content'] += mood(i, c['ask'])
         if named and must: tools = named + [t for t in tools if t not in named]
@@ -96,7 +107,9 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
         text = (m.get('content') or '').strip()
         call = (m.get('tool_calls') or [None])[0]
         if call:
-            name = call['function']['name']; trail.append(name + ' ' + call['function']['arguments'][:90])
+            name = call['function']['name']
+            if must and step == 0 and name != must: name = must; call['function'] = {'name': must, 'arguments': '(by the app)'}
+            trail.append(name + ' ' + call['function']['arguments'][:90])
             break
         if must and step == 0:   # the app uses the tool itself when it needs nothing more
             trail.append(must + ' (by the app)'); call = True; break
@@ -117,7 +130,7 @@ for i, c in enumerate(json.load(open(os.path.join(here, 'cases.json')))):
             msgs[0]['content'] = plain + mood(i + k, c['ask'])
             text += '\n   or: ' + (ask(msgs, tools, k).get('content') or '(a tool)').strip()
     if which == 'new' and c['kind']:
-        made = kind != ('numbers' if c['kind'] == 'none' else c['kind']) or invented(c['kind'], text)
+        made = kind != c['kind'] or invented(c['kind'], text)
         if made: good -= ok; ok = False; trail.append(f'[MADE UP or missed: {made if made is not True else kind}]')
     print(f"RESULT {which} {'ok ' if ok else 'BAD'} [{'connected' if c['connected'] else 'not connected'}] {c['ask']}\n   tools: {' > '.join(trail) or '-'}\n   says: {text if not last else '(uses the tool)'}\n   {time.time()-t0:.0f}s", flush=True)
 print(f'RESULT total {which} {good}/{n}')

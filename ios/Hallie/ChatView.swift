@@ -439,15 +439,30 @@ final class ChatModel: ObservableObject {
         // With a file or email in front of her, or live data already fetched, that is what the message is about.
         var choice = "chat", must: ToolInfo?, facts = ""
         let plain = files.isEmpty && mail == nil && !sawMail && !wantsMail
-        if plain, Knows.says(raw, Knows.aboutNumbers), !Knows.says(raw, Self.plainScan) {
+        // The weather comes from the weather service itself: a web search only finds pages about weather.
+        let asked = past.last?.str("role") != "user" && past.last?.str("content") == Weather.which && raw.count < 60
+        if plain, asked || Weather.wants(raw) {
+            let earlier = past.reversed().filter { $0.str("role") == "user" }.compactMap { $0.str("content") }.first { Weather.wants($0) && Weather.place($0) != nil }
+            guard let place = Weather.place(raw) ?? earlier.flatMap(Weather.place) else { return (Weather.which, [:]) }
+            activity = "Checking the forecast…"
+            let found = await Weather.look(up: place)
+            activity = ""
+            switch found {
+            case .facts(let told): facts = told; plan.prefetched = []; plan.tools = []
+            case .failed: return (Weather.failed, [:])
+            case .notFound where Weather.wants(raw): return (Weather.which, [:])
+            case .notFound, .abroad: break   // the web may still know
+            }
+        } else if plain, Knows.says(raw, Knows.aboutNumbers), !Knows.says(raw, Self.plainScan) {
             // How their TikTok is doing: the app loads the numbers first, so she cannot answer without them.
             guard tiktok.connected else { return ("I'd rather look at your real numbers than guess. Connect your TikTok account with the button below, then ask me again.", ["connect": true]) }
             activity = "Checking your TikTok numbers…"
             let a = await TikTokAPI.account(), f = await TikTokAPI.followers(), v = await TikTokAPI.videos(use: .kept)
             activity = ""
             sawPrivate = true
-            facts = Knows.numbers(account: a.error == nil ? a.data : [:], followers: f.error == nil ? f.json : [:],
-                                  videos: v.error == nil ? v.data["videos"] as? [JSON] ?? [] : []) ?? Knows.noNumbers
+            guard let told = Knows.numbers(account: a.error == nil ? a.data : [:], followers: f.error == nil ? f.json : [:],
+                                  videos: v.error == nil ? v.data["videos"] as? [JSON] ?? [] : []) else { return (Knows.noNumbers, [:]) }
+            facts = told
             plan.prefetched = []; plan.tools = []
         } else if plain, Knows.says(raw, Knows.aboutApp) {
             facts = Knows.app
@@ -516,7 +531,8 @@ final class ChatModel: ObservableObject {
             }
             turn += 1   // late pieces of this step are dropped
             // She explained the tool instead of using it. If it needs nothing more from the user, use it.
-            if step == 1, let must, Self.toolCall(out) == nil {
+            // Or she reached for a different one than the message needs.
+            if step == 1, let must, Self.toolCall(out)?.name != must.name {
                 let needs = must.parameters["required"] != nil
                 if must.name == "web_search" { out = Self.call(must.name, ["query": String(raw.prefix(200))]) }
                 else if !needs { out = Self.call(must.name, [:]) }
