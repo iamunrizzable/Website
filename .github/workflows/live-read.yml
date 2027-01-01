@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/general-session-v2pLH]
-    paths: [ios/Tests/liveread.py, ios/Hallie/LiveReader.swift, .github/workflows/live-read.yml]
+    paths: [ios/Tests/liveread.py, ios/Tests/livepage.mjs, ios/Hallie/LiveReader.swift, .github/workflows/live-read.yml]
 permissions:
   contents: read
 jobs:
@@ -16,3 +16,14 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 ios/Tests/liveread.py
+  page:
+    timeout-minutes: 8
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir ../probe && cp -r ios ../probe/ios && cd ../probe && npm init -y >/dev/null && npm i --no-audit --no-fund playwright >/dev/null
+          npx playwright install --with-deps webkit >/dev/null 2>&1
+          node ios/Tests/livepage.mjs
