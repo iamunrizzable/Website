@@ -10,8 +10,8 @@ const site = process.env.SITE || 'https://www.tiktok.com';
 const browser = process.argv[2] === 'chrome' ? await chromium.launch(process.env.SITE ? {} : { channel: 'chrome' }) : await webkit.launch();
 log('browser open', process.argv[2] || 'webkit');
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)';   // what the app's web view says
-const open = async (width, url, run) => {
-  const c = await browser.newContext({ viewport: { width, height: 900 }, userAgent: UA }), p = await c.newPage(), got = [];
+const open = async (width, url, run, touch) => {
+  const c = await browser.newContext({ viewport: { width, height: 900 }, userAgent: UA, hasTouch: !!touch }), p = await c.newPage(), got = [];
   await p.exposeFunction('probePost', m => { got.push(m); });
   await p.addInitScript(() => { window.webkit = { messageHandlers: { live: { postMessage: m => window.probePost(JSON.parse(JSON.stringify(m))) } } }; });
   if (run) await p.addInitScript(s => document.addEventListener('DOMContentLoaded', () => { (0, eval)(s); }), script);
@@ -30,21 +30,16 @@ const shape = p => soon(p.evaluate(() => {
     return '<' + e.tagName.toLowerCase() + (e.dataset.e2e ? ' e2e=' + e.dataset.e2e : '') + (e.dataset.index ? ' index' : '') + ' c="' + String(e.className?.baseVal ?? e.className).split(/\s+/).slice(0, 5).join(' ').slice(0, 90) + '"' + (own.length ? ' text' + own : '') + (d > 13 ? ' …' : '>' + (kids.length > 5 ? '[' + kids.length + ' kids]' : '') + kids.slice(-3).map(k => draw(k, d + 1)).join('') ) + '</>'; };
   return draw(box, 0).slice(0, 7000);
 }), 6000);
-let names = [];
-for (const n of ['gbnews', 'skynews']) {
-  const { c, p } = await open(358, `${site}/@${n}/live`);   // the narrow page lists who else is live
-  for (let i = 0; i < 10 && names.length < 4; i++) { await p.waitForTimeout(1000); names = await soon(p.$$eval('a[href*="/live"]', a => [...new Set(a.map(x => (x.getAttribute('href').match(/@([\w.]+)\/live/) || [])[1]).filter(Boolean))]), 4000, []); }
-  if (names.length < 4) log('LIST', JSON.stringify(await look(p)));
-  await soon(c.close(), 4000); if (names.length > 3) break;
-}
-log('LIVES FOUND', names.length);
-await Promise.all(names.slice(0, 3).flatMap((n, i) => [358, 1280].map(async w => {
-  const { c, p, got } = await open(w, `${site}/@${n}/live`, true);
-  await p.waitForTimeout(25000);
-  const said = got.filter(m => m.name !== undefined);
-  log(`LIVE ${i} width ${w}: chat ${got.some(m => m.room) ? 'FOUND' : 'not found'} | comments ${said.length} | empty ${said.filter(m => !m.name || !m.text).length} | people ${new Set(said.map(m => m.name)).size} | ended ${got.some(m => m.ended)}`);
-  log(`  ${JSON.stringify(await look(p))}`);
-  if (w > 1000) log('SHAPE', i, await shape(p));
+const tries = [['gbnews', 1280], ['gbnews', 358], ['gbnews', 1280, true], ['gbnews', 358, true], ...(process.env.NAMES || 'livenowfox,abcnews,foxweather,aljazeeraenglish').split(',').map(n => [n, 1280])];
+let shapes = 0;
+const one = async ([n, w, touch]) => {
+  const { c, p, got } = await open(w, `${site}/@${n}/live`, true, touch);
+  await p.waitForTimeout(22000);
+  const said = got.filter(m => m.name !== undefined), what = `${n} width ${w}${touch ? ' TOUCH' : ''}`;
+  log(`${what}: chat ${got.some(m => m.room) ? 'FOUND' : 'not found'} | comments ${said.length} | empty ${said.filter(m => !m.name || !m.text).length} | people ${new Set(said.map(m => m.name)).size} | ended ${got.some(m => m.ended)}`);
+  log(what, JSON.stringify(await look(p)));
+  if (w > 1000 && !touch && !got.some(m => m.ended) && shapes++ < 2) log('SHAPE', what, await shape(p));
   await soon(c.close(), 4000);
-})));
+};
+await Promise.all(tries.slice(0, 4).map(one)); await Promise.all(tries.slice(4).map(one));
 log('DONE'); process.exit(0);
