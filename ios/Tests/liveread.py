@@ -9,12 +9,12 @@ func say(_ s: String) { print("PROBE " + s); fflush(stdout) }
 @MainActor final class Run: NSObject, ObservableObject, WKNavigationDelegate {
     let reader = LiveReader()
     lazy var finder: WKWebView = { let c = WKWebViewConfiguration(); c.websiteDataStore = .nonPersistent(); c.defaultWebpagePreferences.preferredContentMode = .desktop; c.mediaTypesRequiringUserActionForPlayback = .all; return WKWebView(frame: CGRect(x: 0, y: 0, width: 1000, height: 800), configuration: c) }()
-    func look(_ w: WKWebView, _ tag: String) async {
+    func look(_ w: WKWebView, _ tag: String, _ other: String? = nil) async {
         let js = "JSON.stringify({host: location.host, ua: navigator.userAgent, platform: navigator.platform, touch: navigator.maxTouchPoints, screen: screen.width, hrefs: [...document.querySelectorAll('a[href*=\\"/live\\"]')].map(a => a.getAttribute('href').replace(/@[^/?]+/, '@…').slice(0, 60)).slice(0, 5), path: location.pathname.replace(/@[^/]+/, '@…'), ready: document.readyState, text: (document.body||{innerText:''}).innerText.length, nodes: document.querySelectorAll('*').length, width: innerWidth, video: document.querySelectorAll('video').length, captcha: document.querySelectorAll('[id*=captcha],[class*=captcha]').length, login: document.querySelectorAll('[data-e2e*=login],[id*=login]').length, lives: document.querySelectorAll('a[href*=\\"/live\\"]').length, says: ['Something went wrong','LIVE has ended','Log in','Verify','not available','Access Denied','Open TikTok'].filter(x => (document.body||{innerText:''}).innerText.includes(x)), parts: [...new Set([...document.querySelectorAll('[data-e2e]')].map(e => e.dataset.e2e))].slice(0, 50).join(' '), chat: [...new Set([...document.querySelectorAll('[class*=hat],[class*=omment]')].flatMap(e => [...e.classList]).filter(c => /chat|comment/i.test(c)))].slice(0, 40).join(' ')})"
         // A page that is stuck must not hold up the test.
         var done = false
         let out: String = await withCheckedContinuation { k in
-            w.evaluateJavaScript(js) { v, e in if !done { done = true; k.resume(returning: v as? String ?? "page gave no answer") } }
+            w.evaluateJavaScript(other ?? js) { v, e in if !done { done = true; k.resume(returning: v as? String ?? "page gave no answer") } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { if !done { done = true; k.resume(returning: "page is stuck") } }
         }
         say(tag + " " + out)
@@ -32,7 +32,7 @@ func say(_ s: String) { print("PROBE " + s); fflush(stdout) }
         }
         finder.loadHTMLString("", baseURL: nil)
         say("LIVES FOUND \\(names.count)")
-        var good = 0
+        var good = 0, shapes = 0
         for (i, n) in names.prefix(5).enumerated() {
             var heard = 0, empty = 0
             reader.heard = { heard += 1; if $0.isEmpty || $1.isEmpty { empty += 1 } }
@@ -42,6 +42,7 @@ func say(_ s: String) { print("PROBE " + s); fflush(stdout) }
             switch reader.state { case .loading: state = "loading"; case .ended: state = "ended"; case .reading: state = "reading"; case .failed(let w): state = "failed: " + w; case .noChat(let p): state = "noChat: " + p }
             say("READER \\(i) \\(state) | comments \\(heard) | empty \\(empty)")
             await look(reader.web, "WIDE \\(i)")
+            if shapes < 2, reader.state != .ended { shapes += 1; await look(reader.web, "SHAPE \\(i)", SHAPE) }
             if heard > 5 { good += 1; if good == 2 { break } }
         }
         say("DONE"); exit(0)
@@ -53,6 +54,7 @@ struct Web: UIViewRepresentable { let w: WKWebView; func makeUIView(context: Con
     var body: some Scene { WindowGroup { VStack { Web(w: r.finder); LivePage(web: r.reader.web).frame(height: 420) }.padding().task { await r.go() } } }
 }
 """
+code = code.replace('SHAPE) }', json.dumps(open(os.path.join(here, 'liveshape.js')).read(), ensure_ascii=False) + ') }')
 def run(*a, **k): return subprocess.run(a, capture_output=True, text=True, **k)
 def must(*a, **k):
     r = run(*a, **k)

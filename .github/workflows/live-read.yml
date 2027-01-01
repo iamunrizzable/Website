@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/general-session-v2pLH]
-    paths: [ios/Tests/liveread.py, ios/Tests/livepage.mjs, ios/Hallie/LiveReader.swift, .github/workflows/live-read.yml]
+    paths: [ios/Tests/liveread.py, ios/Tests/livepage.mjs, ios/Tests/liveshape.js, ios/Hallie/LiveReader.swift, .github/workflows/live-read.yml]
 permissions:
   contents: read
 jobs:

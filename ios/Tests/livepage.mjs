@@ -24,21 +24,20 @@ const look = p => soon(p.evaluate(() => { const t = document.body.innerText; ret
   parts: [...new Set([...document.querySelectorAll('[data-e2e]')].map(e => e.dataset.e2e))].join(' '),
   chat: [...new Set([...document.querySelectorAll('[class*="hat"],[class*="omment"]')].flatMap(e => [...e.classList]).filter(c => /chat|comment/i.test(c)))].slice(0, 40).join(' ') }; }), 6000);
 // The boxes of the chat and how long their text is, never the text.
-const shape = p => soon(p.evaluate(() => {
-  const box = document.querySelector('[data-e2e="live-chat-container"], [data-e2e="chat-room"]'); if (!box) return 'no chat box';
-  const draw = (e, d) => { const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data.trim().length).filter(Boolean); const kids = [...e.children];
-    return '<' + e.tagName.toLowerCase() + (e.dataset.e2e ? ' e2e=' + e.dataset.e2e : '') + (e.dataset.index ? ' index' : '') + ' c="' + String(e.className?.baseVal ?? e.className).split(/\s+/).slice(0, 5).join(' ').slice(0, 90) + '"' + (own.length ? ' text' + own : '') + (d > 13 ? ' …' : '>' + (kids.length > 5 ? '[' + kids.length + ' kids]' : '') + kids.slice(-3).map(k => draw(k, d + 1)).join('') ) + '</>'; };
-  return draw(box, 0).slice(0, 7000);
-}), 6000);
+const layout = readFileSync(new URL('./liveshape.js', import.meta.url), 'utf8');
+const shape = p => soon(p.evaluate(layout), 6000);
 // An iPhone's page lists who else is live; a computer's does not.
 let names = [];
-{
-  const c = await browser.newContext({ ...devices['iPhone 15'] }), p = await c.newPage();
-  await soon(p.goto(`${site}/@gbnews/live`, { waitUntil: 'commit' }), 20000);
-  for (let i = 0; i < 28 && names.length < 4; i++) { await p.waitForTimeout(1000); await soon(p.evaluate(() => document.querySelector('[data-e2e="live-recommended-list"]')?.scrollIntoView()), 2000); names = await soon(p.$$eval('a[href*="/live"]', a => [...new Set(a.map(x => (x.getAttribute('href').match(/@([\w.]+)\/live/) || [])[1]).filter(Boolean))]), 4000, []); }
-  log('LIVES FOUND', names.length); log('PHONE PAGE', JSON.stringify(await look(p)));
+const phone = devices['iPhone 15'];
+await Promise.all([['foxweather', phone], ['abcnews', phone], ['skynews', phone], ['aljazeeraenglish', phone], ['', { viewport: { width: 1280, height: 900 } }]].map(async ([n, as], k) => {
+  const c = await browser.newContext(as), p = await c.newPage(); let mine = [];
+  await soon(p.goto(n ? `${site}/@${n}/live` : `${site}/live`, { waitUntil: 'commit' }), 20000);
+  for (let i = 0; i < 25 && mine.length < 4 && names.length < 8; i++) { await p.waitForTimeout(1000); mine = await soon(p.$$eval('a[href*="/live"]', a => [...new Set(a.map(x => (x.getAttribute('href').match(/@([\w.]+)\/live/) || [])[1]).filter(Boolean))]), 4000, []); }
+  names = [...new Set([...names, ...mine])].filter(x => x !== n);
+  log('LIST', k, mine.length, JSON.stringify(await look(p)).slice(0, 260));
   await soon(c.close(), 4000);
-}
+}));
+log('LIVES FOUND', names.length);
 const tries = names.filter(n => n !== 'gbnews').slice(0, 5).map(n => [n, 1280]);
 let shapes = 0;
 const one = async ([n, w, touch]) => {
