@@ -143,8 +143,9 @@ final class ChatModel: ObservableObject {
             guard !Task.isCancelled, !holdSave, !messages.isEmpty else { return }
             let r = await SiteAPI.call("api/hallie/chats", body: saveBody)
             if r.status == 401 { accountOn = false }
-            guard r.error == nil, !Task.isCancelled else { return }
-            if chatId == nil { chatId = r.json.str("active") }
+            guard r.error == nil else { return }
+            if chatId == nil, !messages.isEmpty { chatId = r.json.str("active") }   // also when a newer save is waiting
+            guard !Task.isCancelled else { return }
             if let list = r.json["chats"] as? [JSON] { chats = list }
         }
     }
@@ -178,10 +179,23 @@ final class ChatModel: ObservableObject {
             menuOpen = true
             return
         }
-        change(["action": "delete", "chatId": chatId.map { $0 as Any } ?? NSNull()], saveFirst: false, "Could not delete.") { data in
-            let left = data["chats"] as? [JSON] ?? []
-            self.syncNote = left.isEmpty ? "Deleted. Nothing is saved on this login." : "That conversation is deleted."
-            self.menuOpen = true
+        guard !syncBusy, !typing else { return }
+        syncBusy = true
+        Task {
+            await saving?.value   // a save on its way would bring the chat back, and it says which chat this is
+            syncBusy = false
+            // Never saved: gone from the screen is gone. Asking the site without an id once deleted every chat.
+            guard let id = chatId else {
+                messages = []; forgetFiles()
+                syncNote = "That conversation is deleted."
+                menuOpen = true
+                return
+            }
+            change(["action": "delete", "chatId": id], saveFirst: false, "Could not delete.") { data in
+                let left = data["chats"] as? [JSON] ?? []
+                self.syncNote = left.isEmpty ? "Deleted. Nothing is saved on this login." : "That conversation is deleted."
+                self.menuOpen = true
+            }
         }
     }
     func logOut() {

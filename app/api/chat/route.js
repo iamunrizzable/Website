@@ -5,7 +5,7 @@ import { executeConfirmedAction, executeConfirmedBatch, connectionReply } from '
 import { isAdminSessionValid } from '@/lib/auth';
 import { ADMIN_TOOLS, ADMIN_IDENTITY, logAdminAction } from '@/lib/hallie-admin-tools';
 import { isHallieSuspended } from '@/lib/tokens';
-import { deleteHallieChat } from '@/lib/hallie-chats';
+import { deleteAllHallieChats } from '@/lib/hallie-chats';
 import { isChatWipe } from '@/lib/chat-wipe';
 import { hasTjbAccess } from '@/lib/tjb-gate';
 import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
@@ -69,7 +69,7 @@ export async function POST(req) {
     // ("the platform manages the log") and the browser then saved it back.
     if (typeof message === 'string' && isChatWipe(message)) {
       const conn = await connection();
-      if (conn.state === 'connected') await deleteHallieChat(conn.identity).catch(() => {});
+      if (conn.state === 'connected') await deleteAllHallieChats(conn.identity).catch(() => {});
       const reply = conn.state === 'connected'
         ? 'Done. This chat is wiped, including the copy saved to your TikTok account.'
         : 'Done. This chat is wiped on this device.';
