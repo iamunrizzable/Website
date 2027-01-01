@@ -10,28 +10,30 @@ func say(_ s: String) { print("PROBE " + s); fflush(stdout) }
     let reader = LiveReader()
     lazy var finder: WKWebView = { let c = WKWebViewConfiguration(); c.websiteDataStore = .nonPersistent(); c.defaultWebpagePreferences.preferredContentMode = .desktop; c.mediaTypesRequiringUserActionForPlayback = .all; return WKWebView(frame: CGRect(x: 0, y: 0, width: 1000, height: 800), configuration: c) }()
     func look(_ w: WKWebView, _ tag: String) async {
-        let js = "JSON.stringify({host: location.host, path: location.pathname.replace(/@[^/]+/, '@…'), ready: document.readyState, text: (document.body||{innerText:''}).innerText.length, nodes: document.querySelectorAll('*').length, width: innerWidth, video: document.querySelectorAll('video').length, captcha: document.querySelectorAll('[id*=captcha],[class*=captcha]').length, login: document.querySelectorAll('[data-e2e*=login],[id*=login]').length, lives: document.querySelectorAll('a[href*=\\"/live\\"]').length, says: ['Something went wrong','LIVE has ended','Log in','Verify','not available','Access Denied','Open TikTok'].filter(x => (document.body||{innerText:''}).innerText.includes(x)), parts: [...new Set([...document.querySelectorAll('[data-e2e]')].map(e => e.dataset.e2e))].slice(0, 50).join(' '), chat: [...new Set([...document.querySelectorAll('[class*=hat],[class*=omment]')].flatMap(e => [...e.classList]).filter(c => /chat|comment/i.test(c)))].slice(0, 40).join(' ')})"
+        let js = "JSON.stringify({host: location.host, hrefs: [...document.querySelectorAll('a[href*=\\"/live\\"]')].map(a => a.getAttribute('href').replace(/@[^/?]+/, '@…').slice(0, 60)).slice(0, 5), path: location.pathname.replace(/@[^/]+/, '@…'), ready: document.readyState, text: (document.body||{innerText:''}).innerText.length, nodes: document.querySelectorAll('*').length, width: innerWidth, video: document.querySelectorAll('video').length, captcha: document.querySelectorAll('[id*=captcha],[class*=captcha]').length, login: document.querySelectorAll('[data-e2e*=login],[id*=login]').length, lives: document.querySelectorAll('a[href*=\\"/live\\"]').length, says: ['Something went wrong','LIVE has ended','Log in','Verify','not available','Access Denied','Open TikTok'].filter(x => (document.body||{innerText:''}).innerText.includes(x)), parts: [...new Set([...document.querySelectorAll('[data-e2e]')].map(e => e.dataset.e2e))].slice(0, 50).join(' '), chat: [...new Set([...document.querySelectorAll('[class*=hat],[class*=omment]')].flatMap(e => [...e.classList]).filter(c => /chat|comment/i.test(c)))].slice(0, 40).join(' ')})"
         say(tag + " " + ((try? await w.evaluateJavaScript(js)) as? String ?? "page gave no answer"))
     }
     func go() async {
         finder.load(URLRequest(url: URL(string: "https://www.tiktok.com/live")!))
         var names: [String] = []
-        for _ in 0..<12 {
+        for _ in 0..<5 {
             try? await Task.sleep(for: .seconds(2))
             names = ((try? await finder.evaluateJavaScript("[...new Set([...document.querySelectorAll('a[href*=\\"/live\\"]')].map(a => (a.getAttribute('href').match(/@([A-Za-z0-9._]+)\\\\/live/)||[])[1]).filter(Boolean))]")) as? [String]) ?? []
             if names.count > 2 { break }
         }
         await look(finder, "LIST"); say("LIVES FOUND \\(names.count)")
         finder.loadHTMLString("", baseURL: nil)
-        for n in names.prefix(2) {
+        var good = 0
+        for (i, n) in (names.prefix(2) + ["livenowfox", "skynews", "gbnews", "abcnews", "cbsnews", "nbcnews", "aljazeeraenglish", "newsmax", "foxweather"]).enumerated() {
             var heard = 0, empty = 0
             reader.heard = { heard += 1; if $0.isEmpty || $1.isEmpty { empty += 1 } }
             reader.open(n)
-            for _ in 0..<15 { try? await Task.sleep(for: .seconds(2)); if heard > 3 { break } }
+            for _ in 0..<16 { try? await Task.sleep(for: .seconds(1)); if heard > 3 { break } }
             let state: String
             switch reader.state { case .loading: state = "loading"; case .reading: state = "reading"; case .failed(let w): state = "failed: " + w; case .noChat(let p): state = "noChat: " + p }
-            say("READER \\(state) | comments \\(heard) | empty \\(empty)")
-            await look(reader.web, "PAGE")
+            say("READER \\(i) \\(state) | comments \\(heard) | empty \\(empty)")
+            await look(reader.web, "PAGE \(i)")
+            if heard > 3 { good += 1; if good == 2 { break } }
         }
         say("DONE"); exit(0)
     }
@@ -58,7 +60,7 @@ phone = phones[-1]['udid']
 run('xcrun', 'simctl', 'boot', phone); must('xcrun', 'simctl', 'bootstatus', phone, '-b', timeout=420)
 must('xcrun', 'simctl', 'install', phone, app)
 for n in range(2):
-    try: out = run('xcrun', 'simctl', 'launch', '--console', '--terminate-running-process', phone, 'test.liveread', timeout=130); text = out.stdout + out.stderr
+    try: out = run('xcrun', 'simctl', 'launch', '--console', '--terminate-running-process', phone, 'test.liveread', timeout=230); text = out.stdout + out.stderr
     except subprocess.TimeoutExpired as e: text = (e.stdout or b'').decode(errors='replace')
     lines = [l for l in text.splitlines() if 'PROBE' in l]
     print('\n'.join(lines) or 'nothing printed')
