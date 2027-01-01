@@ -56,8 +56,10 @@ def opened(*args):
     except subprocess.TimeoutExpired as e: return 'nothing opened: ' + str(e.stdout)[-300:]
     m = re.search(r'OPENED WITH \[(.*?)\]', out.stdout + out.stderr)
     return m.group(1) if m else 'nothing opened: ' + (out.stdout + out.stderr)[-300:]
-before, now = opened('old'), opened()
-print('before the fix, LIVE mode got: "%s"' % before)
-print('now, LIVE mode gets: "%s"' % now)
-if now != 'some.creator': sys.exit('FAIL LIVE mode did not get the username')
+opened()   # the first launch on a fresh simulator can lose what it prints
+before, now = [], []
+for _ in range(3): before.append(opened('old')); now.append(opened())
+print('before the fix, LIVE mode got:', before)
+print('now, LIVE mode gets:', now)
+if now != ['some.creator'] * 3: sys.exit('FAIL LIVE mode did not get the username')
 print('LIVE OPENS ALL PASSED')
