@@ -120,6 +120,7 @@ private struct LiveScreen: View {
         case .loading: Note("Opening your LIVE. Go live on your other device first.", Theme.dim)
         case .reading: Note(host.on ? "Hallie is reading the chat." : "Chat found. Tap Start when you're ready.", Theme.good)
         case .failed(let why): Note("TikTok's page did not open. \(why)", Theme.warn); again
+        case .ended: Note("TikTok says this LIVE has ended. Go live on your other device, then try again.", Theme.warn); again
         case .noChat(let parts):
             Note("I can't find the chat on TikTok's page. Make sure you're live, then try again.", Theme.warn); again
             ShareLink("Send this to support", item: "LIVE page parts: \(parts)").buttonStyle(SiteButton(wide: true))

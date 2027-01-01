@@ -5,7 +5,9 @@ import WebKit
 /// in between, and nothing is sent to TikTok but what the page itself sends.
 @MainActor
 final class LiveReader: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate {
-    enum State: Equatable { case loading, noChat(String), reading, failed(String) }
+    enum State: Equatable { case loading, noChat(String), ended, reading, failed(String) }
+    /// TikTok leaves the chat off a page as narrow as a phone, so the page is this wide and drawn smaller.
+    nonisolated static let wide: CGFloat = 1280
     @Published private(set) var state = State.loading
     var heard: (String, String) -> Void = { _, _ in }
     private(set) var web: WKWebView!
@@ -16,7 +18,7 @@ final class LiveReader: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
       const rooms = ['[data-e2e="chat-room"]', '[class*="DivChatRoom"]', '[class*="ChatRoom"]', '[class*="chat-room"]'];
       const names = '[data-e2e="message-owner-name"], [data-e2e*="user"], [class*="UserName"], [class*="Nickname"], [class*="user"], [class*="User"]';
       const told = new WeakMap();
-      let room = null, found = 0, started = Date.now(), reported = false;
+      let room = null, found = 0, started = Date.now(), reported = false, ended = false;
       const words = e => (e.innerText || e.textContent || '').trim();
       const lines = () => {
         const out = [];
@@ -34,6 +36,7 @@ final class LiveReader: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         return out;
       };
       const look = () => {
+        if (!room && !ended && Date.now() - started > 5000 && /LIVE has ended/i.test(document.body.innerText)) { ended = true; post({ ended: true }); }
         // Only the chat is needed: no sound, or viewers would hear the LIVE twice.
         for (const v of document.querySelectorAll('video, audio')) { v.muted = true; if (!v.paused) v.pause(); }
         if (!room || !room.isConnected) {
@@ -69,7 +72,7 @@ final class LiveReader: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         setup.defaultWebpagePreferences.preferredContentMode = .desktop   // the phone page has no chat next to the video
         setup.userContentController.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         setup.userContentController.add(Weak(self), name: "live")
-        web = WKWebView(frame: .zero, configuration: setup)
+        web = WKWebView(frame: CGRect(x: 0, y: 0, width: Self.wide, height: 900), configuration: setup)
         web.navigationDelegate = self
     }
     static func address(_ username: String) -> URL? {
@@ -91,6 +94,7 @@ final class LiveReader: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
         guard m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.host == "www.tiktok.com", let d = m.body as? [String: Any] else { return }
         if d["room"] != nil { state = .reading }
+        else if d["ended"] != nil { if state == .loading { state = .ended } }
         else if let parts = d["parts"] as? String { if state == .loading { state = .noChat(parts) } }
         else if let name = d["name"] as? String, let text = d["text"] as? String { state = .reading; heard(name, text) }
     }
@@ -105,8 +109,20 @@ final class LiveReader: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
     }
 }
 
+/// TikTok's page at full width, drawn small enough to fit the screen. Taps and scrolling still land where they should.
 struct LivePage: UIViewRepresentable {
     let web: WKWebView
-    func makeUIView(context: Context) -> WKWebView { web }
-    func updateUIView(_ v: WKWebView, context: Context) {}
+    final class Box: UIView {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let web = subviews.first, bounds.width > 0 else { return }
+            let scale = bounds.width / LiveReader.wide
+            web.transform = .identity
+            web.bounds = CGRect(x: 0, y: 0, width: LiveReader.wide, height: bounds.height / scale)
+            web.center = CGPoint(x: bounds.midX, y: bounds.midY)
+            web.transform = CGAffineTransform(scaleX: scale, y: scale)
+        }
+    }
+    func makeUIView(context: Context) -> Box { let b = Box(); b.clipsToBounds = true; b.addSubview(web); return b }
+    func updateUIView(_ b: Box, context: Context) { b.setNeedsLayout() }
 }

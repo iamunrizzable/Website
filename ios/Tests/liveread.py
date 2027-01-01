@@ -14,26 +14,29 @@ func say(_ s: String) { print("PROBE " + s); fflush(stdout) }
         say(tag + " " + ((try? await w.evaluateJavaScript(js)) as? String ?? "page gave no answer"))
     }
     func go() async {
-        finder.load(URLRequest(url: URL(string: "https://www.tiktok.com/live")!))
         var names: [String] = []
-        for _ in 0..<5 {
-            try? await Task.sleep(for: .seconds(2))
-            names = ((try? await finder.evaluateJavaScript("[...new Set([...document.querySelectorAll('a[href*=\\"/live\\"]')].map(a => (a.getAttribute('href').match(/@([A-Za-z0-9._]+)\\\\/live/)||[])[1]).filter(Boolean))]")) as? [String]) ?? []
-            if names.count > 2 { break }
+        for page in ["https://www.tiktok.com/@gbnews/live", "https://www.tiktok.com/@skynews/live"] {
+            finder.load(URLRequest(url: URL(string: page)!))
+            for _ in 0..<12 {
+                try? await Task.sleep(for: .seconds(1))
+                names = ((try? await finder.evaluateJavaScript("[...new Set([...document.querySelectorAll('a[href*=\\"/live\\"]')].map(a => (a.getAttribute('href').match(/@([A-Za-z0-9._]+)[/]live/)||[])[1]).filter(Boolean))]")) as? [String]) ?? []
+                if names.count > 3 { break }
+            }
+            if names.count > 3 { break }
         }
-        await look(finder, "LIST"); say("LIVES FOUND \\(names.count)")
-        finder.loadHTMLString("", baseURL: nil)
+        say("LIVES FOUND \\(names.count)")
         var good = 0
-        for (i, n) in (names.prefix(2) + ["livenowfox", "skynews", "gbnews", "abcnews", "cbsnews", "nbcnews", "aljazeeraenglish", "newsmax", "foxweather"]).enumerated() {
+        for (i, n) in names.prefix(7).enumerated() {
             var heard = 0, empty = 0
             reader.heard = { heard += 1; if $0.isEmpty || $1.isEmpty { empty += 1 } }
+            finder.load(URLRequest(url: LiveReader.address(n)!))   // as it was: as narrow as the phone
             reader.open(n)
-            for _ in 0..<16 { try? await Task.sleep(for: .seconds(1)); if heard > 3 { break } }
+            for _ in 0..<22 { try? await Task.sleep(for: .seconds(1)); if heard > 5 || reader.state == .ended { break } }
             let state: String
-            switch reader.state { case .loading: state = "loading"; case .reading: state = "reading"; case .failed(let w): state = "failed: " + w; case .noChat(let p): state = "noChat: " + p }
+            switch reader.state { case .loading: state = "loading"; case .ended: state = "ended"; case .reading: state = "reading"; case .failed(let w): state = "failed: " + w; case .noChat(let p): state = "noChat: " + p }
             say("READER \\(i) \\(state) | comments \\(heard) | empty \\(empty)")
-            await look(reader.web, "PAGE \(i)")
-            if heard > 3 { good += 1; if good == 2 { break } }
+            await look(finder, "NARROW \\(i)"); await look(reader.web, "WIDE \\(i)")
+            if heard > 5 { good += 1; if good == 2 { break } }
         }
         say("DONE"); exit(0)
     }
@@ -41,7 +44,7 @@ func say(_ s: String) { print("PROBE " + s); fflush(stdout) }
 struct Web: UIViewRepresentable { let w: WKWebView; func makeUIView(context: Context) -> WKWebView { w }; func updateUIView(_ v: WKWebView, context: Context) {} }
 @main struct Probe: App {
     @StateObject var r = Run()
-    var body: some Scene { WindowGroup { VStack { Web(w: r.finder); Web(w: r.reader.web).frame(height: 420) }.padding().task { await r.go() } } }
+    var body: some Scene { WindowGroup { VStack { Web(w: r.finder); LivePage(web: r.reader.web).frame(height: 420) }.padding().task { await r.go() } } }
 }
 """
 def run(*a, **k): return subprocess.run(a, capture_output=True, text=True, **k)
