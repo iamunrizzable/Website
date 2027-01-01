@@ -19,11 +19,16 @@ jobs:
   page:
     timeout-minutes: 8
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chrome, webkit]
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: |
-          mkdir ../probe && cp -r ios ../probe/ios && cd ../probe && npm init -y >/dev/null && npm i --no-audit --no-fund playwright >/dev/null
-          npx playwright install --with-deps webkit >/dev/null 2>&1
-          node ios/Tests/livepage.mjs
+      - name: Get the browser
+        run: |
+          mkdir ../probe && cp -r ios ../probe/ios && cd ../probe && npm init -y >/dev/null && npm i --no-audit --no-fund playwright
+          [ ${{ matrix.engine }} = chrome ] || timeout 300 npx playwright install --with-deps webkit 2>&1 | tail -5
+      - run: cd ../probe && node ios/Tests/livepage.mjs ${{ matrix.engine }}
