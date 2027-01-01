@@ -1,0 +1,65 @@
+"""Runs the app's own LiveReader in an iPhone simulator on public LIVEs and says whether it finds the chat.
+Prints counts and the names of page parts only: never a person's name or comment."""
+import json, os, plistlib, re, subprocess, sys, tempfile, time
+here = os.path.dirname(os.path.abspath(__file__))
+code = """
+import SwiftUI
+import WebKit
+func say(_ s: String) { print("PROBE " + s); fflush(stdout) }
+@MainActor final class Run: NSObject, ObservableObject, WKNavigationDelegate {
+    let reader = LiveReader()
+    lazy var finder: WKWebView = { let c = WKWebViewConfiguration(); c.websiteDataStore = .nonPersistent(); c.defaultWebpagePreferences.preferredContentMode = .desktop; c.mediaTypesRequiringUserActionForPlayback = .all; return WKWebView(frame: CGRect(x: 0, y: 0, width: 1000, height: 800), configuration: c) }()
+    func look(_ w: WKWebView, _ tag: String) async {
+        let js = "JSON.stringify({host: location.host, path: location.pathname.replace(/@[^/]+/, '@…'), ready: document.readyState, text: (document.body||{innerText:''}).innerText.length, nodes: document.querySelectorAll('*').length, width: innerWidth, video: document.querySelectorAll('video').length, captcha: document.querySelectorAll('[id*=captcha],[class*=captcha]').length, login: document.querySelectorAll('[data-e2e*=login],[id*=login]').length, lives: document.querySelectorAll('a[href*=\\"/live\\"]').length, says: ['Something went wrong','LIVE has ended','Log in','Verify','not available','Access Denied','Open TikTok'].filter(x => (document.body||{innerText:''}).innerText.includes(x)), parts: [...new Set([...document.querySelectorAll('[data-e2e]')].map(e => e.dataset.e2e))].slice(0, 50).join(' '), chat: [...new Set([...document.querySelectorAll('[class*=hat],[class*=omment]')].flatMap(e => [...e.classList]).filter(c => /chat|comment/i.test(c)))].slice(0, 40).join(' ')})"
+        say(tag + " " + ((try? await w.evaluateJavaScript(js)) as? String ?? "page gave no answer"))
+    }
+    func go() async {
+        finder.load(URLRequest(url: URL(string: "https://www.tiktok.com/live")!))
+        var names: [String] = []
+        for _ in 0..<12 {
+            try? await Task.sleep(for: .seconds(2))
+            names = ((try? await finder.evaluateJavaScript("[...new Set([...document.querySelectorAll('a[href*=\\"/live\\"]')].map(a => (a.getAttribute('href').match(/@([A-Za-z0-9._]+)\\\\/live/)||[])[1]).filter(Boolean))]")) as? [String]) ?? []
+            if names.count > 2 { break }
+        }
+        await look(finder, "LIST"); say("LIVES FOUND \\(names.count)")
+        finder.loadHTMLString("", baseURL: nil)
+        for n in names.prefix(2) {
+            var heard = 0, empty = 0
+            reader.heard = { heard += 1; if $0.isEmpty || $1.isEmpty { empty += 1 } }
+            reader.open(n)
+            for _ in 0..<15 { try? await Task.sleep(for: .seconds(2)); if heard > 3 { break } }
+            let state: String
+            switch reader.state { case .loading: state = "loading"; case .reading: state = "reading"; case .failed(let w): state = "failed: " + w; case .noChat(let p): state = "noChat: " + p }
+            say("READER \\(state) | comments \\(heard) | empty \\(empty)")
+            await look(reader.web, "PAGE")
+        }
+        say("DONE"); exit(0)
+    }
+}
+struct Web: UIViewRepresentable { let w: WKWebView; func makeUIView(context: Context) -> WKWebView { w }; func updateUIView(_ v: WKWebView, context: Context) {} }
+@main struct Probe: App {
+    @StateObject var r = Run()
+    var body: some Scene { WindowGroup { VStack { Web(w: r.finder); Web(w: r.reader.web).frame(height: 420) }.padding().task { await r.go() } } }
+}
+"""
+def run(*a, **k): return subprocess.run(a, capture_output=True, text=True, **k)
+def must(*a, **k):
+    r = run(*a, **k)
+    if r.returncode: sys.exit(' '.join(a[:4]) + '\n' + r.stdout[-3000:] + r.stderr[-5000:])
+    return r.stdout
+d = tempfile.mkdtemp(); app = os.path.join(d, 'Probe.app'); os.mkdir(app)
+open(os.path.join(d, 'probe.swift'), 'w').write(code)
+src = open(os.path.join(here, '../Hallie/LiveReader.swift')).read(); open(os.path.join(d, 'reader.swift'), 'w').write(src)
+must('xcrun', '--sdk', 'iphonesimulator', 'swiftc', '-swift-version', '5', '-parse-as-library', '-target', os.uname().machine + '-apple-ios17.0-simulator', d + '/probe.swift', d + '/reader.swift', '-o', app + '/Probe')
+plistlib.dump({'CFBundleIdentifier': 'test.liveread', 'CFBundleExecutable': 'Probe', 'CFBundleName': 'Probe', 'CFBundlePackageType': 'APPL', 'CFBundleVersion': '1', 'CFBundleShortVersionString': '1', 'LSRequiresIPhoneOS': True, 'UILaunchScreen': {}, 'UIDeviceFamily': [1], 'MinimumOSVersion': '17.0'}, open(app + '/Info.plist', 'wb'))
+must('codesign', '--force', '--sign', '-', app)
+phones = [p for v in json.loads(must('xcrun', 'simctl', 'list', 'devices', 'available', '-j'))['devices'].values() for p in v if 'iPhone' in p['name']]
+phone = phones[-1]['udid']
+run('xcrun', 'simctl', 'boot', phone); must('xcrun', 'simctl', 'bootstatus', phone, '-b', timeout=420)
+must('xcrun', 'simctl', 'install', phone, app)
+for n in range(2):
+    try: out = run('xcrun', 'simctl', 'launch', '--console', '--terminate-running-process', phone, 'test.liveread', timeout=130); text = out.stdout + out.stderr
+    except subprocess.TimeoutExpired as e: text = (e.stdout or b'').decode(errors='replace')
+    lines = [l for l in text.splitlines() if 'PROBE' in l]
+    print('\n'.join(lines) or 'nothing printed')
+    if lines: break

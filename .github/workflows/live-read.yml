@@ -1,0 +1,18 @@
+name: LIVE reader check
+# Whether the app's LIVE reader still finds the chat on TikTok's page.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/general-session-v2pLH]
+    paths: [ios/Tests/liveread.py, ios/Hallie/LiveReader.swift, .github/workflows/live-read.yml]
+permissions:
+  contents: read
+jobs:
+  read:
+    timeout-minutes: 12
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 ios/Tests/liveread.py
