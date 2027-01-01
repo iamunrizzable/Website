@@ -9,7 +9,7 @@ setTimeout(() => { log('OUT OF TIME'); process.exit(1); }, 100000);
 const site = process.env.SITE || 'https://www.tiktok.com';
 const browser = process.argv[2] === 'chrome' ? await chromium.launch(process.env.SITE ? {} : { channel: 'chrome' }) : await webkit.launch();
 log('browser open', process.argv[2] || 'webkit');
-const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)';   // what the app's web view says
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';   // what the app's web view says
 const open = async (width, url, run, touch) => {
   const c = await browser.newContext({ viewport: { width, height: 900 }, userAgent: UA, hasTouch: !!touch }), p = await c.newPage(), got = [];
   await p.exposeFunction('probePost', m => { got.push(m); });
@@ -35,7 +35,7 @@ let names = [];
 {
   const c = await browser.newContext({ ...devices['iPhone 15'] }), p = await c.newPage();
   await soon(p.goto(`${site}/@gbnews/live`, { waitUntil: 'commit' }), 20000);
-  for (let i = 0; i < 12 && names.length < 4; i++) { await p.waitForTimeout(1000); names = await soon(p.$$eval('a[href*="/live"]', a => [...new Set(a.map(x => (x.getAttribute('href').match(/@([\w.]+)\/live/) || [])[1]).filter(Boolean))]), 4000, []); }
+  for (let i = 0; i < 28 && names.length < 4; i++) { await p.waitForTimeout(1000); await soon(p.evaluate(() => document.querySelector('[data-e2e="live-recommended-list"]')?.scrollIntoView()), 2000); names = await soon(p.$$eval('a[href*="/live"]', a => [...new Set(a.map(x => (x.getAttribute('href').match(/@([\w.]+)\/live/) || [])[1]).filter(Boolean))]), 4000, []); }
   log('LIVES FOUND', names.length); log('PHONE PAGE', JSON.stringify(await look(p)));
   await soon(c.close(), 4000);
 }

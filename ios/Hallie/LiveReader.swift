@@ -6,7 +6,7 @@ import WebKit
 @MainActor
 final class LiveReader: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate {
     enum State: Equatable { case loading, noChat(String), ended, reading, failed(String) }
-    /// TikTok leaves the chat off a page as narrow as a phone, so the page is this wide and drawn smaller.
+    /// The page with the chat is made for a computer, so it is this wide and drawn smaller.
     nonisolated static let wide: CGFloat = 1280
     @Published private(set) var state = State.loading
     var heard: (String, String) -> Void = { _, _ in }
@@ -15,7 +15,7 @@ final class LiveReader: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
     static let script = #"""
     (() => {
       const post = m => window.webkit.messageHandlers.live.postMessage(m);
-      const rooms = ['[data-e2e="chat-room"]', '[class*="DivChatRoom"]', '[class*="ChatRoom"]', '[class*="chat-room"]'];
+      const rooms = ['[data-e2e="live-chat-container"]', '[data-e2e="chat-room"]', '[class*="DivChatRoom"]', '[class*="ChatRoom"]', '[class*="chat-room"]'];
       const names = '[data-e2e="message-owner-name"], [data-e2e*="user"], [class*="UserName"], [class*="Nickname"], [class*="user"], [class*="User"]';
       const told = new WeakMap();
       let room = null, found = 0, started = Date.now(), reported = false, ended = false;
@@ -73,6 +73,8 @@ final class LiveReader: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         setup.userContentController.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         setup.userContentController.add(Weak(self), name: "live")
         web = WKWebView(frame: CGRect(x: 0, y: 0, width: Self.wide, height: 900), configuration: setup)
+        // TikTok sends an iPhone a page without the chat. This is what Safari says when asked for the desktop website.
+        web.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
         web.navigationDelegate = self
     }
     static func address(_ username: String) -> URL? {
