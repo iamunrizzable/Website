@@ -10,7 +10,7 @@ func say(_ s: String) { print("PROBE " + s); fflush(stdout) }
     let reader = LiveReader()
     lazy var finder: WKWebView = { let c = WKWebViewConfiguration(); c.websiteDataStore = .nonPersistent(); c.defaultWebpagePreferences.preferredContentMode = .desktop; c.mediaTypesRequiringUserActionForPlayback = .all; return WKWebView(frame: CGRect(x: 0, y: 0, width: 1000, height: 800), configuration: c) }()
     func look(_ w: WKWebView, _ tag: String, _ other: String? = nil) async {
-        let js = "JSON.stringify({host: location.host, ua: navigator.userAgent, platform: navigator.platform, touch: navigator.maxTouchPoints, screen: screen.width, hrefs: [...document.querySelectorAll('a[href*=\\"/live\\"]')].map(a => a.getAttribute('href').replace(/@[^/?]+/, '@…').slice(0, 60)).slice(0, 5), path: location.pathname.replace(/@[^/]+/, '@…'), ready: document.readyState, text: (document.body||{innerText:''}).innerText.length, nodes: document.querySelectorAll('*').length, width: innerWidth, video: document.querySelectorAll('video').length, captcha: document.querySelectorAll('[id*=captcha],[class*=captcha]').length, login: document.querySelectorAll('[data-e2e*=login],[id*=login]').length, lives: document.querySelectorAll('a[href*=\\"/live\\"]').length, says: ['Something went wrong','LIVE has ended','Log in','Verify','not available','Access Denied','Open TikTok'].filter(x => (document.body||{innerText:''}).innerText.includes(x)), parts: [...new Set([...document.querySelectorAll('[data-e2e]')].map(e => e.dataset.e2e))].slice(0, 50).join(' '), chat: [...new Set([...document.querySelectorAll('[class*=hat],[class*=omment]')].flatMap(e => [...e.classList]).filter(c => /chat|comment/i.test(c)))].slice(0, 40).join(' ')})"
+        let js = "JSON.stringify({host: location.host, ua: navigator.userAgent, platform: navigator.platform, touch: navigator.maxTouchPoints, screen: screen.width, hrefs: [...document.querySelectorAll('a[href*=\\"/live\\"]')].map(a => a.getAttribute('href').replace(/@[^/?]+/, '@…').slice(0, 60)).slice(0, 5), path: location.pathname.replace(/@[^/]+/, '@…'), ready: document.readyState, text: (document.body||{innerText:''}).innerText.length, messages: document.querySelectorAll('[data-e2e=chat-message]').length, joins: document.querySelectorAll('[data-e2e=enter-message]').length, nodes: document.querySelectorAll('*').length, width: innerWidth, video: document.querySelectorAll('video').length, captcha: document.querySelectorAll('[id*=captcha],[class*=captcha]').length, login: document.querySelectorAll('[data-e2e*=login],[id*=login]').length, lives: document.querySelectorAll('a[href*=\\"/live\\"]').length, says: ['Something went wrong','LIVE has ended','Log in','Verify','not available','Access Denied','Open TikTok'].filter(x => (document.body||{innerText:''}).innerText.includes(x)), parts: [...new Set([...document.querySelectorAll('[data-e2e]')].map(e => e.dataset.e2e))].slice(0, 50).join(' '), chat: [...new Set([...document.querySelectorAll('[class*=hat],[class*=omment]')].flatMap(e => [...e.classList]).filter(c => /chat|comment/i.test(c)))].slice(0, 40).join(' ')})"
         // A page that is stuck must not hold up the test.
         var done = false
         let out: String = await withCheckedContinuation { k in
@@ -33,17 +33,18 @@ func say(_ s: String) { print("PROBE " + s); fflush(stdout) }
         finder.loadHTMLString("", baseURL: nil)
         say("LIVES FOUND \\(names.count)")
         var good = 0, shapes = 0
-        for (i, n) in names.prefix(5).enumerated() {
+        for (i, n) in names.prefix(4).enumerated() {
             var heard = 0, empty = 0
-            reader.heard = { heard += 1; if $0.isEmpty || $1.isEmpty { empty += 1 } }
+            var chat = LiveChat(), lengths: [Int] = []
+            reader.heard = { heard += 1; chat.add($0, $1); lengths.append($1.count); if $0.isEmpty || $1.isEmpty { empty += 1 } }
             reader.open(n)
-            for _ in 0..<30 { try? await Task.sleep(for: .seconds(1)); if heard > 5 || reader.state == .ended { break } }
+            for _ in 0..<30 { try? await Task.sleep(for: .seconds(1)); if heard > 11 || reader.state == .ended { break } }
             let state: String
             switch reader.state { case .loading: state = "loading"; case .ended: state = "ended"; case .reading: state = "reading"; case .failed(let w): state = "failed: " + w; case .noChat(let p): state = "noChat: " + p }
-            say("READER \\(i) \\(state) | comments \\(heard) | empty \\(empty)")
+            say("READER \\(i) \\(state) | comments \\(heard) | empty \\(empty) | kept by LiveChat \\(chat.recent.count) | lengths \\(lengths.prefix(12)) | one to answer: \\(chat.next(onlyCalled: false) { Slurs.has($0.text) || LiveChat.says($0.text, LiveChat.personal) } != nil)")
             await look(reader.web, "WIDE \\(i)")
-            if shapes < 2, reader.state != .ended { shapes += 1; await look(reader.web, "SHAPE \\(i)", SHAPE) }
-            if heard > 5 { good += 1; if good == 2 { break } }
+            if shapes < 0, reader.state != .ended { shapes += 1; await look(reader.web, "SHAPE \\(i)", SHAPE) }
+            if heard > 2 { good += 1; if good == 3 { break } }
         }
         say("DONE"); exit(0)
     }
@@ -63,7 +64,7 @@ def must(*a, **k):
 d = tempfile.mkdtemp(); app = os.path.join(d, 'Probe.app'); os.mkdir(app)
 open(os.path.join(d, 'probe.swift'), 'w').write(code)
 src = open(os.path.join(here, '../Hallie/LiveReader.swift')).read(); open(os.path.join(d, 'reader.swift'), 'w').write(src)
-must('xcrun', '--sdk', 'iphonesimulator', 'swiftc', '-swift-version', '5', '-parse-as-library', '-target', os.uname().machine + '-apple-ios17.0-simulator', d + '/probe.swift', d + '/reader.swift', '-o', app + '/Probe')
+must('xcrun', '--sdk', 'iphonesimulator', 'swiftc', '-swift-version', '5', '-parse-as-library', '-target', os.uname().machine + '-apple-ios17.0-simulator', d + '/probe.swift', d + '/reader.swift', os.path.join(here, '../Hallie/LiveChat.swift'), os.path.join(here, '../Hallie/Slurs.swift'), '-o', app + '/Probe')
 plistlib.dump({'CFBundleIdentifier': 'test.liveread', 'CFBundleExecutable': 'Probe', 'CFBundleName': 'Probe', 'CFBundlePackageType': 'APPL', 'CFBundleVersion': '1', 'CFBundleShortVersionString': '1', 'LSRequiresIPhoneOS': True, 'UILaunchScreen': {}, 'UIDeviceFamily': [1], 'MinimumOSVersion': '17.0'}, open(app + '/Info.plist', 'wb'))
 must('codesign', '--force', '--sign', '-', app)
 phones = [p for v in json.loads(must('xcrun', 'simctl', 'list', 'devices', 'available', '-j'))['devices'].values() for p in v if 'iPhone' in p['name']]

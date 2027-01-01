@@ -23,6 +23,7 @@ final class LiveReader: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
       const lines = () => {
         const out = [];
         for (const n of room.querySelectorAll(names)) {
+          if (n.closest('[data-e2e="enter-message"]')) continue;   // "joined"
           const name = words(n);
           if (!name || name.length > 60 || [...n.querySelectorAll(names)].some(x => words(x))) continue;
           // Up from the name to the first box that also holds what they wrote, but never into the next person's.
