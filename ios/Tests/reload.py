@@ -118,6 +118,7 @@ code = 'import Foundation\ntypealias JSON = [String: Any]\nenum SiteAPI {\n' + p
   live.add("dee", "how old is it?", now: liveStart.addingTimeInterval(10)); live.add("flo", "where are you from?", now: liveStart.addingTimeInterval(10))
   check("live: one person once a minute, old ones dropped", live.next(onlyCalled: false, now: liveStart.addingTimeInterval(11)) { _ in false }?.name == "flo" && live.next(onlyCalled: false, now: liveStart.addingTimeInterval(90)) { _ in false } == nil)
   live.add("gus", "how are you?", now: liveStart.addingTimeInterval(100))
+  check("live: never repeats an example line", LiveChat.examples.count == 3 && LiveChat.spoken("Your cat has no taste and I will be taking it up with management.", blocked: { _ in false }) == nil)
   check("live: only when called", live.next(onlyCalled: true, now: liveStart.addingTimeInterval(101)) { _ in false } == nil)
   check("live: says only what is safe", LiveChat.spoken("**Hey** there. Two. Three. Four.", blocked: { _ in false }) == "Hey there. Two. Three." && LiveChat.spoken("Call 813-555-0134 now", blocked: { _ in false }) == nil && LiveChat.spoken("Go to https://x.co", blocked: { _ in false }) == nil && LiveChat.spoken("bad words", blocked: { _ in true }) == nil)
   check("slurs: caught", ["you retard", "those Trannies", "f4ggot", "N1GGA please", "a wetback", "kikes!"].allSatisfy(Slurs.has))

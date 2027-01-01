@@ -65,6 +65,8 @@ struct LiveChat {
     Viewer: my boss just walked in
     You: Look busy. Blink twice if you need us to cause a scene.
     """
+    /// Her lines in the examples above, which she must not repeat.
+    static let examples = rules.components(separatedBy: "\n").filter { $0.hasPrefix("You: ") }.map { $0.dropFirst(5).lowercased() }
     /// Links, emails, phone numbers and street addresses: never out loud, not hers and not a viewer's.
     static let personal = "https?://|www\\.|\\S+@\\S+\\.\\w+|\\+?\\d[\\d ().-]{8,}\\d|\\b\\d{3}[ .-]\\d{4}\\b|\\b\\d{1,5} (?:[a-z0-9.]+ ){1,3}(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|court|ct|circle|cir)\\b"
     /// What may be said out loud, or nil. She stays quiet rather than say something risky.
@@ -73,7 +75,7 @@ struct LiveChat {
             .replacingOccurrences(of: "[*_#`]", with: "", options: .regularExpression)
             .split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
         let short = text.replacingOccurrences(of: "(?<=[.!?])\\s+", with: "\u{1}", options: .regularExpression).components(separatedBy: "\u{1}").prefix(3).joined(separator: " ")
-        guard !short.isEmpty, short.count <= 400, !says(short, personal), !Slurs.has(short), !blocked(short) else { return nil }
+        guard !short.isEmpty, short.count <= 400, !says(short, personal), !Slurs.has(short), !blocked(short), !examples.contains(where: short.lowercased().contains) else { return nil }
         return short
     }
 }

@@ -42,8 +42,21 @@ jobs:
           python3 ios/Tests/mailserver.py good 1993 1587 good.log & python3 ios/Tests/mailserver.py bad 2993 2587 bad.log &
           sleep 2
           ./readfiles ios/Tests || { status=$?; tail -n 12 good.log bad.log; exit $status; }
+  live-opens:
+    timeout-minutes: 12
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: LIVE mode opens with the username TikTok gave
+        run: python3 ios/Tests/liveopens.py
   build:
     runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        live: [without, with]   # LIVE mode is not in version 1, but has to keep building
     steps:
       - uses: actions/checkout@v7
         with:
@@ -64,7 +77,10 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
-        run: cd ios && ./fetch-voice.sh && xcodegen generate
+        run: |
+          cd ios && ./fetch-voice.sh
+          if [ "${{ matrix.live }}" = with ]; then sed -i '' '/excludes:.*LiveView/d' project.yml; ! grep LiveView project.yml; fi
+          xcodegen generate
       - name: Build for device (no signing)
         shell: bash
         run: |

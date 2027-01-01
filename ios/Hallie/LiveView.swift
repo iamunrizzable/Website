@@ -130,20 +130,22 @@ private struct LiveScreen: View {
 
 struct LivePanel: View {
     @ObservedObject var tiktok: TikTokSession
-    @State private var username = ""
+    /// The name travels with the screen. With a separate yes/no, the screen opened with the empty name from before TikTok answered.
+    private struct Host: Identifiable { let id: String }
+    @State private var host: Host?
     @State private var problem = ""
-    @State private var open = false
     var body: some View {
         Panel(title: "Hallie on LIVE") {
             Note("Hallie reads your LIVE chat and answers out loud. Go live on one device and open this on another one near it. Stay on camera and tell viewers she's an AI.")
             Button("Open LIVE mode") {
                 Task {
                     let r = await TikTokAPI.account()
-                    if let u = r.data.str("username") { username = u; problem = ""; open = true } else { problem = r.error ?? "TikTok did not say your username." }
+                    if let u = r.data.str("username"), LiveReader.address(u) != nil { problem = ""; host = Host(id: u) }
+                    else { problem = r.error ?? "TikTok did not say your username. Try again in a minute." }
                 }
             }.buttonStyle(SiteButton(wide: true))
             if !problem.isEmpty { Note(problem, Theme.warn) }
         }
-        .fullScreenCover(isPresented: $open) { NavigationStack { LiveView(username: username) } }
+        .fullScreenCover(item: $host) { h in NavigationStack { LiveView(username: h.id) } }
     }
 }
