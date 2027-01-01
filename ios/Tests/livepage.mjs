@@ -1,6 +1,6 @@
 // The app's own chat-reading script on TikTok's LIVE page, in Safari's engine, as narrow as a phone and at full width.
 // Prints counts and the names of page parts only: never a person's name or comment.
-import { webkit, chromium } from 'playwright';
+import { webkit, chromium, devices } from 'playwright';
 import { readFileSync } from 'fs';
 const script = readFileSync(new URL('../Hallie/LiveReader.swift', import.meta.url), 'utf8').match(/static let script = #"""\n([\s\S]*?)"""#/)[1];
 const t0 = Date.now(), log = (...a) => console.log('PROBE', ((Date.now() - t0) / 1000).toFixed(0) + 's', ...a);
@@ -30,16 +30,25 @@ const shape = p => soon(p.evaluate(() => {
     return '<' + e.tagName.toLowerCase() + (e.dataset.e2e ? ' e2e=' + e.dataset.e2e : '') + (e.dataset.index ? ' index' : '') + ' c="' + String(e.className?.baseVal ?? e.className).split(/\s+/).slice(0, 5).join(' ').slice(0, 90) + '"' + (own.length ? ' text' + own : '') + (d > 13 ? ' …' : '>' + (kids.length > 5 ? '[' + kids.length + ' kids]' : '') + kids.slice(-3).map(k => draw(k, d + 1)).join('') ) + '</>'; };
   return draw(box, 0).slice(0, 7000);
 }), 6000);
-const tries = [['gbnews', 1280], ['gbnews', 358], ['gbnews', 1280, true], ['gbnews', 358, true], ...(process.env.NAMES || 'livenowfox,abcnews,foxweather,aljazeeraenglish').split(',').map(n => [n, 1280])];
+// An iPhone's page lists who else is live; a computer's does not.
+let names = [];
+{
+  const c = await browser.newContext({ ...devices['iPhone 15'] }), p = await c.newPage();
+  await soon(p.goto(`${site}/@gbnews/live`, { waitUntil: 'commit' }), 20000);
+  for (let i = 0; i < 12 && names.length < 4; i++) { await p.waitForTimeout(1000); names = await soon(p.$$eval('a[href*="/live"]', a => [...new Set(a.map(x => (x.getAttribute('href').match(/@([\w.]+)\/live/) || [])[1]).filter(Boolean))]), 4000, []); }
+  log('LIVES FOUND', names.length); log('PHONE PAGE', JSON.stringify(await look(p)));
+  await soon(c.close(), 4000);
+}
+const tries = names.filter(n => n !== 'gbnews').slice(0, 5).map(n => [n, 1280]);
 let shapes = 0;
 const one = async ([n, w, touch]) => {
   const { c, p, got } = await open(w, `${site}/@${n}/live`, true, touch);
   await p.waitForTimeout(22000);
-  const said = got.filter(m => m.name !== undefined), what = `${n} width ${w}${touch ? ' TOUCH' : ''}`;
+  const said = got.filter(m => m.name !== undefined), what = `LIVE ${names.indexOf(n)} width ${w}${touch ? ' TOUCH' : ''}`;
   log(`${what}: chat ${got.some(m => m.room) ? 'FOUND' : 'not found'} | comments ${said.length} | empty ${said.filter(m => !m.name || !m.text).length} | people ${new Set(said.map(m => m.name)).size} | ended ${got.some(m => m.ended)}`);
   log(what, JSON.stringify(await look(p)));
   if (w > 1000 && !touch && !got.some(m => m.ended) && shapes++ < 2) log('SHAPE', what, await shape(p));
   await soon(c.close(), 4000);
 };
-await Promise.all(tries.slice(0, 4).map(one)); await Promise.all(tries.slice(4).map(one));
+await Promise.all(tries.map(one));
 log('DONE'); process.exit(0);
