@@ -9,14 +9,19 @@ permissions:
   contents: read
 jobs:
   read:
-    timeout-minutes: 12
-    runs-on: macos-26
+    timeout-minutes: 15
+    runs-on: ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, macos-15, macos-15-intel]   # whichever is free first
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: python3 ios/Tests/liveread.py
   page:
+    if: github.event_name == 'workflow_dispatch'   # TikTok lists no LIVEs to these machines
     timeout-minutes: 8
     runs-on: ubuntu-latest
     strategy:
