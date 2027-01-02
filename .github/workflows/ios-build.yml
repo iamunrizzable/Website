@@ -56,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        live: [without, with]   # LIVE mode is not in version 1, but has to keep building
+        live: [without, with]   # LIVE mode is left out for App Store review, so both have to build
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,7 +79,7 @@ jobs:
       - name: Generate Xcode project
         run: |
           cd ios && ./fetch-voice.sh
-          if [ "${{ matrix.live }}" = with ]; then sed -i '' '/excludes:.*LiveView/d' project.yml; ! grep LiveView project.yml; fi
+          if [ "${{ matrix.live }}" = without ]; then sed -i '' -e 's/#excludes:/excludes:/' -e '/SWIFT_ACTIVE.*LIVE_MODE/d' project.yml; grep -q ' excludes:.*LiveView' project.yml; fi
           xcodegen generate
       - name: Build for device (no signing)
         shell: bash

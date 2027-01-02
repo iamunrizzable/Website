@@ -126,7 +126,13 @@ struct ModerationView: View {
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
                 }
                 AccountPanel(admin: admin, tiktok: tiktok)
-                if tiktok.connected { DashboardPanel(tiktok: tiktok); FollowerPanel() }
+                if tiktok.connected {
+                    DashboardPanel(tiktok: tiktok)
+                    #if LIVE_MODE
+                    LivePanel(tiktok: tiktok)
+                    #endif
+                    FollowerPanel()
+                }
                 VideosPanel(tiktok: tiktok)
                 FiltersPanel()
                 RulesPanel()

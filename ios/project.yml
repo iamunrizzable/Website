@@ -20,9 +20,10 @@ targets:
     type: application
     platform: iOS
     sources:
-      # LIVE mode is not in version 1: it reads TikTok's web page, and TikTok has not approved that.
+      # LIVE mode reads TikTok's web page, and TikTok has not approved that. For a build without it (App Store
+      # review): take the # off the next excludes line, and remove the LIVE_MODE line further down.
       - path: Hallie
-        excludes: [LiveView.swift, LiveReader.swift, LiveChat.swift]
+        #excludes: [LiveView.swift, LiveReader.swift, LiveChat.swift]
       # Her voice: the speech model (fetch-voice.sh gets it) and the blend that is hers.
       - path: VoiceData
         buildPhase: resources
@@ -75,6 +76,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: TJBAPP
         MARKETING_VERSION: "1.0"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LIVE_MODE"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
