@@ -517,7 +517,7 @@ export default function HallieAccount() {
               </>
             )}
             <h2 style={{ color: '#d4a5ff', fontSize: 20 }}>Account settings</h2>
-            <p className="login-note">Your password and the email check at sign-up always stay. Each step below is an extra check when you sign in. Turning one off asks for your password.</p>
+            <p className="login-note">Your password and the email check at sign-up always stay. Each step below is an extra check when you sign in without Apple. Turning one off asks for your password.</p>
             {setMsg && <p className="login-note">{setMsg}</p>}
             {[['email', 'Emailed code at sign-in'], ['totp', 'Authenticator code'], ['passkey', 'Passkey']].map(([key, label]) => (
               <div key={key} className="acct-row">

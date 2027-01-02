@@ -170,8 +170,8 @@ export async function POST(request) {
 
     // Sign in with Apple. The app sends Apple's token; the website comes back from
     // Apple's page with a signed ticket in a cookie. It stands in for the password
-    // the emailed code and the passkey: an authenticator code that is on still follows. An Apple ID with no account yet is asked
-    // for a username (apple-signup).
+    // and every extra step: those are only for signing in without Apple. An Apple ID
+    // with no account yet is asked for a username (apple-signup).
     if (action === 'login-apple') {
       if (await tooMany(`hallie:acct:rl2:apple:${ip}`, 30, 3600)) return bad('Too many tries. Try again later.', 429);
       if (await isLockedOut(`ip:${ip}`)) return bad('Too many wrong attempts. Try again in 24 hours.', 429);
@@ -191,8 +191,8 @@ export async function POST(request) {
       return afterFirstStep(request, accountId, marker, acct.done);
     }
 
-    // The new account's username. Apple verified the email, so the authenticator
-    // app comes next.
+    // The new account's username. Apple verified the email, so they are
+    // signed in right away.
     if (action === 'apple-signup') {
       if (await tooMany(`hallie:acct:rl2:applesignup:${ip}`, 20, 3600)) return bad('Too many sign-ups from here. Try again later.', 429);
       const apple = readAppleSignup(body.stageToken);
@@ -200,7 +200,7 @@ export async function POST(request) {
       if (await accountForApple(apple)) return bad('That Apple ID already has a TJB account. Sign in with Apple again.');
       const out = await createAppleAccount({ username: body.username, email: apple.email });
       if (out.error) return bad(out.error);
-      return NextResponse.json(await stageResponse(request, out.accountId, [...APPLE_COVERS, attachStep(apple.subject)], { username: out.username }));
+      return finish(request, out.accountId, marker, [...APPLE_COVERS, attachStep(apple.subject)]);
     }
 
     // One call per later step of the chain.

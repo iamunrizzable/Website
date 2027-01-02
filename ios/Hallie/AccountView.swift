@@ -343,7 +343,7 @@ struct AccountView: View {
             }
         }
         Panel(title: "Account settings") {
-            Note("Your password and the email check at sign-up always stay. Each step below is an extra check when you sign in. Turning one off asks for your password.")
+            Note("Your password and the email check at sign-up always stay. Each step below is an extra check when you sign in without Apple. Turning one off asks for your password.")
             if !m.settingsMessage.isEmpty { Note(m.settingsMessage, Theme.good) }
             ForEach([("email", "Emailed code at sign-in"), ("totp", "Authenticator code"), ("passkey", "Passkey")], id: \.0) { key, label in
                 let off = m.isOff(key)
