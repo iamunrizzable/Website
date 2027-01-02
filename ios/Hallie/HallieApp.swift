@@ -7,7 +7,7 @@ struct HallieApp: App {
 
     var body: some Scene {
         WindowGroup {
-            DeviceGate(device: device) { RootView(state: state, session: state.session, router: state.router) }
+            DeviceGate(device: device) { RootView(state: state, session: state.session, router: state.router).environmentObject(device) }
                 .tint(Color(red: 1.0, green: 0.18, blue: 0.58))
                 .preferredColorScheme(.dark)
         }

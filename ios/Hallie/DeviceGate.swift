@@ -13,7 +13,11 @@ final class DeviceCheck: ObservableObject {
 
     static var marker: String? { Keychain.read(markerItem) }
 
-    func accept() { UserDefaults.standard.set(true, forKey: Self.consentKey); status = .checking }
+    func accept() { withdrew = false; UserDefaults.standard.set(true, forKey: Self.consentKey); status = .checking }
+
+    /// Taking it back: the app stops here, and asks the site for nothing until they agree again.
+    @Published private(set) var withdrew = false
+    func withdraw() { UserDefaults.standard.removeObject(forKey: Self.consentKey); withdrew = true; status = .declined }
 
     func check() async {
         guard UserDefaults.standard.bool(forKey: Self.consentKey), status != .allowed else { return }
@@ -61,22 +65,26 @@ struct DeviceGate<Content: View>: View {
                 Text("•  A network and risk assessment (your network provider, and whether you appear to be using a VPN, Tor or a datacenter).")
                 Text("•  Your device's visit history (first visit, most recent visit, and number of visits).")
                 Text("This data is used to operate and secure our systems and to block devices that violate our policies.")
-                Link("Read the full Privacy Policy", destination: AdminSession.base.appendingPathComponent("legal/privacy/policy")).buttonStyle(SiteButton())
-                Button("I Consent") { device.accept() }.buttonStyle(.borderedProminent).tint(Theme.purple)
-                Button("Decline") { device.status = .declined }.buttonStyle(.bordered)
+                Link("Read the full Privacy Policy", destination: AdminSession.base.appendingPathComponent("legal/privacy/policy")).buttonStyle(SiteButton(wide: true))
+                BigButton(title: "I Consent") { device.accept() }
+                Button("Decline") { device.status = .declined }.buttonStyle(SiteButton(wide: true))
             }
         case .declined:
             card {
                 Text("Consent required").font(.title2.bold()).foregroundStyle(Theme.title)
-                Text("You cannot use this without agreeing to the data collection described on the previous screen. No data has been collected from you.")
-                Button("Review again") { device.status = .needsConsent }.buttonStyle(.borderedProminent).tint(Theme.purple)
+                if device.withdrew {
+                    Text("You withdrew your consent, so the app has stopped. To have the data we already hold deleted, email us.")
+                } else {
+                    Text("You cannot use this without agreeing to the data collection described on the previous screen. No data has been collected from you.")
+                }
+                BigButton(title: "Review again") { device.status = .needsConsent }
                 support
             }
         case .unverified(let code):
             card {
                 Text("We are unable to verify you.").font(.title2.bold()).foregroundStyle(Theme.warn)
                 Text("Reason: " + DeviceCheck.unverifiedText(code))
-                Button("Try again") { device.status = .checking }.buttonStyle(.borderedProminent).tint(Theme.purple)
+                BigButton(title: "Try again") { device.status = .checking }
                 support
             }
         case .blocked(let why):

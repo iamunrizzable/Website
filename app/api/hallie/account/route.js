@@ -170,7 +170,7 @@ export async function POST(request) {
 
     // Sign in with Apple. The app sends Apple's token; the website comes back from
     // Apple's page with a signed ticket in a cookie. It stands in for the password
-    // only: the other steps still follow. An Apple ID with no account yet is asked
+    // and the emailed code: an authenticator code or passkey that is on still follows. An Apple ID with no account yet is asked
     // for a username (apple-signup).
     if (action === 'login-apple') {
       if (await tooMany(`hallie:acct:rl2:apple:${ip}`, 30, 3600)) return bad('Too many tries. Try again later.', 429);

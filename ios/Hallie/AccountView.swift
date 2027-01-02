@@ -1,4 +1,5 @@
 import CoreImage.CIFilterBuiltins
+import AuthenticationServices
 import SwiftUI
 
 private let stageText: [String: String] = [
@@ -77,6 +78,20 @@ struct InputField: View {
     }
 }
 
+/// Apple's own button, "Continue with Apple".
+struct AppleButton: UIViewRepresentable {
+    let action: () -> Void
+    func makeCoordinator() -> Tap { Tap() }
+    func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
+        let b = ASAuthorizationAppleIDButton(type: .continue, style: .white)
+        b.cornerRadius = 12
+        b.addTarget(context.coordinator, action: #selector(Tap.go), for: .touchUpInside)
+        return b
+    }
+    func updateUIView(_ b: ASAuthorizationAppleIDButton, context: Context) { context.coordinator.action = action; b.isEnabled = context.environment.isEnabled }
+    final class Tap: NSObject { var action: () -> Void = {}; @objc func go() { action() } }
+}
+
 struct BigButton: View {
     let title: String
     var disabled = false
@@ -112,6 +127,8 @@ struct AccountView: View {
     @State private var emailCode = ""
     @State private var deletePassword = ""
     @State private var askDelete = false
+    @State private var askWithdraw = false
+    @EnvironmentObject private var device: DeviceCheck
     @State private var form = AccountModel.ResetForm()
 
     private var working: String? { m.busy ? "Working…" : nil }
@@ -130,11 +147,15 @@ struct AccountView: View {
                 case .reset: reset
                 case .profile: profile
                 }
-                if session.signedIn { Divider().overlay(Theme.line); MailSettings() }
+                if session.signedIn { MailSettings() }
                 Divider().overlay(Theme.line)
                 NavigationLink(session.isAdmin ? "Admin Panel" : "Log in as a TJB Administrator") {
                     if session.isAdmin { AdminToolsView(session: session) } else { AdminLoginView(session: session) }
                 }.buttonStyle(SiteButton(wide: true))
+                Button("Withdraw data consent") { askWithdraw = true }.buttonStyle(SiteButton(wide: true))
+                    .confirmationDialog("Withdraw your consent to the data collection you agreed to when you opened the app? The app stops working until you agree again. To also delete your account, use Delete account first.", isPresented: $askWithdraw, titleVisibility: .visible) {
+                        Button("Withdraw consent", role: .destructive) { device.withdraw() }
+                    }
                 Button("TJB ACCOUNTS") { router.open("/legal/policies/and/procedures/tjb/accounts") }.buttonStyle(SiteButton(wide: true))
                 Text("© 2026 TJB Management Inc. All rights reserved.").font(.caption).foregroundStyle(Theme.dim)
             }
@@ -163,18 +184,14 @@ struct AccountView: View {
         if hasSymbol(identifier) { Note(symbolNote) }
         InputField(label: "Password", kind: .password, text: $password)
         BigButton(title: working ?? "Continue", disabled: m.busy || identifier.isEmpty || password.isEmpty) { m.login(identifier, password) }
-        appleButton("Sign in with Apple")
+        appleButton
         Button("Create an account") { m.show(.signup) }.buttonStyle(SiteButton(wide: true))
         Button("Reset something") { m.openReset() }.buttonStyle(SiteButton(wide: true))
         Button("Forgot username?") { m.show(.forgot) }.buttonStyle(SiteButton(wide: true))
     }
 
-    private func appleButton(_ title: String) -> some View {
-        Button { m.loginWithApple() } label: {
-            Label(title, systemImage: "apple.logo").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6)
-        }
-        .buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black).disabled(m.busy)
-    }
+    /// One button for both: it signs in, or makes the account. Apple allows only its own words on it.
+    private var appleButton: some View { AppleButton { m.loginWithApple() }.frame(height: 50).disabled(m.busy).opacity(m.busy ? 0.6 : 1) }
 
     @ViewBuilder private var signup: some View {
         Note("Pick a username and password. We email a code to confirm it is you. Then you set up an authenticator app and a passkey. Every account needs both.")
@@ -183,7 +200,7 @@ struct AccountView: View {
         InputField(label: "Email", kind: .email, text: $email)
         InputField(label: "Password (10 or more characters)", kind: .newPassword, text: $password)
         BigButton(title: working ?? "Create account", disabled: m.busy || username.isEmpty || email.isEmpty || password.count < 10) { m.signup(username, email, password) }
-        appleButton("Sign up with Apple")
+        appleButton
         Button("I already have an account") { m.show(.login) }.buttonStyle(SiteButton(wide: true))
     }
 
@@ -270,18 +287,20 @@ struct AccountView: View {
         }
     }
 
-    private func title(_ t: String) -> some View { Text(t).font(.title3.bold()).foregroundStyle(Theme.title).padding(.top, 8) }
-    private func row(_ name: String, _ detail: String, _ button: String, role: ButtonRole? = nil, disabled: Bool, action: @escaping () -> Void) -> some View {
+    private func row(_ name: String, _ detail: String, _ button: String, on: Bool? = nil, role: ButtonRole? = nil, disabled: Bool, action: @escaping () -> Void) -> some View {
         HStack {
             VStack(alignment: .leading) {
-                Text(name)
-                Text(detail).font(.caption).foregroundStyle(Theme.dim)
+                Text(name).font(.body.weight(.semibold)).foregroundStyle(Theme.title)
+                if let on {
+                    Label(detail, systemImage: on ? "checkmark.circle.fill" : "circle.dashed").font(.caption.weight(.semibold))
+                        .foregroundStyle(on ? Theme.good : Theme.dim)
+                        .padding(.horizontal, 9).padding(.vertical, 4).background((on ? Theme.good : Theme.dim).opacity(0.15), in: Capsule())
+                } else { Text(detail).font(.caption).foregroundStyle(Theme.dim) }
             }
             Spacer()
             Button(button, role: role, action: action).buttonStyle(SiteButton()).fixedSize().disabled(disabled).accessibilityLabel("\(button) \(name)")
         }
-        .padding(.vertical, 10).foregroundStyle(Theme.lilac)
-        .overlay(alignment: .top) { Theme.purple.opacity(0.25).frame(height: 1) }
+        .padding(12).background(Theme.field, in: RoundedRectangle(cornerRadius: 10))
     }
 
     @ViewBuilder private var profile: some View {
@@ -292,22 +311,24 @@ struct AccountView: View {
         }
         settings
         emailChange
-        title("Connected accounts")
-        ForEach([("google", "Google"), ("apple", "Apple"), ("x", "X"), ("tiktok", "TikTok")], id: \.0) { id, name in
-            // TikTok counts as connected only when its tools really work.
-            let on = id == "tiktok" ? tiktok.connected : m.isConnected(id)
-            row(name, on ? "Connected" : "Not connected", on ? "Disconnect" : "Connect", disabled: m.busy || tiktok.busy) {
-                if on { m.disconnect(id) } else { m.connect(id) }
+        Panel(title: "Connected accounts") {
+            ForEach([("google", "Google"), ("apple", "Apple"), ("x", "X"), ("tiktok", "TikTok")], id: \.0) { id, name in
+                // TikTok counts as connected only when its tools really work.
+                let on = id == "tiktok" ? tiktok.connected : m.isConnected(id)
+                row(name, on ? "Connected" : "Not connected", on ? "Disconnect" : "Connect", on: on, disabled: m.busy || tiktok.busy) {
+                    if on { m.disconnect(id) } else { m.connect(id) }
+                }
             }
+            if !tiktok.error.isEmpty { Note(tiktok.error, Theme.warn) }
         }
-        if !tiktok.error.isEmpty { Note(tiktok.error, Theme.warn) }
-        title("Passkeys")
-        ForEach(m.passkeys.indices, id: \.self) { i in
-            let k = m.passkeys[i]
-            row(k.str("name") ?? "Passkey", "Added \(dateText(k["createdAt"]))", "Remove", role: .destructive, disabled: m.busy) { m.removePasskey(k.str("id") ?? "") }
+        Panel(title: "Passkeys") {
+            ForEach(m.passkeys.indices, id: \.self) { i in
+                let k = m.passkeys[i]
+                row(k.str("name") ?? "Passkey", "Added \(dateText(k["createdAt"]))", "Remove", role: .destructive, disabled: m.busy) { m.removePasskey(k.str("id") ?? "") }
+            }
+            InputField(label: "", kind: .plain, text: $keyName, placeholder: "Name, for example iPad")
+            BigButton(title: "Add another passkey", disabled: m.busy) { m.addPasskey(String(keyName.prefix(40))) }
         }
-        InputField(label: "", kind: .plain, text: $keyName, placeholder: "Name, for example iPad")
-        BigButton(title: "Add another passkey", disabled: m.busy) { m.addPasskey(String(keyName.prefix(40))) }
         BigButton(title: "Go to Hallie chat") { router.tab = .chat }
         Button("Log out") { m.logout() }.buttonStyle(SiteButton(wide: true)).disabled(m.busy)
         if !(m.me["deactivated"] is JSON) { deletion }
@@ -315,50 +336,54 @@ struct AccountView: View {
 
     @ViewBuilder private var settings: some View {
         if m.noPassword {
-            title("Add a password")
-            Note("You sign in with Apple, so this account has no password. Add one to also sign in with your username, change your email address or turn off a sign-in step.")
-            InputField(label: "", kind: .newPassword, text: $firstPassword, placeholder: "New password (10 or more characters)")
-            BigButton(title: "Add password", disabled: m.busy || firstPassword.count < 10) { m.addPassword(firstPassword); firstPassword = "" }
-        }
-        title("Account settings")
-        Note("Your password and the email check at sign-up always stay. Each step below is an extra check when you sign in. Turning one off asks for your password.")
-        if !m.settingsMessage.isEmpty { Note(m.settingsMessage, Theme.good) }
-        ForEach([("email", "Emailed code at sign-in"), ("totp", "Authenticator code"), ("passkey", "Passkey")], id: \.0) { key, label in
-            let off = m.isOff(key)
-            row(label, off ? "Off" : "On", off ? "Turn on" : "Turn off", disabled: m.busy || (!off && settingsPassword.isEmpty)) {
-                m.setRequirement(key, on: off, password: settingsPassword)
-                settingsPassword = ""
+            Panel(title: "Add a password") {
+                Note("You sign in with Apple, so this account has no password. Add one to also sign in with your username, change your email address or turn off a sign-in step.")
+                InputField(label: "", kind: .newPassword, text: $firstPassword, placeholder: "New password (10 or more characters)")
+                BigButton(title: "Add password", disabled: m.busy || firstPassword.count < 10) { m.addPassword(firstPassword); firstPassword = "" }
             }
         }
-        InputField(label: "", kind: .password, text: $settingsPassword, placeholder: "Your password (needed to turn a step off)")
+        Panel(title: "Account settings") {
+            Note("Your password and the email check at sign-up always stay. Each step below is an extra check when you sign in. Turning one off asks for your password.")
+            if !m.settingsMessage.isEmpty { Note(m.settingsMessage, Theme.good) }
+            ForEach([("email", "Emailed code at sign-in"), ("totp", "Authenticator code"), ("passkey", "Passkey")], id: \.0) { key, label in
+                let off = m.isOff(key)
+                row(label, off ? "Off" : "On", off ? "Turn on" : "Turn off", on: !off, disabled: m.busy || (!off && settingsPassword.isEmpty)) {
+                    m.setRequirement(key, on: off, password: settingsPassword)
+                    settingsPassword = ""
+                }
+            }
+            InputField(label: "", kind: .password, text: $settingsPassword, placeholder: "Your password (needed to turn a step off)")
+        }
     }
 
     @ViewBuilder private var emailChange: some View {
-        title("Change email address")
-        Note("We will send a verification code to the new address. Your current email stays on the account until the new address is verified.")
-        if !m.emailChangeMessage.isEmpty { Note(m.emailChangeMessage, Theme.good) }
-        if m.emailChangePending {
-            InputField(label: "", kind: .code, text: $emailCode, placeholder: "6-digit email verification code")
-            BigButton(title: "Verify and change email", disabled: m.busy || emailCode.count != 6) { m.finishEmailChange(emailCode) }
-            Button("Cancel") { m.cancelEmailChange(); emailCode = "" }.buttonStyle(SiteButton(wide: true)).disabled(m.busy)
-        } else {
-            InputField(label: "", kind: .email, text: $newEmail, placeholder: "New email address")
-            InputField(label: "", kind: .password, text: $emailPassword, placeholder: "Your current password")
-            BigButton(title: "Send verification code", disabled: m.busy || newEmail.isEmpty || emailPassword.isEmpty) {
-                m.startEmailChange(newEmail, emailPassword)
-                emailPassword = ""
+        Panel(title: "Change email address") {
+            Note("We will send a verification code to the new address. Your current email stays on the account until the new address is verified.")
+            if !m.emailChangeMessage.isEmpty { Note(m.emailChangeMessage, Theme.good) }
+            if m.emailChangePending {
+                InputField(label: "", kind: .code, text: $emailCode, placeholder: "6-digit email verification code")
+                BigButton(title: "Verify and change email", disabled: m.busy || emailCode.count != 6) { m.finishEmailChange(emailCode) }
+                Button("Cancel") { m.cancelEmailChange(); emailCode = "" }.buttonStyle(SiteButton(wide: true)).disabled(m.busy)
+            } else {
+                InputField(label: "", kind: .email, text: $newEmail, placeholder: "New email address")
+                InputField(label: "", kind: .password, text: $emailPassword, placeholder: "Your current password")
+                BigButton(title: "Send verification code", disabled: m.busy || newEmail.isEmpty || emailPassword.isEmpty) {
+                    m.startEmailChange(newEmail, emailPassword)
+                    emailPassword = ""
+                }
             }
         }
     }
 
     @ViewBuilder private var deletion: some View {
-        title("Delete account")
-        Note("Your account will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.")
-        if !m.noPassword { InputField(label: "", kind: .password, text: $deletePassword, placeholder: "Your password") }
-        BigButton(title: "Delete my account", disabled: m.busy || (!m.noPassword && deletePassword.isEmpty)) { askDelete = true }
-            .confirmationDialog("Delete your TJB account? It will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.", isPresented: $askDelete, titleVisibility: .visible) {
-                Button("Delete my account", role: .destructive) { m.deleteAccount(deletePassword); deletePassword = "" }
-            }
+        Panel(title: "Delete account") {
+            Note("Your account will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.")
+            if !m.noPassword { InputField(label: "", kind: .password, text: $deletePassword, placeholder: "Your password") }
+            BigButton(title: "Delete my account", disabled: m.busy || (!m.noPassword && deletePassword.isEmpty)) { askDelete = true }
+                .confirmationDialog("Delete your TJB account? It will be deactivated and you will be signed out. You have 30 days to change your mind by logging back in. After that it is deleted for good.", isPresented: $askDelete, titleVisibility: .visible) {
+                    Button("Delete my account", role: .destructive) { m.deleteAccount(deletePassword); deletePassword = "" }
+                }
+        }
     }
 }
 

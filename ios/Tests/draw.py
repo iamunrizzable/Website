@@ -3,8 +3,12 @@ import os, subprocess, sys, tempfile
 app = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../Hallie/')
 read = lambda n: open(app + n).read()
 site, look, mod = read('SiteAPI.swift'), read('Look.swift'), read('ModerationView.swift')
+acct, gate = read('AccountView.swift'), read('DeviceGate.swift')
+row = acct[acct.index('    private func row('):acct.index('    @ViewBuilder private var profile')].replace('private func', 'static func')
+ask = gate[gate.index('                Text("Before you continue")'):gate.index('            }\n        case .declined:')].replace('device.accept()', '').replace('device.status = .declined', '').replace('AdminSession.base.appendingPathComponent("legal/privacy/policy")', 'URL(string: "https://example.com")!')
+big = acct[acct.index('struct BigButton: View {'):acct.index('struct AccountView: View {')]
 code = 'import SwiftUI\nimport UIKit\ntypealias JSON = [String: Any]\n' + site[site.index('struct SiteReply {'):] + mod[mod.index('enum Theme {'):mod.index('private struct MessageLine')]
-code += look[look.index('extension Theme {'):look.index('extension View {')] + look[look.index('struct SiteButton: ButtonStyle {'):].split('\n}\n')[0] + '\n}\n' + read('Dashboard.swift').replace('import SwiftUI', '') + '''
+code += look[look.index('extension Theme {'):look.index('extension View {')] + look[look.index('struct SiteButton: ButtonStyle {'):].split('\n}\n')[0] + '\n}\n' + read('Dashboard.swift').replace('import SwiftUI', '') + big + 'enum Rows {\n' + row + '}\nstruct Ask: View { var body: some View { VStack(alignment: .leading, spacing: 14) {\n' + ask + '}.foregroundStyle(Theme.pink).padding(22).background(Theme.card, in: RoundedRectangle(cornerRadius: 14)) } }\n' + '''
 @main struct Draw { @MainActor static func main() {
   let now = Date()
   func vid(_ ago: Int, _ hour: Int, _ views: Int, _ cap: String) -> JSON { ["caption": cap, "create_time": "\\(Int(Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: now.addingTimeInterval(Double(-ago) * 86400))!.timeIntervalSince1970))", "video_views": views] }
@@ -19,6 +23,16 @@ code += look[look.index('extension Theme {'):look.index('extension View {')] + l
   let r = ImageRenderer(content: view); r.scale = 2
   guard let png = r.uiImage?.jpegData(compressionQuality: 0.8) else { print("no picture"); exit(1) }
   print("PICTURE " + png.base64EncodedString())
+  let acct = VStack(spacing: 16) {
+    Ask()
+    Panel(title: "Connected accounts") {
+      Rows.row("Google", "Connected", "Disconnect", on: true, disabled: false) {}
+      Rows.row("X", "Not connected", "Connect", on: false, disabled: false) {}
+    }
+    Panel(title: "Passkeys") { Rows.row("My iPhone", "Added 11/30/2026", "Remove", role: .destructive, disabled: false) {} }
+  }.padding().frame(width: 402).background(Theme.navy).environment(\\.colorScheme, .dark)
+  let r2 = ImageRenderer(content: acct); r2.scale = 2
+  if let p2 = r2.uiImage?.jpegData(compressionQuality: 0.8) { print("PICTURE2 " + p2.base64EncodedString()) }
 } }
 '''
 d = tempfile.mkdtemp(); f = os.path.join(d, 'draw.swift'); open(f, 'w').write(code)

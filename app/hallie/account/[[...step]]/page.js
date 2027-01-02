@@ -372,7 +372,7 @@ export default function HallieAccount() {
               <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Continue'}</button>
             </form>
             <div className="acct-form">
-              <AppleButton busy={busy} onClick={loginWithApple}>Sign in with Apple</AppleButton>
+              <AppleButton busy={busy} onClick={loginWithApple}>Continue with Apple</AppleButton>
               <button className="acct-link" onClick={() => { setError(''); setMode('signup'); }}>Create an account</button>
               <button className="acct-link" onClick={openReset}>Reset something</button>
               <button className="acct-link" onClick={() => { setError(''); setRMsg(''); setMode('forgot'); }}>Forgot username?</button>
@@ -393,7 +393,7 @@ export default function HallieAccount() {
                 <input className="acct-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={10} required /></div>
               <button className="acct-btn" disabled={busy}>{busy ? 'Working…' : 'Create account'}</button>
             </form>
-            <div className="acct-form"><AppleButton busy={busy} onClick={loginWithApple}>Sign up with Apple</AppleButton></div>
+            <div className="acct-form"><AppleButton busy={busy} onClick={loginWithApple}>Continue with Apple</AppleButton></div>
             <button className="acct-link" onClick={() => { setError(''); setMode('login'); }}>I already have an account</button>
           </>
         )}

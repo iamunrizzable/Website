@@ -140,8 +140,7 @@ struct MailSettings: View {
     init(steps: Bool = false) { _steps = State(initialValue: steps) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("iCloud email").font(.title3.bold()).foregroundStyle(Theme.title).padding(.top, 8)
+        Panel(title: "iCloud email") {
             if let login = mail.login {
                 Note("Hallie can read \(login.address) on this device and write replies. She never sends or deletes anything until you tap Confirm.", Theme.good)
                 Button("Disconnect iCloud email", role: .destructive) { mail.disconnect() }.buttonStyle(SiteButton(wide: true))
