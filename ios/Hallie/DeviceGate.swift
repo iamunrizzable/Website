@@ -1,41 +1,55 @@
 import SwiftUI
 
-/// The website's DeviceGate for the app: consent first, then the site's device check. Anything that
-/// cannot be checked stays closed, exactly like the website.
+/// Consent first, then the site's device check. Someone who declines still gets in, without the check
+/// and without the device's identifier ever being sent; only making a new account needs their consent.
+/// For someone who agreed, anything that cannot be checked stays closed, exactly like the website.
 @MainActor
 final class DeviceCheck: ObservableObject {
-    enum Status: Equatable { case needsConsent, declined, checking, allowed, unverified(String), blocked(String?) }
+    enum Status: Equatable { case needsConsent, limited, checking, allowed, unverified(String), blocked(String?) }
     static let markerItem = "device_marker"
-    private static let consentKey = "tjb.consent.v1"
+    private static let consentKey = "tjb.consent.v1", declinedKey = "tjb.consent.declined"
     @Published var status: Status = .checking
 
-    init() { if !UserDefaults.standard.bool(forKey: Self.consentKey) { status = .needsConsent } }
+    init() { if !Self.consented { status = UserDefaults.standard.bool(forKey: Self.declinedKey) ? .limited : .needsConsent } }
+
+    static var consented: Bool { UserDefaults.standard.bool(forKey: consentKey) }
 
     static var marker: String? { Keychain.read(markerItem) }
 
-    func accept() { withdrew = false; UserDefaults.standard.set(true, forKey: Self.consentKey); status = .checking }
+    /// What may be sent to the site: nothing unless they agreed.
+    static var sharedMarker: String? { consented ? marker : nil }
 
-    /// Taking it back: the app stops here, and asks the site for nothing until they agree again.
-    @Published private(set) var withdrew = false
-    func withdraw() { UserDefaults.standard.removeObject(forKey: Self.consentKey); withdrew = true; status = .declined }
+    private func save(_ yes: Bool) {
+        UserDefaults.standard.set(yes, forKey: Self.consentKey)
+        UserDefaults.standard.set(!yes, forKey: Self.declinedKey)
+    }
+    func accept() { save(true); status = .checking }
+    /// Saying no, or taking a yes back.
+    func decline() { save(false); status = .limited }
+    /// Agreeing from inside the app: checked behind the open page, so a half-filled form is not lost.
+    func acceptHere() async -> Bool { save(true); status = await verdict(); return status == .allowed }
 
     func check() async {
-        guard UserDefaults.standard.bool(forKey: Self.consentKey), status != .allowed else { return }
+        guard Self.consented, status != .allowed else { return }
         status = .checking
+        status = await verdict()
+    }
+
+    private func verdict() async -> Status {
         var marker = Self.marker ?? ""
         if marker.isEmpty {
             var bytes = [UInt8](repeating: 0, count: 8)
-            guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { status = .unverified("fingerprint-error"); return }
+            guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return .unverified("fingerprint-error") }
             marker = bytes.map { String(format: "%02x", $0) }.joined()
             Keychain.save(Self.markerItem, marker)
         }
         let r = await SiteAPI.call("api/fingerprint/check", body: ["persistentMarker": marker], timeout: 15)
         if let renamed = r.json.str("reassignMarker"), !renamed.isEmpty { Keychain.save(Self.markerItem, renamed) }
         switch r.json.str("verdict") {
-        case "allowed": status = .allowed
-        case "blocked": status = .blocked(r.json.str("reason") == "manual" ? "Your device was manually blocked by an administrator." : nil)
-        case "unverified": status = .unverified(r.json.str("reason") ?? "check-api-error")
-        default: status = .unverified(r.status == 0 ? "network-error" : "check-api-error")
+        case "allowed": return .allowed
+        case "blocked": return .blocked(r.json.str("reason") == "manual" ? "Your device was manually blocked by an administrator." : nil)
+        case "unverified": return .unverified(r.json.str("reason") ?? "check-api-error")
+        default: return .unverified(r.status == 0 ? "network-error" : "check-api-error")
         }
     }
 
@@ -54,31 +68,14 @@ struct DeviceGate<Content: View>: View {
 
     var body: some View {
         switch device.status {
-        case .allowed: content
+        case .allowed, .limited: content
         case .checking: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).task { await device.check() }
         case .needsConsent:
             card {
-                Text("Before you continue").font(.title2.bold()).foregroundStyle(Theme.title)
-                Text("TJB Management Inc. collects and uses the following data when you use this app:")
-                Text("•  Your IP address and approximate location (city, region, country).")
-                Text("•  A random identifier this app creates and keeps on your device, and your device type.")
-                Text("•  A network and risk assessment (your network provider, and whether you appear to be using a VPN, Tor or a datacenter).")
-                Text("•  Your device's visit history (first visit, most recent visit, and number of visits).")
-                Text("This data is used to operate and secure our systems and to block devices that violate our policies.")
-                Link("Read the full Privacy Policy", destination: AdminSession.base.appendingPathComponent("legal/privacy/policy")).buttonStyle(SiteButton(wide: true))
+                ConsentText()
+                Text("You can decline and still use the app. Making a new TJB account needs your consent, because that is how we keep banned people from coming back.")
                 BigButton(title: "I Consent") { device.accept() }
-                Button("Decline") { device.status = .declined }.buttonStyle(SiteButton(wide: true))
-            }
-        case .declined:
-            card {
-                Text("Consent required").font(.title2.bold()).foregroundStyle(Theme.title)
-                if device.withdrew {
-                    Text("You withdrew your consent, so the app has stopped. To have the data we already hold deleted, email us.")
-                } else {
-                    Text("You cannot use this without agreeing to the data collection described on the previous screen. No data has been collected from you.")
-                }
-                BigButton(title: "Review again") { device.status = .needsConsent }
-                support
+                Button("Decline") { device.decline() }.buttonStyle(SiteButton(wide: true))
             }
         case .unverified(let code):
             card {
@@ -112,5 +109,44 @@ struct DeviceGate<Content: View>: View {
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 14)).padding()
                 .frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// What we collect, in the same words everywhere we ask.
+struct ConsentText: View {
+    var body: some View {
+        Text("Before you continue").font(.title2.bold()).foregroundStyle(Theme.title)
+        Text("TJB Management Inc. collects and uses the following data when you use this app:")
+        Text("•  Your IP address and approximate location (city, region, country).")
+        Text("•  A random identifier this app creates and keeps on your device, and your device type.")
+        Text("•  A network and risk assessment (your network provider, and whether you appear to be using a VPN, Tor or a datacenter).")
+        Text("•  Your device's visit history (first visit, most recent visit, and number of visits).")
+        Text("This data is used to operate and secure our systems and to block devices that violate our policies.")
+        Link("Read the full Privacy Policy", destination: AdminSession.base.appendingPathComponent("legal/privacy/policy")).buttonStyle(SiteButton(wide: true))
+    }
+}
+
+/// The same question for someone who declined and now wants a new account, or changed their mind.
+struct ConsentSheet: View {
+    @ObservedObject var device: DeviceCheck
+    let forAccount: Bool
+    let agreed: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var busy = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ConsentText()
+                if forAccount { Text("Making a new TJB account needs your consent, because that is how we keep banned people from coming back.") }
+                BigButton(title: busy ? "Checking…" : "I Consent", disabled: busy) {
+                    busy = true
+                    Task { let ok = await device.acceptHere(); dismiss(); if ok { agreed() } }
+                }
+                Button("Decline") { dismiss() }.buttonStyle(SiteButton(wide: true)).disabled(busy)
+            }
+            .foregroundStyle(Theme.pink).frame(maxWidth: 520, alignment: .leading).padding(22).frame(maxWidth: .infinity)
+        }
+        .background(Theme.card).interactiveDismissDisabled(busy)
     }
 }

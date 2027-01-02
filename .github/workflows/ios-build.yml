@@ -23,6 +23,8 @@ jobs:
           try VoiceFiles && echo "seconds: the name VoiceFiles signs"
       - name: Loading again before an error is shown
         run: python3 ios/Tests/reload.py
+      - name: Nothing about the device is sent without consent
+        run: python3 ios/Tests/consent.py
       - name: She finishes what she says
         run: python3 ios/Tests/talk.py
       - name: Draw the dashboard to look at

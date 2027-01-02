@@ -37,7 +37,7 @@ final class AccountModel: ObservableObject {
 
     private func call(_ body: JSON) async throws -> JSON {
         var full = body
-        if let marker = DeviceCheck.marker { full["marker"] = marker }
+        if let marker = DeviceCheck.sharedMarker { full["marker"] = marker }
         let r = await SiteAPI.call("api/hallie/account", body: full)
         if let e = r.error { throw SignInError(e) }
         return r.json

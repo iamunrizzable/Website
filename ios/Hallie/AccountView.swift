@@ -128,8 +128,15 @@ struct AccountView: View {
     @State private var deletePassword = ""
     @State private var askDelete = false
     @State private var askWithdraw = false
+    @State private var askConsent = false
+    @State private var afterConsent: (() -> Void)?
     @EnvironmentObject private var device: DeviceCheck
     @State private var form = AccountModel.ResetForm()
+
+    /// A new account needs the device check, so that a ban holds.
+    private func withConsent(_ go: @escaping () -> Void) {
+        if DeviceCheck.consented { go() } else { afterConsent = go; askConsent = true }
+    }
 
     private var working: String? { m.busy ? "Working…" : nil }
 
@@ -152,10 +159,13 @@ struct AccountView: View {
                 NavigationLink(session.isAdmin ? "Admin Panel" : "Log in as a TJB Administrator") {
                     if session.isAdmin { AdminToolsView(session: session) } else { AdminLoginView(session: session) }
                 }.buttonStyle(SiteButton(wide: true))
-                Button("Withdraw data consent") { askWithdraw = true }.buttonStyle(SiteButton(wide: true))
-                    .confirmationDialog("Withdraw your consent to the data collection you agreed to when you opened the app? The app stops working until you agree again. To also delete your account, use Delete account first.", isPresented: $askWithdraw, titleVisibility: .visible) {
-                        Button("Withdraw consent", role: .destructive) { device.withdraw() }
+                if device.status == .limited {
+                    Button("Review data consent") { afterConsent = nil; askConsent = true }.buttonStyle(SiteButton(wide: true))
+                } else { Button("Withdraw data consent") { askWithdraw = true }.buttonStyle(SiteButton(wide: true))
+                    .confirmationDialog("Withdraw your consent to the data collection you agreed to? The app keeps working, but stops checking this device and stops sending its identifier. To have the data we already hold deleted, delete your account or email support@tjbmanagementinc.com.", isPresented: $askWithdraw, titleVisibility: .visible) {
+                        Button("Withdraw consent", role: .destructive) { device.decline() }
                     }
+                }
                 Button("TJB ACCOUNTS") { router.open("/legal/policies/and/procedures/tjb/accounts") }.buttonStyle(SiteButton(wide: true))
                 Text("© 2026 TJB Management Inc. All rights reserved.").font(.caption).foregroundStyle(Theme.dim)
             }
@@ -163,6 +173,7 @@ struct AccountView: View {
             .frame(maxWidth: 520, alignment: .leading).padding()
             .frame(maxWidth: .infinity)
         }
+        .sheet(isPresented: $askConsent) { ConsentSheet(device: device, forAccount: afterConsent != nil) { afterConsent?(); afterConsent = nil } }
         .background(SiteBackground(backdrop: .hallie))
         .toolbar { SiteMenuItem() }
         .scrollDismissesKeyboard(.interactively)
@@ -199,7 +210,7 @@ struct AccountView: View {
         if hasSymbol(username) { Note(symbolNote) }
         InputField(label: "Email", kind: .email, text: $email)
         InputField(label: "Password (10 or more characters)", kind: .newPassword, text: $password)
-        BigButton(title: working ?? "Create account", disabled: m.busy || username.isEmpty || email.isEmpty || password.count < 10) { m.signup(username, email, password) }
+        BigButton(title: working ?? "Create account", disabled: m.busy || username.isEmpty || email.isEmpty || password.count < 10) { withConsent { m.signup(username, email, password) } }
         appleButton
         Button("I already have an account") { m.show(.login) }.buttonStyle(SiteButton(wide: true))
     }
@@ -216,7 +227,7 @@ struct AccountView: View {
         if m.next == "apple-username" {
             InputField(label: "Username", kind: .username, text: $username)
             if hasSymbol(username) { Note(symbolNote) }
-            BigButton(title: working ?? "Create account", disabled: m.busy || username.isEmpty) { m.appleSignup(username) }
+            BigButton(title: working ?? "Create account", disabled: m.busy || username.isEmpty) { withConsent { m.appleSignup(username) } }
         }
         if m.next == "passkey" { BigButton(title: "Use Face ID / Touch ID", disabled: m.busy) { m.usePasskey() } }
         if m.next == "enroll-passkey" {
