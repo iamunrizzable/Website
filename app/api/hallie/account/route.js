@@ -16,7 +16,7 @@ import {
 import { signStage, openStage } from '@/lib/stage';
 import { sendReplyReport } from '@/lib/email/account';
 import { readAppleAppToken } from '@/lib/apple-app-token';
-import { APPLE_TICKET_COOKIE, readAppleTicket, accountForApple, appleSignupToken, readAppleSignup, attachStep, appleToAttach } from '@/lib/apple-signin';
+import { APPLE_COVERS, APPLE_TICKET_COOKIE, readAppleTicket, accountForApple, appleSignupToken, readAppleSignup, attachStep, appleToAttach } from '@/lib/apple-signin';
 import { getTikTokUserTokenForSubject } from '@/lib/tiktok/user-tokens';
 import { sealAcct } from '@/lib/tiktok/acct-cookie';
 
@@ -170,7 +170,7 @@ export async function POST(request) {
 
     // Sign in with Apple. The app sends Apple's token; the website comes back from
     // Apple's page with a signed ticket in a cookie. It stands in for the password
-    // and the emailed code: an authenticator code or passkey that is on still follows. An Apple ID with no account yet is asked
+    // the emailed code and the passkey: an authenticator code that is on still follows. An Apple ID with no account yet is asked
     // for a username (apple-signup).
     if (action === 'login-apple') {
       if (await tooMany(`hallie:acct:rl2:apple:${ip}`, 30, 3600)) return bad('Too many tries. Try again later.', 429);
@@ -192,7 +192,7 @@ export async function POST(request) {
     }
 
     // The new account's username. Apple verified the email, so the authenticator
-    // app and passkey come next, as after any sign-up.
+    // app comes next.
     if (action === 'apple-signup') {
       if (await tooMany(`hallie:acct:rl2:applesignup:${ip}`, 20, 3600)) return bad('Too many sign-ups from here. Try again later.', 429);
       const apple = readAppleSignup(body.stageToken);
@@ -200,7 +200,7 @@ export async function POST(request) {
       if (await accountForApple(apple)) return bad('That Apple ID already has a TJB account. Sign in with Apple again.');
       const out = await createAppleAccount({ username: body.username, email: apple.email });
       if (out.error) return bad(out.error);
-      return NextResponse.json(await stageResponse(request, out.accountId, ['password', 'email', 'email-sent', attachStep(apple.subject)], { username: out.username }));
+      return NextResponse.json(await stageResponse(request, out.accountId, [...APPLE_COVERS, attachStep(apple.subject)], { username: out.username }));
     }
 
     // One call per later step of the chain.
