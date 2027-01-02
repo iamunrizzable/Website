@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { searchTrending, getTrendingKeywords, getHashtagSuggestions, getBenchmark } from '@/lib/tiktok/business-api';
 
+import { topHashtags, topSongs } from '@/lib/tiktok/trends';
+import { getTikTokAccountToken } from '@/lib/tokens';
+import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
 import { isValidAdminKey as requireAdmin } from '@/lib/auth';
 
 export async function GET(request) {
@@ -9,6 +12,11 @@ export async function GET(request) {
   const type = searchParams.get('type') ?? 'trending';
   const keyword = searchParams.get('keyword') ?? '';
   try {
+    if (type === 'top_hashtags' || type === 'songs') {
+      const token = (await getTikTokUserToken()) ?? (await getTikTokAccountToken());
+      if (!token) throw new Error('ACCOUNT_NOT_AUTHENTICATED');
+      return NextResponse.json(await (type === 'songs' ? topSongs : topHashtags)({ period: searchParams.get('period') ?? '', token }));
+    }
     if (type === 'keywords') {
       if (!keyword) return NextResponse.json({ error: 'A keyword is required for this search' }, { status: 400 });
       return NextResponse.json(await getTrendingKeywords({ keyword }));

@@ -803,7 +803,9 @@ private struct MentionsPanel: View {
 private struct TrendingPanel: View {
     @Environment(\.resumes) private var resumes
     @ObservedObject var tiktok: TikTokSession
-    @State private var tab = "trending"
+    @State private var tab = "top_hashtags"
+    @State private var period = "week"
+    @StateObject private var preview = SongPreview()
     @State private var keyword = ""
     @State private var category = ""
     @State private var items: [Any]?
@@ -826,8 +828,11 @@ private struct TrendingPanel: View {
         Panel(title: "Trending & Discovery") {
             if !tiktok.connected { NeedsTikTok(tiktok: tiktok) }
             else {
-                TabRow(tabs: [("trending", "Trending"), ("keywords", "Keywords"), ("hashtags", "Hashtag Suggestions"), ("benchmark", "Benchmark")], selected: $tab)
-                if tab == "benchmark" {
+                TabRow(tabs: [("top_hashtags", "Top Hashtags"), ("songs", "Top Songs"), ("trending", "Trending Searches"), ("keywords", "Keywords"), ("hashtags", "Hashtag Suggestions"), ("benchmark", "Benchmark")], selected: $tab)
+                if charts {
+                    TabRow(tabs: [("day", "Today"), ("week", "7 days"), ("month", "30 days")], selected: $period)
+                    Note(tab == "songs" ? "The most popular songs in the US that TikTok clears for anyone to use, businesses too." : "The most popular hashtags in the US.", Theme.dim)
+                } else if tab == "benchmark" {
                     Picker("Business category", selection: $category) {
                         Text("Select a business category…").tag("")
                         ForEach(Self.categories, id: \.self) { Text(Self.label($0)).tag($0) }
@@ -843,17 +848,22 @@ private struct TrendingPanel: View {
                 else if let items {
                     if items.isEmpty { Note("No data found.", Theme.dim) }
                     ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                        Row { Text(line(item)).font(.footnote).foregroundStyle(Theme.lilac) }
+                        Row {
+                            if charts, let d = item as? JSON { TrendRow(d: d, song: tab == "songs", preview: preview) }
+                            else { Text(line(item)).font(.footnote).foregroundStyle(Theme.lilac) }
+                        }
                     }
-                } else { Note(tab == "benchmark" ? "Enter a business category and hit Search." : "Type a keyword and hit Search.", Theme.dim) }
+                } else if !charts { Note(tab == "benchmark" ? "Enter a business category and hit Search." : "Type a keyword and hit Search.", Theme.dim) }
             }
         }
-        .task(id: "\(tab)|\(category)|\(resumes)") { items = nil; error = ""; if ready { await load() } }
+        .task(id: "\(tab)|\(period)|\(category)|\(resumes)") { items = nil; error = ""; preview.stop(); if ready { await load() } }
+        .onDisappear { preview.stop() }
     }
 
+    private var charts: Bool { tab == "songs" || tab == "top_hashtags" }
     private var ready: Bool {
         switch tab {
-        case "trending": return true
+        case "trending", "songs", "top_hashtags": return true
         case "benchmark": return !category.isEmpty
         default: return !keyword.trimmingCharacters(in: .whitespaces).isEmpty
         }
@@ -868,10 +878,10 @@ private struct TrendingPanel: View {
 
     private func load() async {
         guard tiktok.connected else { return }
-        let wanted = tab
+        let wanted = tab, span = period
         loading = true; error = ""
-        let r = await TikTokAPI.trending(wanted, keyword: keyword.trimmingCharacters(in: .whitespaces), category: category)
-        guard wanted == tab, !Task.isCancelled else { return }
+        let r = await TikTokAPI.trending(wanted, keyword: keyword.trimmingCharacters(in: .whitespaces), category: category, period: span)
+        guard wanted == tab, span == period, !Task.isCancelled else { return }
         loading = false
         if let e = r.error { error = e }
         else if wanted == "benchmark", let b = (r.json["data"] as? JSON)?["benchmark"] as? JSON { items = [b] }

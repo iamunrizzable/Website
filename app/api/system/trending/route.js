@@ -1,6 +1,7 @@
 import { hasTjbAccess, needAccountResponse } from '@/lib/tjb-gate';
 import { NextResponse } from 'next/server';
 import { getTikTokUserToken } from '@/lib/tiktok/user-tokens';
+import { topHashtags, topSongs } from '@/lib/tiktok/trends';
 
 const BASE = 'https://business-api.tiktok.com/open_api/v1.3';
 
@@ -16,6 +17,9 @@ export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const type = searchParams.get('type') ?? 'trending';
   const keyword = searchParams.get('keyword') ?? '';
+  const period = searchParams.get('period') ?? '';
+  if (type === 'top_hashtags') return NextResponse.json(await topHashtags({ period, token }));
+  if (type === 'songs') return NextResponse.json(await topSongs({ period, token }));
   const businessCategory = searchParams.get('business_category') ?? '';
 
   if ((type === 'keywords' || type === 'hashtags') && !keyword) {

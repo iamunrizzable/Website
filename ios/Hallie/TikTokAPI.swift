@@ -322,11 +322,14 @@ enum TikTokAPI {
     }
 
     // MARK: Trending
-    static func trending(_ type: String, keyword: String, category: String) async -> SiteReply {
+    static func trending(_ type: String, keyword: String, category: String, period: String = "week") async -> SiteReply {
         let word = keyword.isEmpty ? [:] : ["keyword": keyword]
         switch type {
         case "keywords": return await send("discovery/trending/search/keyword/", ["query": keyword], use: .kept)
         case "hashtags": return await send("business/hashtag/suggestion/", word, use: .kept)
+        // The US chart of songs anyone may use. Hashtags need TJB's own ad account, so the site asks for those.
+        case "songs": return await send("discovery/cml/trending_list/", ["country_code": "US", "date_range": ["day": "1DAY", "month": "30DAY"][period] ?? "7DAY"], use: .kept)
+        case "top_hashtags": return await SiteAPI.call("api/system/trending", query: ["type": type, "period": period])
         case "benchmark": return await send("business/benchmark/", ["business_category": category], use: .kept)
         default: return await send("discovery/trending/search/", word, use: .kept)
         }
